@@ -19,8 +19,8 @@ const FONT_CSS = `
 
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 
-export async function launch() {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+export async function launch(extraArgs = []) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc', ...extraArgs] });
   const srv = await startServer(ROOT, 0);
   return { srv, browser, base: `http://127.0.0.1:${srv.port}/`, close: async () => { await browser.close(); await srv.close(); } };
 }

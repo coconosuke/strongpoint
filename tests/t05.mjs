@@ -1,10 +1,10 @@
 // node tools/build.mjs && node tests/t05.mjs [T05-01 ...]
 import fs from 'node:fs';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { launch, openPage, INIT, touchControls, waitTitle, ROOT } from './lib/browser.mjs';
+import { openRange, runSequence } from './lib/t05-runner.mjs';
+import { launch, ROOT } from './lib/browser.mjs';
 import { environment } from './lib/report.mjs';
-import { matrix, plan, observe, audit, labels } from './lib/t05.mjs';
+import { matrix, labels } from './lib/t05.mjs';
 
 const ids = process.argv.slice(2);
 const all = matrix();
@@ -37,55 +37,17 @@ function save() {
 save(); // 最初の試験で中断しても前回の完走記録を表示しない
 const env = await launch();
 try {
-  const { page, logs } = await openPage(env, 'dist/claude/preview.html', { ...size, touch: true, mobile: true, init: INIT });
-  await waitTitle(page, 240000);
-  machine.browser = env.browser.version();
-  machine.build = await page.evaluate(seed => {
-    window.__app._seed = () => seed;
-    window.__app.startWar({ wmode: 'range' });
-    return window.__BUILD;
-  }, seeds.browser);
-  await page.waitForFunction(() => window.__app.game?.p?.alive && window.__app.game.p.ws.st === 'ready' &&
-    +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 180000 });
-  machine.renderer = await page.evaluate(() => {
-    const gl = window.__app.renderer.gl;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-  });
-  await page.evaluate(observe);
-  const { touch } = await touchControls(page);
-  const types = { down: 'touchStart', move: 'touchMove', up: 'touchEnd' };
-  // 入力の成否によらず実際にゲームが処理するフレームを待つ。
-  const frames = async n => {
-    const count = await page.evaluate(() => window.__t05.count);
-    await page.waitForFunction(goal => window.__t05.count >= goal, count + n, { timeout: 30000 });
-  };
+  const range = await openRange(env, size, seeds.browser);
+  Object.assign(machine, range.machine);
   for (const test of cases) {
-    const sent = plan(test, await page.evaluate(() => window.__t05.begin()));
-    const start = performance.now();
-    for (const type of ['down', 'move', 'up']) {
-      const pending = [];
-      for (const e of sent.filter(x => x.type === type)) {
-        e.sentMs = performance.now() - start;
-        const dispatch = touch(types[type], [{ id: e.id, x: e.x, y: e.y }]);
-        // 押下・解放は応答を待たず40 msずつずらす。移動は各指の1イベントを見分ける。
-        if (type === 'move') await dispatch;
-        else { pending.push(dispatch); await delay(40); }
-      }
-      await Promise.all(pending);
-      if (type === 'move') await frames(1);
-    }
-    await delay(150); // 入力側の古い指の回収タイマー（120 ms）後も残留を確認
-    await frames(2);
-    const trace = await page.evaluate(() => window.__t05.end());
-    const result = audit(test, sent, trace);
+    const { sent, trace, result } = await runSequence(range, test);
     fs.writeFileSync(path.join(out, test.id + '.json'), JSON.stringify({ test, sent, trace, result }, null, 2));
     rows.push({ ...test, ...result, ms: trace.ms, steps: trace.steps });
     console.log(test.id, order(test.down), '/', order(test.up), `${result.tracked}/${result.total}`,
       `${trace.ms.toFixed(1)} ms / ${trace.steps} ステップ`, JSON.stringify(result.issues));
     save();
   }
-  machine.errors = logs.filter(x => x.startsWith('pageerror:'));
+  machine.errors = range.logs.filter(x => x.startsWith('pageerror:'));
   const report = save();
   console.log(report);
   if (!report.complete || report.tracked !== report.total || report.failed.length || machine.errors.length) process.exitCode = 1;
