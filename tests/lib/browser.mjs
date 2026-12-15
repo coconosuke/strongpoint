@@ -52,3 +52,20 @@ export async function openPage(env, url, o = {}) {
 export async function waitTitle(page, timeout = 120000) {
   await page.waitForFunction(() => window.__app && window.__app.screens && window.__app.screens.cur === 'title', null, { timeout });
 }
+
+export const INIT = `
+  try { localStorage.setItem('hardentry.v1.settings', JSON.stringify({ quality: 'low', fps: 30 })); } catch (e) {}
+  Object.defineProperty(window, 'orientation', { configurable: true, get: () => (globalThis.__testOrient == null ? undefined : globalThis.__testOrient) });
+  globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90;
+`;
+
+export async function touchControls(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  // タップ: 押す・離すを 60ms あけて送る（受け取りを待たない）。描画が遅い環境では、押したのを受け取るまで次を送らないと
+  // 1こま（ソフトウェア描画で約1秒）押していたことになり、短く押したのが長押しになる
+  const tapAt = async (p, id = 90) => { const a = touch('touchStart', [{ x: p.x, y: p.y, id }]); await new Promise(r => setTimeout(r, 60)); const b = touch('touchEnd', []); await Promise.all([a, b]); await page.waitForTimeout(250); };
+  const holdAt = async (p, ms, id = 91) => { await touch('touchStart', [{ x: p.x, y: p.y, id }]); await page.waitForTimeout(ms); await touch('touchEnd', []); await page.waitForTimeout(250); };
+  const center = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+  return { touch, tapAt, holdAt, center };
+}

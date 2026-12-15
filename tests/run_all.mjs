@@ -3,10 +3,11 @@
 //  5 自動の試合（コンクエスト・ドミネーション・TDM をボットだけで最後まで・同じシードで同じ結果・人数ごとの速さ）
 //  6 ブラウザ（起動・タップ・音の開始・回した画面・射撃場の操作・PLAY→出撃の画面→出撃→倒れて出撃し直す→結果・2回押し・WebGL）
 //  7 全サイズの見た目（iPhone各種・iPad・PC、安全領域つき）  9 アプリ版  10 古い保存から上がる
+import { runSP079 } from './lib/sp079.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { launch, openPage, waitTitle, ROOT } from './lib/browser.mjs';
+import { launch, openPage, waitTitle, ROOT, INIT, touchControls } from './lib/browser.mjs';
 import { caseId, coverage, environment } from './lib/report.mjs';
 import { layoutCheck } from './lib/layout.mjs';
 
@@ -174,24 +175,13 @@ try {
 const env = await launch();
 machine.browser = env.browser.version();
 report('environment.json', machine);
-const INIT = `
-  try { localStorage.setItem('hardentry.v1.settings', JSON.stringify({ quality: 'low', fps: 30 })); } catch (e) {}
-  Object.defineProperty(window, 'orientation', { configurable: true, get: () => (globalThis.__testOrient == null ? undefined : globalThis.__testOrient) });
-  globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90;
-`;
 const layoutProblems = [];
 // GL Driver Message (…, Performance, …): 試験の環境の描画（ANGLE・SwiftShader）が出す性能の知らせ（12-03 の新しい環境で出始めた。ゲームの誤りではない）
 const BENIGN = /404|声がない|BGM|favicon|Failed to load resource|GL Driver Message \(OpenGL, Performance/;
 try {
   const { ctx, page, logs } = await openPage(env, 'dist/claude/preview.html', { w: 844, h: 390, touch: true, mobile: true, init: INIT });
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
-  const cdp = await ctx.newCDPSession(page);
-  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-  // タップ: 押す・離すを 60ms あけて送る（受け取りを待たない）。描画が遅い環境では、押したのを受け取るまで次を送らないと
-  // 1こま（ソフトウェア描画で約1秒）押していたことになり、短く押したのが長押しになる
-  const tapAt = async (p, id = 90) => { const a = touch('touchStart', [{ x: p.x, y: p.y, id }]); await new Promise(r => setTimeout(r, 60)); const b = touch('touchEnd', []); await Promise.all([a, b]); await page.waitForTimeout(250); };
-  const holdAt = async (p, ms, id = 91) => { await touch('touchStart', [{ x: p.x, y: p.y, id }]); await page.waitForTimeout(ms); await touch('touchEnd', []); await page.waitForTimeout(250); };
-  const center = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+  const { touch, tapAt, holdAt, center } = await touchControls(page);
   const waitGame = async () => {
     await page.waitForFunction(() => window.__app.mode === 'game' && window.__app.game, null, { timeout: 180000 });
     await page.waitForFunction(() => !(window.__app.game.intro > 0) && !(window.__app.game.S.m && window.__app.game.S.m.phase === 'pre'), null, { timeout: 60000 });
@@ -885,28 +875,7 @@ try {
     const bar = await page.evaluate(() => ({ fl: [...document.querySelectorAll('#hud .hud-obj .wb .fl')].map(e => e.textContent).join(''), tk: document.querySelectorAll('#hud .hud-obj .wb .tk').length, hidden: ['use', 'shout', 'cmd', 'team', 'nvg', 'loadout'].filter(b => { const e = document.querySelector('#hud .hb[data-btn="' + b + '"]'); return !e || e.classList.contains('hidden'); }).length }));
     rec('大規模戦', '上の帯に拠点（A から順）と両チームのチケット・旧モードのボタン（調べる・警告・命令・暗視）と射撃場のボタンは出さない', bar.fl === 'BCDE' && bar.tk === 2 && bar.hidden === 6, JSON.stringify(bar));
     await shot('WAR-HUD');
-    // 乗り物（12-04）: 本陣の車のそばで「乗る」→ 運転（W で進む）→ 席 → 降りる。乗っている間は乗り物の HUD（歩兵と別の配置）
-    {
-      const near = await page.evaluate(() => { const g = window.__app.game, p = g.p, v = g.S.veh.find(q => q.team === p.team && q.type !== 'quad'); p.x = v.x + Math.cos(v.yaw) * 2; p.z = v.z - Math.sin(v.yaw) * 2; p.y = v.y + 0.1; return { id: v.id, x: v.x, z: v.z }; });
-      await page.waitForTimeout(600);
-      const b0 = await page.evaluate(() => { const b = document.querySelector('#hud .hb[data-btn="veh"]'); const r = b.getBoundingClientRect(); return { na: b.classList.contains('na'), lb: b.textContent, x: r.left, y: r.top }; });
-      await tapAt(await center('#hud .hb[data-btn="veh"]'), 81);
-      await page.waitForTimeout(700);
-      const in1 = await page.evaluate(() => { const g = window.__app.game, b = document.querySelector('#hud .hb[data-btn="veh"]'), r = b.getBoundingClientRect(); return { veh: g.p.veh, cls: document.querySelector('#hud').className, panel: document.querySelector('#hud .hud-veh.on') ? document.querySelector('#hud .hud-veh').textContent : '', fire: getComputedStyle(document.querySelector('#hud .hb[data-btn="fire"]')).visibility, lb: b.textContent, x: r.left, y: r.top }; });
-      await page.keyboard.down('KeyW'); await page.waitForTimeout(2200); await page.keyboard.up('KeyW');
-      const mv = await page.evaluate((n) => { const v = window.__app.game.S.veh.find(q => q.id === n.id); return Math.hypot(v.x - n.x, v.z - n.z); }, near);
-      await shot('WAR-乗り物-運転');
-      // 席: 車の席の見取り図で助手席を押す（12-04 10:53）
-      const seatsTxt = await page.evaluate(() => [...document.querySelectorAll('#hud .hud-seats .sm-s')].map(e => e.getAttribute('aria-label')).join('/'));
-      await tapAt(await center('#hud .hud-seats .sm-s[data-btn="seat1"]'), 84); await page.waitForTimeout(300);
-      const seat = await page.evaluate(() => window.__app.game.p.veh && window.__app.game.p.veh.seat);
-      await page.waitForTimeout(1500);
-      await tapAt(await center('#hud .hb[data-btn="veh"]'), 83); await page.waitForTimeout(600);
-      const out = await page.evaluate(() => ({ veh: window.__app.game.p.veh, cls: document.querySelector('#hud').className }));
-      rec('大規模戦', '乗り物: 車のそばで「乗る」→ 運転席・乗り物の HUD（降りるの場所が歩兵と別・撃つボタンを隠す・車の様子・席の一覧）→ W で進む → 席の一覧で助手席へ → 降りる',
-        !b0.na && /乗る/.test(b0.lb) && in1.veh && in1.veh.seat === 0 && /inveh/.test(in1.cls) && /LUV|AMV/.test(in1.panel) && in1.fire === 'hidden' && /降りる/.test(in1.lb) && Math.hypot(in1.x - b0.x, in1.y - b0.y) > 20 && mv > 3 && seat === 1 && /1 運転/.test(seatsTxt) && /2 助手/.test(seatsTxt) && !out.veh && !/inveh/.test(out.cls),
-        `乗る ${JSON.stringify(b0)}・中 ${JSON.stringify({ ...in1, cls: undefined })}・進んだ ${mv.toFixed(1)}m・席の一覧 ${seatsTxt}・席 ${seat}・降りた ${!out.veh}`);
-    }
+    await runSP079({ page, center, tapAt, shot, rec });
     // 点（11-19）: 倒した点が照準の下に出る（合計と内訳。続けて入ると足す）。スコア表に点の列
     {
       const pt = await page.evaluate(async () => {
