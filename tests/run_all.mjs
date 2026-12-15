@@ -4,6 +4,7 @@
 //  6 ブラウザ（起動・タップ・音の開始・回した画面・射撃場の操作・PLAY→出撃の画面→出撃→倒れて出撃し直す→結果・2回押し・WebGL）
 //  7 全サイズの見た目（iPhone各種・iPad・PC、安全領域つき）  9 アプリ版  10 古い保存から上がる
 import { browserRecorder, formatTime, realTimeChecks, realTimeReport } from './lib/timing.mjs';
+import { observeSP068, sampleSP068 } from './lib/sp068.mjs';
 import { runSP079 } from './lib/sp079.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -777,26 +778,23 @@ try {
     // 前に撃った RPG のロケットなどは数えない（これから投げる発煙弾だけ）
     // 投げた瞬間を記録する（12-03: 画面が重いと押してから離すまでが発煙弾の信管 1.4 秒近くになり、すぐ煙になって見逃していた）
     await page.evaluate(() => { const g = window.__app.game, me = g.p, L = g.S.nades; window.__nadeSeen = null;
-      for (const event of ['touchstart', 'touchend']) {
-        window.addEventListener(event, () => window.__t04.point(event), { once: true, capture: true });
-      }
       const push0 = L.push; L.push = function (...a) { for (const n of a) if (n && n.by === me.id && n.type === 'smoke' && !window.__nadeSeen) {
         window.__t04.point('生成');
         window.__nadeSeen = { sp: Math.hypot(n.vx, n.vz), dy: n.y - me.y };
       } return push0.apply(this, a); }; });
+    const samples = [];
+    await page.evaluate(observeSP068);
     const yaw0 = await page.evaluate(() => window.__app.game.yaw);
     // ボタンの端寄りを押しても、輪はボタンのまん中が起点（11-26 22:50）
     await touch('touchStart', [{ x: fb.x + 12, y: fb.y + 8, id: 75 }]);
-    await page.waitForTimeout(250);
-    const pin = await page.evaluate(() => { const g = window.__app.game, r = document.querySelector('#hud .hud-under'), f = document.querySelector('#hud [data-btn="fire"]'); if (!r) return false; const a = r.getBoundingClientRect(), b = f.getBoundingClientRect(); const ctr = Math.hypot(a.x + a.width / 2 - (b.x + b.width / 2), a.y + a.height / 2 - (b.y + b.height / 2)) < 3 && a.width > b.width; return !window.__nadeSeen && g.p.ws.cook != null && r.classList.contains('on') && !r.classList.contains('arm') && ctr; });
+    const pin = await sampleSP068(page, 'down', samples);
     for (const k of [2, 4, 6]) await touch('touchMove', [{ x: fb.x - 14 * k, y: fb.y - 6 * k, id: 75 }]);
-    await page.waitForTimeout(100);
-    const armed = await page.evaluate(() => { const e = document.querySelector('#hud [data-btn="fire"]'), r = document.querySelector('#hud .hud-under'); return e.classList.contains('under') && /下投げ/.test(e.textContent) && r.classList.contains('arm'); });
+    const armed = await sampleSP068(page, 'move', samples);
     await touch('touchEnd', []);
     const seen = await page.waitForFunction(() => window.__nadeSeen, null, { timeout: 8000 }).then(h => h.jsonValue()).catch(() => null);
     const yawMoved = await page.evaluate((y0) => Math.abs(window.__app.game.yaw - y0), yaw0);
     const ringOff = await page.evaluate(() => !document.querySelector('#hud .hud-under.on'));
-    await rec('射撃場', '下投げ: 投げ物を持つと射撃のボタンの絵が変わる。押すと射撃ボタンのまん中を起点に境目の輪が出て、押しただけでは投げず、輪の外へずらして離すと腰の高さから軽く放る（ずらしても見回さない）', fnade && pin && armed && ringOff && !!seen && seen.sp < 10 && seen.dy < 1.2 && yawMoved < 0.02, `絵 ${fnade ? '○' : '×'}・押すと ${pin ? '輪・投げない' : '×'}・離すと輪 ${ringOff ? '消える' : '残る'}・ずらすと ${armed ? '下投げの絵' : '×'}・速さ ${seen ? seen.sp.toFixed(1) : '-'}m/s・高さ ${seen ? seen.dy.toFixed(2) : '-'}m・向き ${yawMoved.toFixed(3)}`);
+    await rec('射撃場', '下投げ: 投げ物を持つと射撃のボタンの絵が変わる。押すと射撃ボタンのまん中を起点に境目の輪が出て、押しただけでは投げず、輪の外へずらして離すと腰の高さから軽く放る（ずらしても見回さない）', fnade && pin && armed && ringOff && !!seen && seen.sp < 10 && seen.dy < 1.2 && yawMoved < 0.02, `絵 ${fnade ? '○' : '×'}・押すと ${pin ? '輪・投げない' : '×'}・離すと輪 ${ringOff ? '消える' : '残る'}・ずらすと ${armed ? '下投げの絵' : '×'}・速さ ${seen ? seen.sp.toFixed(1) : '-'}m/s・高さ ${seen ? seen.dy.toFixed(2) : '-'}m・向き ${yawMoved.toFixed(3)}`, { samples });
   } catch (e) { await rec('射撃場', '射撃場だけの物', false, e.message.slice(0, 200)); }
 
   // ---- 大規模戦: タイトル → PLAY → コンクエスト 16 vs 16 → 出撃の画面 → 兵科を選んで出る → 撃つ → 倒れて出撃し直す → 勝ち → 結果 → もう一度

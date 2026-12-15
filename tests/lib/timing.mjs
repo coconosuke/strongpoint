@@ -82,6 +82,7 @@ export function realTimeChecks(results) {
   for (const { id, timing } of results) {
     if (timing.wall) checks.push({ id, ...timing.wall });
     if (timing.shared) continue;
+    for (const sample of timing.samples || []) checks.push({ id, ...sample });
     for (const timeout of timing.timeouts || []) {
       checks.push({ id, ok: false, ...timeout, label: timeout.message + ' ' + timeout.condition });
     }
