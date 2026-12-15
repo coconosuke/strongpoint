@@ -14,7 +14,7 @@ export const DEFAULTS = {
   // 操作
   reloadDrop: false, // 大規模戦: 1回押しのリロードで弾倉を落とす（速い）。2回押しはいつも落とす
   adsMode: 'tap', // tap（押すたび切替）| hold（押している間）| mixed（短く押すと切替・長く押すと押している間）
-  leanMode: 'toggle', breathMode: 'toggle', adsBreath: true, adsBreathMode: 'hold', breathBtn: true, jumpBtn: false, fineAim: 'mid', stickMode: 'float', vehCtl: 'stick', vehFov: 100, vehDist: 100, stickSprint: true, handed: 'right', leftFire: true, stickLock: false, radialScale: 1, confirm: 'auto',
+  leanMode: 'toggle', breathMode: 'toggle', adsBreath: true, adsBreathMode: 'hold', breathBtn: true, jumpBtn: false, stickMode: 'float', vehCtl: 'stick', vehFov: 100, vehDist: 100, stickSprint: true, handed: 'right', leftFire: true, stickLock: false, radialScale: 1, confirm: 'auto',
   // HUD
   fpBody: true, // 一人称で自分の体（胸・足、運転中の手）を見る
   hud: {}, hudVeh: {}, hudOpacity: 0.85, hudScale: 1.0, crosshair: 'cross', crossColor: '#ffffff', minimap: true, mmRot: 'rot', subtitles: true, subBg: 0.42, hitMarker: true,
@@ -66,17 +66,6 @@ export function adsSensK(st, zoom, ads) {
   if (zoom >= 1.5) { const kz = sensForZoom(st, zoom), zc = 1 + (zoom - 1) * a, w = Math.log(zc) / Math.log(zoom); return Math.exp(Math.log(Math.max(1e-4, kz)) * Math.max(0, Math.min(1, w))); }
   const kz = st.sensAds || 0.75, u = Math.max(0, Math.min(1, (a - 0.2) / 0.6));
   return 1 + (kz - 1) * u * u * (3 - 2 * u);
-}
-// スコープの細かい操作（11-26 22:48: 高い倍率で遠くを狙うと、細かい指の動きが思うように効かない）:
-//  3倍以上をのぞいている間、指をゆっくり動かした分だけ見回しを細かくする（速く動かすと今までどおり）。
-//  v: 指の速さ（画面の点/秒）、zoom: 倍率、lv: 'off' | 'weak' | 'mid' | 'strong'。戻り値は感度にかける数
-export const FINE_AIM = { off: 0, weak: 0.3, mid: 0.45, strong: 0.6 };
-export function fineAimK(v, zoom, lv = 'mid') {
-  const d = FINE_AIM[lv] ?? FINE_AIM.mid;
-  if (!d || zoom < 3) return 1;
-  const zk = Math.min(1, (zoom - 3) / 3 + 0.4); // 3倍で 4 割・6倍以上で全部
-  const t = Math.max(0, Math.min(1, (v - 40) / 320)), u = t * t * (3 - 2 * t);
-  return 1 - d * zk * (1 - u);
 }
 // 横の視野角（16:9の画面で）→ 縦の視野角（ラジアン）。横に長い画面ほど横が広く見える
 export function vfovOf(hfovDeg) { return 2 * Math.atan(Math.tan((hfovDeg || 82) * Math.PI / 360) * 9 / 16); }

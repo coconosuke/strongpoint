@@ -10,7 +10,7 @@ import { vaultPlan, PRONE_TURN } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
 import { raycast, CS, LH, levelOfY, los } from '../engine/world.js';
 import { smokeBetween, fuseOf } from '../engine/nades.js';
-import { sensForZoom, fineAimK, adsSensK } from './settings.js';
+import { adsSensK } from './settings.js';
 import { TC } from '../ui/teamcol.js';
 // 大規模戦のエイムアシストの強さ: [体の上での見回しの速さ]（敵の見かけの動きには 1 - これ だけついていく）
 // 双眼鏡を構えている時の倍率（構えきるまでは 1）
@@ -283,14 +283,7 @@ export class Match {
     const slow = inp.mouse ? 1 : this.aaK;
     // タッチの見回し: 指の動きにそのまま比例（加速はしない）。なめらかさは入力の側で、指の位置を時刻で直線に求めて出す
     //  （11-19 23:27: 前の「20〜50ms のならし」は遅れ 7〜36ms・止めた後に尾。今は遅れ 2〜9ms・ぴたりと止まる。lookres.js）
-    const rdx = inp.lookDX, rdy = inp.lookDY;
-    // 高い倍率: 指をゆっくり動かした分は細かく（設定「スコープの細かい操作」。11-26）
-    if (!inp.mouse && ads > 0.5 && zoom >= 3 && dt > 0) {
-      const v = Math.hypot(rdx, rdy) / dt;
-      this._fv = this._fv == null ? v : this._fv + (v - this._fv) * (1 - Math.exp(-dt / 0.06));
-      k *= fineAimK(this._fv, zoom, st.fineAim || 'mid');
-    } else this._fv = null;
-    let dx = rdx * k * slow, dy = rdy * k * slow * 0.9;
+    let dx = inp.lookDX * k * slow, dy = inp.lookDY * k * slow * 0.9;
     // ジャイロ
     const gy = st.gyro || 'off';
     if (gy === 'always' || (gy === 'ads' && ads > 0.5)) { const g = (st.gyroSens || 1) * DEG * (ads > 0.5 ? 0.7 : 1); dx -= inp.gyroX * g * (st.gyroInvX ? -1 : 1); dy -= inp.gyroY * g * (st.gyroInvY ? -1 : 1); }
