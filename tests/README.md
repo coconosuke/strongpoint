@@ -20,6 +20,8 @@ export CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)"
 
 ## 記録の読み方
 
+[時間依存試験の一覧と計測方法（T04）](timing.md) を参照。全115件と単体381件に実時間（ms）とステップを併記する。**115件の合格数と実時間の別集計を両方確認する。** 終了コード0でも SP-079 の旧2,200 ms 判定や、捕捉した待機期限切れが実時間不合格として残る場合がある。
+
 - `test-results/summary.md` と `results.json` に照合状況と結果、`environment.json` に実行条件、`shots/` に画像が残る。次回実行の前に別の場所へ保存する。
 - [基準115件](cases.md)を全件照合し、標準実行で `complete: true` が完走。終了コードは全件合格で0、不合格・未完走で1。未登録の例外や未実行の項目は区別する。開始前停止には結果ファイルがないため、実行ごとに空の作業先を用いる。
 - CPU・OS、Node.js、Playwright、Chromium、実測 WebGL レンダラー、直列実行、画面サイズ、コミット、シード、コマンドを記録する。Git 管理外での commit は null。比較用にはクリーンなコミットを使う。
