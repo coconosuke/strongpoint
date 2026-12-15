@@ -1,21 +1,23 @@
-STRONGPOINT ソース一式（2026-12-11T06:05:54.562Z）
+STRONGPOINT ソース一式（2026-12-15T11:01:51.278Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 288123
+@@@@ FILE DESIGN.md text 288547
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
 - このメモと実際のファイルを信じる。会話の要約より優先。
-- 作業場所: `/home/claude/hardentry`。作業環境が消えたら、公開物と一緒に置いた `source-bundle.txt` から復元（`node tools/unbundle.mjs source-bundle.txt <dir>`）。
+- 作業先は `coconosuke/strongpoint` の `wip`。ソース一式から復元するときは `node tools/unbundle.mjs source-bundle.txt <出力先>` を使う。
 - 共通ルール（ユーザーの「ゲーム制作の共通ルール」全13章）を守る。原文はユーザーの最初の添付。要点は下の「共通ルールの要点」。
 - いまのゲームは STRONGPOINT（大規模戦。下の「大規模戦」）。前の室内戦の作戦・対戦・訓練はメニューから外した（コードは残っていて、後で消す）。
 - ビルド: `node tools/build.mjs` → `dist/claude/index.html`（Claudeの中で動く版）、`dist/app/`（ホーム画面に入れるアプリ版）、`dist/source-bundle.txt`。
-- テスト: `node tests/run_all.mjs` → `test-results/summary.md`。公開前に毎回すべて通す。
-- バランス測定: `node tools/sim.mjs`（AI同士の対戦・作戦）→ `test-results/balance.md`。
+- 試験は `tests/README.md` に従って依存関係を準備し、`node tests/run_all.mjs` で実行する。結果は `test-results/summary.md`。公開前に毎回すべて通す。
+- 大規模戦の自動対戦は全体試験に含む。`tools/sim.mjs` は旧モード用。
 - 前作の土台を流用: `/home/claude/ref/miteru`（ミテルのソース一式を展開したもの。GitHub coconosuke/miteru の source-bundle.txt）。オンラインの部品は トライアド・タクティクス（coconosuke/tt の index.html 内 net.js）。
 
 ## 大規模戦（大規模戦への作り替え。11-13 から。いまの最優先）
+- T01（0.1.111、wip）: 歩兵・車両とも指の速度に応じた感度補正は「禁止された入力仕様」。0.1.60 の低速時の補正と「スコープの細かい操作」を撤廃。倍率・ADS 状態が同じで補助・ジャイロがオフなら、同じ指の移動量に対する最終回転量の速度間差は 0.1% 以内とする。時刻による指の位置の補間、倍率別の固定感度、姿勢による旋回制限は維持。
+- T02（0.1.112、wip）: T01 で廃止した速度補正の旧設定 `fineAim` を端末の設定と引き継ぎコードから除く。旧設定の読み込み時はこの項目がある場合だけ保存し直し、ほかの項目は保持する。書き込めない場合も補正は無効のまま。
 - 今の作戦・対戦・訓練は大規模戦に一本化（ここまでの物は前段階のノウハウ。使える物は使い、要らない物は削る）。人数は3通りとも（小・中・大）。最初から全部入れたいが、段階に分けるかは任せる。名前は「大規模戦」（ユーザーの案。iPhone の「Warbits」や Steam の「WarBit」と近いことは伝えた。いつでも変えられるよう名前は version.js の1か所）。
 - 守ること: 参考にするのは遊びの仕組みだけ。
 - 段階: 1 歩兵の大規模戦（M1 世界と歩く・撃つ ✔ → M2 コンクエスト（拠点・チケット）とボット・展開の板 ✔ → メニューとモードの入れ替え ✔（0.1.15: タイトルは 大規模戦 だけ。PLAY＝コンクエスト・ドミネーション・TDM、SHOOTING RANGE、出撃の画面と兵科6つ） → M3 兵科の道具と分隊（分隊長・ラリーポイント・衛生の蘇生と医療キット・弾薬箱・RPG・双眼鏡の印） → M4 ボットの建物の中・3つの人数と重さの調整）、2 乗り物（軽車両・トラック・装甲車 → 戦車・ヘリ。入ったら歩兵だけのコンクエストを足す）、3 破壊（建物の壁・物を爆発物で壊す・崩れる・土のうを積む）、4 大人数向けのオンライン（人どうし＋足りない人数はボット）。ボットを M2 に前倒しした（相手がいないと拠点の奪い合いが遊べないため）。
@@ -29,7 +31,7 @@ STRONGPOINT ソース一式（2026-12-11T06:05:54.562Z）
 - 出撃: 展開の画面（地図）で 本陣・自軍の拠点・分隊長・分隊員・集合地点 から選ぶ。モードはコンクエスト（拠点の奪い合い・チケット）から。
 - ボット: 分隊ごとに目標の拠点を決めて攻める・守る。道は 1m の格子（地形の坂・箱から作る。建物の中は床の高さごと）。見えた敵を撃つ（視線の判定は回数を決めて順番に）。遠いボットは考える回数を減らす。
 - 削る物: SWAT の作戦（容疑者・市民・投降・拘束・報告・証拠・人質・爆弾解除・TOC の声）、CQB の対戦（爆弾・攻守・補強・バリケード・ドローン・カメラ）、訓練場、ミラー・ウェッジ・ピッキング、ローレディ（済）、続きから（済）。
-- 作業場所: worktree `warbit`（scratchpad/war。wip から作る。消えたら `git worktree add -b warbit <場所> wip` で作り直す）。今の版の直し（0.1.x）は wip で続ける。公開: wip に push → `PAGES_URL=https://coconosuke.github.io/warbit/ bash tools/deploy_pages.sh "大規模戦 0.1.x"`（main へ）→ Claude の中の版（dist/claude/index.html）を同じアーティファクトへ。オフィスの拡張（研究棟・渡り廊下）は offx に途中まで（大規模戦では使わない見込み）。
+- 公開判定は保留。承認後の公開用 README は `tools/stage_repo.mjs` が生成する。既定の URL は https://coconosuke.github.io/strongpoint/ 。
 
 ## ユーザーの依頼（JST）
 - 2026-10-29 15:12 「ゲーム制作の共通ルール」と今回のゲームの指示。
@@ -895,6 +897,86 @@ function frame(o = {}) {
 window.__war = { r, ww, cam, frame, ready: true };
 frame({ warm: true });
 
+@@@@ FILE package-lock.json text 1737
+{
+  "name": "strongpoint",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "strongpoint",
+      "devDependencies": {
+        "playwright": "1.62.1"
+      },
+      "engines": {
+        "node": ">=22.12"
+      }
+    },
+    "node_modules/fsevents": {
+      "version": "2.3.2",
+      "resolved": "https://registry.npmjs.org/fsevents/-/fsevents-2.3.2.tgz",
+      "integrity": "sha512-xiqMQR4xAeHTuB9uWm+fFRcIOgKBMiOBP+eXiyT7jsgVCq1bkVygt00oASowB7EdtpOHaaPgKt812P9ab+DDKA==",
+      "dev": true,
+      "hasInstallScript": true,
+      "license": "MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": "^8.16.0 || ^10.6.0 || >=11.0.0"
+      }
+    },
+    "node_modules/playwright": {
+      "version": "1.62.1",
+      "resolved": "https://registry.npmjs.org/playwright/-/playwright-1.62.1.tgz",
+      "integrity": "sha512-0M+L3LAD8/nm554LOla9Ayx0j0tmFZ0FBcoQ7F1VuVHpM/XpiC8RcDzBQB8W5+hA8L22THxELzeF+2WcUzvcLg==",
+      "dev": true,
+      "license": "Apache-2.0",
+      "dependencies": {
+        "playwright-core": "1.62.1"
+      },
+      "bin": {
+        "playwright": "cli.js"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "optionalDependencies": {
+        "fsevents": "2.3.2"
+      }
+    },
+    "node_modules/playwright-core": {
+      "version": "1.62.1",
+      "resolved": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz",
+      "integrity": "sha512-wPYSwEBJY9GHraISXqyqtx0na0LpO3XEX7jNDhntbex7tzUS7kLnZsOlFruFJB4Hi/rhDMjXGqHewDZ68nYZVw==",
+      "dev": true,
+      "license": "Apache-2.0",
+      "bin": {
+        "playwright-core": "cli.js"
+      },
+      "engines": {
+        "node": ">=20"
+      }
+    }
+  }
+}
+
+@@@@ FILE package.json text 259
+{
+  "name": "strongpoint",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "test": "node tests/run_all.mjs",
+    "test:unit": "node tests/unit/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}
+
 @@@@ FILE src/app/assets.js text 906
 // 素材の読み込み: 公開版はページに埋め込んだbase64、開発中はファイルを読む
 const cache = {};
@@ -926,7 +1008,7 @@ export async function getAssetURL(name, type) {
   return URL.createObjectURL(new Blob([buf], { type }));
 }
 
-@@@@ FILE src/app/game.js text 280744
+@@@@ FILE src/app/game.js text 280283
 // 1回の試合: エンジンを進め、入力を命令にし、出来事を音・効果・HUDへ。カメラ（一人称）と描画。
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
@@ -939,7 +1021,7 @@ import { vaultPlan, PRONE_TURN } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
 import { raycast, CS, LH, levelOfY, los } from '../engine/world.js';
 import { smokeBetween, fuseOf } from '../engine/nades.js';
-import { sensForZoom, fineAimK, adsSensK } from './settings.js';
+import { adsSensK } from './settings.js';
 import { TC } from '../ui/teamcol.js';
 // 大規模戦のエイムアシストの強さ: [体の上での見回しの速さ]（敵の見かけの動きには 1 - これ だけついていく）
 // 双眼鏡を構えている時の倍率（構えきるまでは 1）
@@ -1212,14 +1294,7 @@ export class Match {
     const slow = inp.mouse ? 1 : this.aaK;
     // タッチの見回し: 指の動きにそのまま比例（加速はしない）。なめらかさは入力の側で、指の位置を時刻で直線に求めて出す
     //  （11-19 23:27: 前の「20〜50ms のならし」は遅れ 7〜36ms・止めた後に尾。今は遅れ 2〜9ms・ぴたりと止まる。lookres.js）
-    const rdx = inp.lookDX, rdy = inp.lookDY;
-    // 高い倍率: 指をゆっくり動かした分は細かく（設定「スコープの細かい操作」。11-26）
-    if (!inp.mouse && ads > 0.5 && zoom >= 3 && dt > 0) {
-      const v = Math.hypot(rdx, rdy) / dt;
-      this._fv = this._fv == null ? v : this._fv + (v - this._fv) * (1 - Math.exp(-dt / 0.06));
-      k *= fineAimK(this._fv, zoom, st.fineAim || 'mid');
-    } else this._fv = null;
-    let dx = rdx * k * slow, dy = rdy * k * slow * 0.9;
+    let dx = inp.lookDX * k * slow, dy = inp.lookDY * k * slow * 0.9;
     // ジャイロ
     const gy = st.gyro || 'off';
     if (gy === 'always' || (gy === 'ads' && ads > 0.5)) { const g = (st.gyroSens || 1) * DEG * (ads > 0.5 ? 0.7 : 1); dx -= inp.gyroX * g * (st.gyroInvX ? -1 : 1); dy -= inp.gyroY * g * (st.gyroInvY ? -1 : 1); }
@@ -4785,7 +4860,7 @@ export function netMixin(Match) {
 function r2(v) { return Math.round((v || 0) * 100) / 100; }
 function r4(v) { return Math.round((v || 0) * 10000) / 10000; }
 
-@@@@ FILE src/app/save.js text 2163
+@@@@ FILE src/app/save.js text 2552
 // 保存（localStorageは必ずtry/catch、キーに版を持たせる）
 // キーの版（DATA_V）は設定・名前・記録の形の版（互換番号を上げても設定や記録は消えない）。
 // 遊びかけの作戦の保存（「続きから」）は 0.1.12 でなくした（前の版の 'run' は起動のときに捨てる。main.js）
@@ -4793,15 +4868,25 @@ function r4(v) { return Math.round((v || 0) * 10000) / 10000; }
 export const DATA_V = 1;
 const PREFIX = 'hardentry.v' + DATA_V + '.';
 
+// T02: 旧設定と引き継ぎコードの両方から、廃止した速度補正だけを除く。
+function withoutFineAim(key, val) {
+  if (key !== 'settings' || val?.fineAim === undefined) return val;
+  const { fineAim, ...rest } = val;
+  return rest;
+}
+
 export function load(key, def = null) {
   try {
     const s = localStorage.getItem(PREFIX + key);
     if (s == null) return def;
-    return JSON.parse(s);
+    const val = JSON.parse(s);
+    const clean = withoutFineAim(key, val);
+    if (clean !== val) save(key, clean);
+    return clean;
   } catch (e) { return def; }
 }
 export function save(key, val) {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(PREFIX + key, JSON.stringify(withoutFineAim(key, val))); return true; } catch (e) { return false; }
 }
 export function remove(key) { try { localStorage.removeItem(PREFIX + key); } catch (e) { /* なし */ } }
 // 古い版のセーブを捨てる
@@ -4939,7 +5024,7 @@ export class TitleScene {
   }
 }
 
-@@@@ FILE src/app/settings.js text 8023
+@@@@ FILE src/app/settings.js text 7188
 // 設定の既定値と保存。sv: 設定の形の版（形を変えたら上げて、古い値を直す）
 import { load, save } from './save.js';
 import { LOADOUTS, PVP_LOADOUTS } from '../engine/data/npc.js';
@@ -4956,7 +5041,7 @@ export const DEFAULTS = {
   // 操作
   reloadDrop: false, // 大規模戦: 1回押しのリロードで弾倉を落とす（速い）。2回押しはいつも落とす
   adsMode: 'tap', // tap（押すたび切替）| hold（押している間）| mixed（短く押すと切替・長く押すと押している間）
-  leanMode: 'toggle', breathMode: 'toggle', adsBreath: true, adsBreathMode: 'hold', breathBtn: true, jumpBtn: false, fineAim: 'mid', stickMode: 'float', vehCtl: 'stick', vehFov: 100, vehDist: 100, stickSprint: true, handed: 'right', leftFire: true, stickLock: false, radialScale: 1, confirm: 'auto',
+  leanMode: 'toggle', breathMode: 'toggle', adsBreath: true, adsBreathMode: 'hold', breathBtn: true, jumpBtn: false, stickMode: 'float', vehCtl: 'stick', vehFov: 100, vehDist: 100, stickSprint: true, handed: 'right', leftFire: true, stickLock: false, radialScale: 1, confirm: 'auto',
   // HUD
   fpBody: true, // 一人称で自分の体（胸・足、運転中の手）を見る
   hud: {}, hudVeh: {}, hudOpacity: 0.85, hudScale: 1.0, crosshair: 'cross', crossColor: '#ffffff', minimap: true, mmRot: 'rot', subtitles: true, subBg: 0.42, hitMarker: true,
@@ -5008,17 +5093,6 @@ export function adsSensK(st, zoom, ads) {
   if (zoom >= 1.5) { const kz = sensForZoom(st, zoom), zc = 1 + (zoom - 1) * a, w = Math.log(zc) / Math.log(zoom); return Math.exp(Math.log(Math.max(1e-4, kz)) * Math.max(0, Math.min(1, w))); }
   const kz = st.sensAds || 0.75, u = Math.max(0, Math.min(1, (a - 0.2) / 0.6));
   return 1 + (kz - 1) * u * u * (3 - 2 * u);
-}
-// スコープの細かい操作（11-26 22:48: 高い倍率で遠くを狙うと、細かい指の動きが思うように効かない）:
-//  3倍以上をのぞいている間、指をゆっくり動かした分だけ見回しを細かくする（速く動かすと今までどおり）。
-//  v: 指の速さ（画面の点/秒）、zoom: 倍率、lv: 'off' | 'weak' | 'mid' | 'strong'。戻り値は感度にかける数
-export const FINE_AIM = { off: 0, weak: 0.3, mid: 0.45, strong: 0.6 };
-export function fineAimK(v, zoom, lv = 'mid') {
-  const d = FINE_AIM[lv] ?? FINE_AIM.mid;
-  if (!d || zoom < 3) return 1;
-  const zk = Math.min(1, (zoom - 3) / 3 + 0.4); // 3倍で 4 割・6倍以上で全部
-  const t = Math.max(0, Math.min(1, (v - 40) / 320)), u = t * t * (3 - 2 * t);
-  return 1 - d * zk * (1 - u);
 }
 // 横の視野角（16:9の画面で）→ 縦の視野角（ラジアン）。横に長い画面ほど横が広く見える
 export function vfovOf(hfovDeg) { return 2 * Math.atan(Math.tan((hfovDeg || 82) * Math.PI / 360) * 9 / 16); }
@@ -10276,7 +10350,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.110';
+export const VERSION = '0.1.112';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -33963,7 +34037,7 @@ export class LookResampler {
   pending() { return [this.cx - this.ox, this.cy - this.oy]; }
 }
 
-@@@@ FILE src/ui/screens.js text 68384
+@@@@ FILE src/ui/screens.js text 68112
 // 画面: 読み込み・タイトル・PLAY（モードと人数）・一時停止・地図（タブレット）・結果・設定。
 // 旧 HARD ENTRY の画面（作戦・対戦・訓練・ロビー・資料室）はメニューから外した（11-13 03:10・03:15 の要望）。中身は後で消す
 import { onTap } from './input.js';
@@ -34578,7 +34652,6 @@ export class Screens {
       // 倍率ごと
       for (const [z, lb] of [[2, '2倍'], [3, '3倍'], [4, '4倍'], [6, '6倍'], [8, '8倍'], [15, '15倍'], [20, '20倍'], [40, '40倍']]) { row('スコープ ' + lb, z === 2 ? '構えている時（倍率ごと）' : '', 'sz' + z); sl('sz' + z, z >= 15 ? 0.01 : 0.05, 1.5, z >= 15 ? 0.005 : 0.01, z >= 15 ? pct1 : pct, 'sensZ.' + z); }
       row('射撃中', '射撃ボタンで視点移動', 'sensFire'); sl('sensFire', 0.3, 1.5, 0.05, pct);
-      row('スコープの細かい操作', '3倍以上をのぞいている間、指をゆっくり動かすと細かく動く（速く動かすといつもの感度）', 'fineAim'); ch('fineAim', [['off', 'オフ'], ['weak', '弱'], ['mid', '中'], ['strong', '強']]);
       row('上下反転', '', 'invertY'); ch('invertY', [[false, 'オフ'], [true, 'オン']]);
       row('エイムアシスト', '照準が敵の体の近くでゆっくりに・敵の動きに少しついていく（タッチだけ。引き寄せはしない）', 'aimAssist'); ch('aimAssist', [['off', 'オフ'], ['weak', '弱'], ['mid', '中'], ['strong', '強'], ['max', '最大']]);
       row('リロード（1回押し）', '2回押すと、いつも弾倉を落として速くリロード。落とした弾倉は上を歩くと拾える', 'reloadDrop'); ch('reloadDrop', [[false, '弾倉を残す'], [true, '弾倉を落とす（速い）']]);
@@ -43961,9 +44034,174 @@ export function los(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/lib/browser.mjs text 3191
+@@@@ FILE tests/README.md text 3131
+# STRONGPOINT の試験
+
+リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
+
+## 新しい環境
+
+```sh
+npm ci
+npx playwright install chromium
+node tests/run_all.mjs
+```
+
+Linux でブラウザーの OS 依存も必要なら、2行目を `npx playwright install --with-deps chromium` に変更する。既存の Chromium を使う場合は2行目の代わりに以下を実行する。検証環境ではこちらを使用した。
+
+```sh
+export CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)"
+```
+
+標準コマンドは `node tests/run_all.mjs`（`npm test` も同じ）。ビルドから保存データ移行まで順に走る。単体のみは `node tests/unit/run.mjs`、絞り込みは末尾に `T01` または `T02`。全体の `--quick` や `--no-sizes` は部分確認用。旧モードの run_all.ref は資料としてテキスト化した。旧モード用の実行手順は現行版の検査には使わない。
+
+## 記録の読み方
+
+- `test-results/summary.md` と `results.json` に照合状況と結果、`environment.json` に実行条件、`shots/` に画像が残る。次回実行の前に別の場所へ保存する。
+- [基準115件](cases.md)を全件照合し、標準実行で `complete: true` が完走。終了コードは全件合格で0、不合格・未完走で1。未登録の例外や未実行の項目は区別する。開始前停止には結果ファイルがないため、実行ごとに空の作業先を用いる。
+- CPU・OS、Node.js、Playwright、Chromium、実測 WebGL レンダラー、直列実行、画面サイズ、コミット、シード、コマンドを記録する。Git 管理外での commit は null。比較用にはクリーンなコミットを使う。
+- 自動対戦はシード7、処理時間は3、同一結果検査は11。ブラウザー試験ではゲーム開始前に試験ページ内で試合シードを7に固定する。チームの抽選、実時間、描画速度などは固定対象外。実測時間の判定基準は変更していない。
+
+## SP-079 単独試験
+
+上記の依存関係と Chromium を準備し、ルートで以下を実行する。
+
+```sh
+node tools/build.mjs && node tests/sp079.mjs
+```
+
+コンクエストの本陣から出撃し、全体試験と同じ `tests/lib/sp079.mjs` で乗車、運転席の HUD、W による移動、助手席への移動、降車を検査する。単独実行時の画像は `test-results/SP-079/` に保存する。
+
+走行は W を押した時点からゲーム内 2.2 秒（60 Hz で132ステップ）まで。描画フレームが期限をまたぐ場合、期限を超えない最後の計測値を使う。3 m を超えるまで待つ処理はない。90 秒の実時間上限は試験の停止を検出するためのもので、上限に達した場合は不合格になる。
+
+@@@@ FILE tests/cases.md text 16504
+# 既存115件とT03の対応表
+
+53ec781 の全体試験の記録順を旧番号とし、今回から固定IDを割り当てる。分類と項目名を照合キーに使い、スキップがあっても後続のIDはずらさない。全件継続、追加・置換・削除は各0件。単体381件は SP-012 の内訳。
+
+過去の実査は初回106/115、再試験101/115、和集合15件、共通8件。再試験14件は依頼者提供の項目名から対応付けた。初回のみの1件、共通8件の内訳および過去の正式IDは不明。画面別の検査は複数の画面・要素をまとめて判定するため、同じIDで失敗しても原因が同じとは限らない。
+
+| 旧番号 | ID | 分類 | 53ec781 の検査項目 | 過去の再試験で不合格 |
+|---|---|---|---|---|
+| 1 | SP-001 | ビルド | ビルドできる |  |
+| 2 | SP-002 | ビルド | Claude版にdoctype/html/head/bodyを書かない |  |
+| 3 | SP-003 | ビルド | Claude版の外部読み込みは Google Fonts だけ |  |
+| 4 | SP-004 | ビルド | alert/confirm/prompt を使わない |  |
+| 5 | SP-005 | ビルド | 16MB以下 |  |
+| 6 | SP-006 | アプリ版 | apple-touch-icon はページ内のdata URL・manifestへのリンク |  |
+| 7 | SP-007 | アプリ版 | .nojekyll・manifest・sw.js・アイコン・ソース一式がある |  |
+| 8 | SP-008 | アプリ版 | マニフェスト: 横向き・全画面・アイコンの大きさが合う・maskableあり |  |
+| 9 | SP-009 | アプリ版 | SWはno-cacheで確かめ、ビルドごとのキャッシュ名、アイコンは横取りしない |  |
+| 10 | SP-010 | アプリ版 | 起動時に別のページへ飛ばさない（location の書き換えなし） |  |
+| 11 | SP-011 | ビルド | ソース一式から元どおり復元できる |  |
+| 12 | SP-012 | 単体 | エンジンの単体テスト 381件 |  |
+| 13 | SP-013 | マップ | リバーベンド: 本陣・拠点・出撃の場所が範囲の中・本陣から拠点まで歩いて行ける |  |
+| 14 | SP-014 | マップ | 射撃場: 本陣・拠点・出撃の場所が範囲の中・本陣から拠点まで歩いて行ける |  |
+| 15 | SP-015 | 音 | 効果音の数値検査 213種・413本（無音・割れ・NaN・直流・長さ・終わりの切れ） |  |
+| 16 | SP-016 | 音 | 声のファイル 12人・311本がそろう |  |
+| 17 | SP-017 | 音 | BGM（メニュー・作戦・対戦）がそろう |  |
+| 18 | SP-018 | 自動の試合 | コンクエスト 16 vs 16: ボットだけで例外なく決着する（撃ち合い・拠点の取り合い） |  |
+| 19 | SP-019 | 自動の試合 | ドミネーション 16 vs 16: ボットだけで例外なく決着する（撃ち合い・拠点の取り合い） |  |
+| 20 | SP-020 | 自動の試合 | チームデスマッチ 8 vs 8: ボットだけで例外なく決着する（撃ち合い・キル） |  |
+| 21 | SP-021 | 自動の試合 | チームデスマッチ 16 vs 16: ボットだけで例外なく決着する（撃ち合い・キル） |  |
+| 22 | SP-022 | 自動の試合 | コンクエスト 32 vs 32: 1ステップ 6ms 未満（作業環境の Node・撃ち合いの最中） | 32v32処理時間 |
+| 23 | SP-023 | 自動の試合 | コンクエスト 64 vs 64: 1ステップ 12ms 未満（作業環境の Node・撃ち合いの最中） | 64v64処理時間 |
+| 24 | SP-024 | 自動の試合 | 同じシードなら同じ結果になる |  |
+| 25 | SP-025 | 起動 | タイトルまで動く（エラーなし） |  |
+| 26 | SP-026 | 音 | 音は指を離したときに始まる（押した瞬間ではない） |  |
+| 27 | SP-027 | タップ | ボタンは指を離したときに反応する（タイトル→設定） |  |
+| 28 | SP-028 | 音 | 効果音を作り、声とBGMを読み込める |  |
+| 29 | SP-029 | 回した画面 | スライダーが指の向きどおりに動く |  |
+| 30 | SP-030 | 回した画面 | 設定の一覧を指でスクロールできる |  |
+| 31 | SP-031 | 回した画面 | 設定のタブの列を指で横に送り（はみ出すとき）、端のタブを押せる |  |
+| 32 | SP-032 | 文字入力 | コールサインの入力は回した画面の外で、端末の向きのまま |  |
+| 33 | SP-033 | タップ | 2本指で移動と見回しを同時にできる |  |
+| 34 | SP-034 | タップ | スティックの指はボタンの上へ動かしても切れず、離すと止まる。「離した」が届かず残ったスティックがあっても、次に触れた指がスティックになる |  |
+| 35 | SP-035 | 操作 | 射撃ボタンの素早いタップ（1 こまの間に押して離す）でも撃てる |  |
+| 36 | SP-036 | 操作 | 射撃ボタンを押している間、撃てる |  |
+| 37 | SP-037 | 操作 | リロードのボタンで弾倉を替え始める |  |
+| 38 | SP-038 | 操作 | リロード中はリロードのボタンに進みの輪が出て満ちていき、終わると消える | リロード進捗表示 |
+| 39 | SP-039 | 操作 | リロードをすばやく2回押すと、弾倉を落とす速いリロードになる |  |
+| 40 | SP-040 | 操作 | ADSのボタンは押すたびに構える／戻す（既定） |  |
+| 41 | SP-041 | 操作 | リーンのボタン: 右は右へ、左は左へ傾く |  |
+| 42 | SP-042 | 操作 | しゃがむ（押す）・しゃがみから長押しで伏せ（立つを通らない）・伏せ→しゃがみ→タップで立つ |  |
+| 43 | SP-043 | 操作 | 副武器のボタンで持ち替える |  |
+| 44 | SP-044 | 操作 | ダッシュ中もリロードできる（その間は走らない・印は点線）。スティックを押し込み直すと、やめて走る |  |
+| 45 | SP-045 | 操作 | ダッシュ中も ADS が先（構える）。戻すとまた走る |  |
+| 46 | SP-046 | 操作 | ダッシュの固定: 撃つ・リーン・リロードの間だけ止まり、終わるとまた走る（押し込み直すとリロードをやめる・触れると固定をやめる） |  |
+| 47 | SP-047 | タップ | ライトのボタンは押した瞬間に1回だけ切り替わる（離しても戻らない） |  |
+| 48 | SP-048 | 操作 | ローレディのボタンと B キーはない（銃を下げない） |  |
+| 49 | SP-049 | 操作 | HUDの編集: 作り直す前のボタンは出ない・設定の欄はつかんで動かせる |  |
+| 50 | SP-050 | 操作 | HUDの配置の編集: 「すべて初期化」は2回押す（1回目では消えない） |  |
+| 51 | SP-051 | 操作 | 息止めは切り替え: 押して離しても止めたまま・もう1回で戻す・構えをやめると切れる |  |
+| 52 | SP-052 | 操作 | ADS 長押しで息止め: 押している間だけ止め、離すと戻って構えは残る・短押しで構えをやめる・息止めボタンを設定で消せる |  |
+| 53 | SP-053 | 操作 | ADS 長押しの息止めを「切替」にできる: 長押しで止め、離しても止めたまま・もう一度長押しで戻す（構えは残る） |  |
+| 54 | SP-054 | 操作 | 反動の押さえ: 反動で上がっている間に下へ引いた分は反動から引く（体の向きは下げない） |  |
+| 55 | SP-055 | 操作 | 乗り越えのボタン: 越える物がなければ跳ぶ（大規模戦） |  |
+| 56 | SP-056 | 画面 | 照準の十字が点滅しない（構えていない間はずっと出ている） |  |
+| 57 | SP-057 | 画面 | スコープ: どの倍率も画面ぜんたいを倍率どおりに寄せ、筒の輪を重ねる（輪の外も見える） | 倍率表示 |
+| 58 | SP-058 | 画面 | FLIR: 2.5 倍で、のぞいている間は熱の見え方（人が白く浮く） | FLIR表示 |
+| 59 | SP-059 | 操作 | 敵に印のボタン: 狙っている敵に印がつく（大規模戦） | 敵マーキング |
+| 60 | SP-060 | 画面 | 狙撃のスコープのきらめき: こちらを向いてのぞいている敵が光る（スコープの所に小さく。芯は画面で 2 画素ほど） |  |
+| 61 | SP-061 | 射撃場 | 人形に当てると、上の帯に部位・ダメージ・距離が出る |  |
+| 62 | SP-062 | 射撃場 | 標的は 10m〜1000m の13体・距離の札がある |  |
+| 63 | SP-063 | 射撃場 | 兵科・装備のボタンで出撃の画面へ戻り、選んだ兵科で射台に出る（倒されたことにはしない） |  |
+| 64 | SP-064 | 射撃場 | 工兵の RPG-7: 装備のボタンで構え、射撃のボタンで撃つと弾の欄が 0（装填中） | 工兵装備表示 |
+| 65 | SP-065 | 射撃場 | 投げ物・包帯・道具のボタン: 前の装備のボタンは出ない。投げ物を指でずらすと離す前に円が出て、下へずらすと発煙弾を持つ |  |
+| 66 | SP-066 | 射撃場 | 投げ物の円: 円はボタンのまん中に出て、ボタンの縁（点線）から少し（30 点）下へずらすだけで下の物（発煙）を選ぶ |  |
+| 67 | SP-067 | 射撃場 | 投げ物のボタンを長押しで円が開き、動かさずに離すと閉じる（出たままにならない） |  |
+| 68 | SP-068 | 射撃場 | 下投げ: 投げ物を持つと射撃のボタンの絵が変わる。押すと射撃ボタンのまん中を起点に境目の輪が出て、押しただけでは投げず、輪の外へずらして離すと腰の高さから軽く放る（ずらしても見回さない） | アンダーハンド投げ |
+| 69 | SP-069 | メニュー | タイトルの項目は PLAY・LOADOUT・SHOOTING RANGE・SETTINGS だけ（作戦・対戦・訓練・資料室はない） |  |
+| 70 | SP-070 | メニュー | PLAY: コンクエスト（32・64 vs。少人数はなし 12-04 16:22）・ドミネーション（16・32）・チームデスマッチ（8・16） |  |
+| 71 | SP-071 | 大規模戦 | 出撃の画面は暗くない（始まりの暗転が明ける） |  |
+| 72 | SP-072 | 大規模戦 | 試合は出撃の画面から始まる（兵科6つ・分隊8人・地図の出撃の場所・ボット31体） |  |
+| 73 | SP-073 | 大規模戦 | 出撃の画面からスコア表を見られる（出撃の画面の上に出て、押すと閉じる） |  |
+| 74 | SP-074 | 大規模戦 | LOADOUT のタブはメイン・サブ・道具。左の枠の 1 つ目が武器で、一覧（絵と名前）から押して銃を替える（説明の欄に銃の説明）、その下が付属品。サブも同じ画面 |  |
+| 75 | SP-075 | 大規模戦 | LOADOUT: 地図の代わりに兵士の見本・付属品は絵と名前の一覧から押して付ける・英語の名前・物を替えても板と説明の欄の大きさは同じ |  |
+| 76 | SP-076 | 大規模戦 | 援護を選び（銃は機関銃）、本陣を押して DEPLOY で出る（体力125） |  |
+| 77 | SP-077 | 大規模戦 | 歩いて撃てる |  |
+| 78 | SP-078 | 大規模戦 | 上の帯に拠点（A から順）と両チームのチケット・旧モードのボタン（調べる・警告・命令・暗視）と射撃場のボタンは出さない |  |
+| 79 | SP-079 | 大規模戦 | 乗り物: 車のそばで「乗る」→ 運転席・乗り物の HUD（降りるの場所が歩兵と別・撃つボタンを隠す・車の様子・席の一覧）→ W で進む → 席の一覧で助手席へ → 降りる | 車両移動・降車 |
+| 80 | SP-080 | 大規模戦 | 点: 倒すと照準の下に合計と内訳（頭の上乗せ・支援を足していく） |  |
+| 81 | SP-081 | 操作 | 分隊長の目標: 敵のいない向きで印のボタン → 狙っている拠点が分隊の目標・分隊ポイントの数が出る | 分隊長目標指定 |
+| 82 | SP-082 | 操作 | 集合地点: 分隊長は分隊ポイント 200 で、集合のボタンを押すと目の前に置かれる |  |
+| 83 | SP-083 | 大規模戦 | ビーコン（集合地点）があると出撃の画面に「ビーコン」が出る |  |
+| 84 | SP-084 | 大規模戦 | 出撃の予約: 待ちの間に DEPLOY を押すと READY（予約）、もう一度押すとやめる |  |
+| 85 | SP-085 | 大規模戦 | 出撃の予約: 待っている間にビーコンが壊されると予約がやめになり、場所を選び直す（DEPLOY は押せない）→ 本陣を選ぶと戻る |  |
+| 86 | SP-086 | 大規模戦 | 倒れたら出撃の画面（DEPLOY に待ちの秒数。先に押すと時間が来たら出る）→ 出撃し直す（チケットが1減る・兵科はそのまま） |  |
+| 87 | SP-087 | 操作 | 倒れた味方の近くでは「拾う」のボタンが「引きずる」になり、押して下がると体がついて来る・「離す」で離す |  |
+| 88 | SP-088 | 大規模戦 | 上の帯を押すとスコア表（両チームの上位・点の列） |  |
+| 89 | SP-089 | 大規模戦 | 相手のチケットが尽きると VICTORY と両チームの表（自分の行に印） |  |
+| 90 | SP-090 | 大規模戦 | PLAY AGAIN で同じモード・人数がもう一度始まる（兵科は前に選んだ物） |  |
+| 91 | SP-091 | 大規模戦 | ドミネーション: 範囲の中に出る・上の帯に残り時間と目標・目標に届くと VICTORY |  |
+| 92 | SP-092 | 大規模戦 | チームデスマッチ: 範囲の中に出る・上の帯に残り時間と目標・目標に届くと VICTORY |  |
+| 93 | SP-093 | 画面 | 大規模戦の一時停止に REDEPLOY（再出撃）がある |  |
+| 94 | SP-094 | 画面 | 大規模戦: メニューを開いても試合は進む（止まらない） |  |
+| 95 | SP-095 | 大規模戦 | 要請の円: タップでは開かず、ずらすと開く（弾薬をくれ・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）・選ぶと出来事の欄に出る |  |
+| 96 | SP-096 | 大規模戦 | 遠くの建物の階段へ移っても（壁が削れ続けていても）、自分のいる塊はすぐ近い形（中の階段・壁）で描く |  |
+| 97 | SP-097 | 画面 | ダウン中: 倒れている表示（残りの帯と秒）と這うスティックが出る |  |
+| 98 | SP-098 | 画面 | ダウン中: 要請のボタンが出る・倒された武器を出す |  |
+| 99 | SP-099 | 操作 | ダウン中: GIVE UP を2回押すとすぐ出撃の画面へ |  |
+| 100 | SP-100 | 見た目 | iphone14-横（844×390）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 101 | SP-101 | 見た目 | iphone14-縦（390×844）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 102 | SP-102 | 見た目 | iphoneSE-横（667×375）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ | HUD設定文字幅 SE横 |
+| 103 | SP-103 | 見た目 | iphoneSE-縦（375×667）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ | HUD設定文字幅 SE縦 |
+| 104 | SP-104 | 見た目 | proMax-横（932×430）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 105 | SP-105 | 見た目 | proMax-縦（430×932）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 106 | SP-106 | 見た目 | mini-横（812×375）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 107 | SP-107 | 見た目 | 小さい-横（568×320）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ | HUD設定文字幅 568×320 |
+| 108 | SP-108 | 見た目 | iPad-横（1180×820）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ |  |
+| 109 | SP-109 | 見た目 | PC（1280×720）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ | HUD設定文字幅 1280×720 |
+| 110 | SP-110 | 保存 | 「続きから」はない: 一時停止しても遊びかけを保存せず、読み込み直すとタイトル（PLAY が先頭） |  |
+| 111 | SP-111 | 操作 | やり直せない操作（試合を出る）は指だと2回押す |  |
+| 112 | SP-112 | 画面 | WebGLが落ちたら止めて待ち、戻ったら作り直す |  |
+| 113 | SP-113 | 起動 | テスト中にブラウザのエラーが出ない |  |
+| 114 | SP-114 | アプリ版 | アプリ版のページもタイトルまで動く（題名は STRONGPOINT） |  |
+| 115 | SP-115 | 保存 | 古い版の保存から上がる（視野角は横の角度へ直す・名前と記録は残る・遊びかけの保存は捨てる） |  |
+
+@@@@ FILE tests/lib/browser.mjs text 4758
 // テスト用のブラウザ。ビルドしたページを開き、フォントは手元の同じ字幅のものに差し替える。
-import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 import { startServer } from '../../tools/server.mjs';
 import path from 'node:path';
 
@@ -43980,11 +44218,11 @@ const FONT_CSS = `
 @font-face{font-family:'Inter';font-weight:900;src:local('Inter Black'),local('Inter-Black');}
 `;
 
-export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+export const ROOT = path.resolve(import.meta.dirname, '../..');
 
 export async function launch() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const srv = await startServer(ROOT, 0);
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   return { srv, browser, base: `http://127.0.0.1:${srv.port}/`, close: async () => { await browser.close(); await srv.close(); } };
 }
 
@@ -44015,6 +44253,23 @@ export async function openPage(env, url, o = {}) {
 // タイトルが出るまで待つ
 export async function waitTitle(page, timeout = 120000) {
   await page.waitForFunction(() => window.__app && window.__app.screens && window.__app.screens.cur === 'title', null, { timeout });
+}
+
+export const INIT = `
+  try { localStorage.setItem('hardentry.v1.settings', JSON.stringify({ quality: 'low', fps: 30 })); } catch (e) {}
+  Object.defineProperty(window, 'orientation', { configurable: true, get: () => (globalThis.__testOrient == null ? undefined : globalThis.__testOrient) });
+  globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90;
+`;
+
+export async function touchControls(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  // タップ: 押す・離すを 60ms あけて送る（受け取りを待たない）。描画が遅い環境では、押したのを受け取るまで次を送らないと
+  // 1こま（ソフトウェア描画で約1秒）押していたことになり、短く押したのが長押しになる
+  const tapAt = async (p, id = 90) => { const a = touch('touchStart', [{ x: p.x, y: p.y, id }]); await new Promise(r => setTimeout(r, 60)); const b = touch('touchEnd', []); await Promise.all([a, b]); await page.waitForTimeout(250); };
+  const holdAt = async (p, ms, id = 91) => { await touch('touchStart', [{ x: p.x, y: p.y, id }]); await page.waitForTimeout(ms); await touch('touchEnd', []); await page.waitForTimeout(250); };
+  const center = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+  return { touch, tapAt, holdAt, center };
 }
 
 @@@@ FILE tests/lib/layout.mjs text 8121
@@ -44148,6 +44403,123 @@ export function layoutCheck() {
   return { screen: app.screens.cur, hud: !!hud, W, H, rotated: st.rotated, safe: S, problems: out };
 }
 
+@@@@ FILE tests/lib/report.mjs text 2458
+// 実行順ではなく、基準版の分類と項目名で照合する。途中停止で未実行の項目は別に報告する。
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const catalog = fs.readFileSync(new URL('../cases.md', import.meta.url), 'utf8')
+  .split('\n').filter(line => /^\| \d+ \|/.test(line)).map(line => {
+    const [, , id, group, name, history] = line.split('|').map(s => s.trim());
+    return { id, group, name, history };
+  });
+const key = (group, name) => group + '\t' + name;
+const lookup = new Map(catalog.map(c => [key(c.group, c.name), c]));
+if (lookup.size !== 115 || new Set(catalog.map(c => c.id)).size !== 115) throw new Error('tests/cases.md の重複・欠落');
+
+export function caseId(group, name) {
+  // 簡易実行だけ「決着する」を「動く」と表示する。
+  return lookup.get(key(group, name.replace('例外なく動く', '例外なく決着する')))?.id;
+}
+
+export function coverage(results) {
+  const seen = new Set(), duplicate = [], unknown = [];
+  for (const r of results) {
+    if (!r.id) unknown.push(r.group + ' / ' + r.name);
+    else if (seen.has(r.id)) duplicate.push(r.id);
+    else seen.add(r.id);
+  }
+  const missing = catalog.filter(c => !seen.has(c.id)).map(c => c.id);
+  const previous = catalog.filter(c => c.history).map(c => {
+    const row = results.find(r => r.id === c.id);
+    return { id: c.id, name: c.history, status: !row ? '未実行' : row.ok ? '合格' : '不合格' };
+  });
+  return { complete: !missing.length && !duplicate.length && !unknown.length, missing, duplicate, unknown, previous };
+}
+
+export function environment(root, sizes, seeds) {
+  let commit = null;
+  if (fs.existsSync(root + '/.git')) {
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  }
+  const cpu = os.cpus();
+  return {
+    start: new Date().toISOString(), commit, command: ['node', 'tests/run_all.mjs', ...process.argv.slice(2)].join(' '),
+    os: [os.type(), os.release(), os.arch(), os.version()].join(' '),
+    cpu: cpu[0]?.model, logical: cpu.length, available: os.availableParallelism(),
+    node: process.version, playwright: createRequire(import.meta.url)('playwright/package.json').version,
+    browserPath: process.env.CHROMIUM_EXECUTABLE_PATH || 'Playwright Chromium',
+    workers: 1, deviceScaleFactor: 1, sizes, seeds,
+  };
+}
+
+@@@@ FILE tests/lib/sp079.mjs text 4633
+// SP-079 は実時間の描画速度に依存させず、物理の 2.2 秒以内の変位を測る。
+// 低速描画時は1フレームに最大4ステップ進む。期限をまたいだ場合は直前の計測を使う。
+async function drive(page, near) {
+  await page.evaluate(() => {
+    window.addEventListener('keydown', e => {
+      if (e.code === 'KeyW') window.__sp079 = { start: window.__app.game.S.t };
+    }, { once: true });
+  });
+  try {
+    await page.keyboard.down('KeyW');
+    const sample = await page.waitForFunction(n => {
+      const run = window.__sp079, { S, p } = window.__app.game;
+      if (!run || p.veh?.id !== n.id || p.veh.seat !== 0) throw new Error('運転席での W 入力を確認できない');
+      const ticks = S.t - run.start, limit = Math.round(2.2 / S.dt);
+      if (ticks <= limit) {
+        const v = S.veh.find(q => q.id === n.id);
+        run.last = { ticks, dt: S.dt, mv: Math.hypot(v.x - n.x, v.z - n.z) };
+      }
+      if (ticks >= limit) {
+        if (!run.last) throw new Error('走行時間内の計測なし');
+        return run.last;
+      }
+    }, near, { timeout: 90000 });
+    return await sample.jsonValue();
+  } finally {
+    await page.keyboard.up('KeyW');
+    await page.evaluate(() => { delete window.__sp079; });
+  }
+}
+
+export async function runSP079({ page, center, tapAt, shot, rec }) {
+  const name = '乗り物: 車のそばで「乗る」→ 運転席・乗り物の HUD（降りるの場所が歩兵と別・撃つボタンを隠す・車の様子・席の一覧）→ W で進む → 席の一覧で助手席へ → 降りる';
+  try {
+    const near = await page.evaluate(() => { const g = window.__app.game, p = g.p, v = g.S.veh.find(q => q.team === p.team && q.type !== 'quad'); p.x = v.x + Math.cos(v.yaw) * 2; p.z = v.z - Math.sin(v.yaw) * 2; p.y = v.y + 0.1; return { id: v.id, x: v.x, z: v.z }; });
+    await page.waitForFunction(() => document.querySelector('#hud .hb[data-btn="veh"]:not(.na)'));
+    const b0 = await page.evaluate(() => { const b = document.querySelector('#hud .hb[data-btn="veh"]'); const r = b.getBoundingClientRect(); return { na: b.classList.contains('na'), lb: b.textContent, x: r.left, y: r.top }; });
+    await tapAt(await center('#hud .hb[data-btn="veh"]'), 81);
+    await page.waitForFunction(id => {
+      const v = window.__app.game.p.veh;
+      return v?.id === id && v.seat === 0 && document.querySelector('#hud.inveh .hud-veh.on');
+    }, near.id);
+    const in1 = await page.evaluate(() => { const g = window.__app.game, b = document.querySelector('#hud .hb[data-btn="veh"]'), r = b.getBoundingClientRect(); return { veh: g.p.veh, cls: document.querySelector('#hud').className, panel: document.querySelector('#hud .hud-veh.on') ? document.querySelector('#hud .hud-veh').textContent : '', fire: getComputedStyle(document.querySelector('#hud .hb[data-btn="fire"]')).visibility, lb: b.textContent, x: r.left, y: r.top }; });
+    const { mv, ticks, dt } = await drive(page, near);
+    await shot('WAR-乗り物-運転');
+    // 席: 車の席の見取り図で助手席を押す（12-04 10:53）
+    const seatsTxt = await page.evaluate(() => [...document.querySelectorAll('#hud .hud-seats .sm-s')].map(e => e.getAttribute('aria-label')).join('/'));
+    await tapAt(await center('#hud .hud-seats .sm-s[data-btn="seat1"]'), 84);
+    await page.waitForFunction(id => {
+      const v = window.__app.game.p.veh;
+      return v?.id === id && v.seat === 1;
+    }, near.id);
+    const seat = await page.evaluate(() => window.__app.game.p.veh && window.__app.game.p.veh.seat);
+    await page.waitForTimeout(1500);
+    await tapAt(await center('#hud .hb[data-btn="veh"]'), 83);
+    await page.waitForFunction(() => !window.__app.game.p.veh && !document.querySelector('#hud.inveh'));
+    const out = await page.evaluate(() => ({ veh: window.__app.game.p.veh, cls: document.querySelector('#hud').className }));
+    rec('大規模戦', name,
+      !b0.na && /乗る/.test(b0.lb) && in1.veh && in1.veh.seat === 0 && /inveh/.test(in1.cls) && /LUV|AMV/.test(in1.panel) && in1.fire === 'hidden' && /降りる/.test(in1.lb) && Math.hypot(in1.x - b0.x, in1.y - b0.y) > 20 && mv > 3 && seat === 1 && /1 運転/.test(seatsTxt) && /2 助手/.test(seatsTxt) && !out.veh && !/inveh/.test(out.cls),
+      `乗る ${JSON.stringify(b0)}・中 ${JSON.stringify({ ...in1, cls: undefined })}・走行 ${ticks}ステップ（${(ticks * dt).toFixed(3)}秒）・進んだ ${mv.toFixed(3)}m・席の一覧 ${seatsTxt}・席 ${seat}・降りた ${!out.veh}`);
+  } catch (error) {
+    rec('大規模戦', name, false, error.message.split('\n')[0]);
+  }
+}
+
 @@@@ FILE tests/lib/t.mjs text 997
 // 小さなテストの道具
 const tests = [];
@@ -44171,30 +44543,57 @@ export async function runTests(filter) {
   return res;
 }
 
-@@@@ FILE tests/run_all.mjs text 131697
+@@@@ FILE tests/run_all.mjs text 129241
 // テスト一式: node tests/run_all.mjs [--quick] [--no-sizes] → test-results/summary.md
 //  1 ビルド  2 単体  3 マップ（大規模戦: 本陣・拠点・出撃の場所が範囲の中・本陣から拠点まで歩ける）  4 音
 //  5 自動の試合（コンクエスト・ドミネーション・TDM をボットだけで最後まで・同じシードで同じ結果・人数ごとの速さ）
 //  6 ブラウザ（起動・タップ・音の開始・回した画面・射撃場の操作・PLAY→出撃の画面→出撃→倒れて出撃し直す→結果・2回押し・WebGL）
 //  7 全サイズの見た目（iPhone各種・iPad・PC、安全領域つき）  9 アプリ版  10 古い保存から上がる
+import { runSP079 } from './lib/sp079.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { launch, openPage, waitTitle, ROOT } from './lib/browser.mjs';
+import { launch, openPage, waitTitle, ROOT, INIT, touchControls } from './lib/browser.mjs';
+import { caseId, coverage, environment } from './lib/report.mjs';
 import { layoutCheck } from './lib/layout.mjs';
 
 const QUICK = process.argv.includes('--quick');
 const NOSIZE = process.argv.includes('--no-sizes');
-const NONET = process.argv.includes('--no-net');
+const seeds = { bots: 7, performance: 3, repeat: 11, browser: 7 };
 const OUT = path.join(ROOT, 'test-results');
 const SHOTS = path.join(OUT, 'shots');
 fs.rmSync(SHOTS, { recursive: true, force: true });
 fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
+const report = (file, data) => fs.writeFileSync(path.join(OUT, file), JSON.stringify(data, null, 2) + '\n');
 const note = [];
-const rec = (group, name, ok, detail = '') => { results.push({ group, name, ok: !!ok, detail }); console.log(`${ok ? 'OK' : 'NG'} [${group}] ${name}${detail ? ' — ' + detail : ''}`); };
+const rec = (group, name, ok, detail = '') => {
+  const id = caseId(group, name);
+  results.push({ id, group, name, ok: !!ok, detail });
+  console.log(`${ok ? 'OK' : 'NG'} ${id || '未登録'} [${group}] ${name}${detail ? ' — ' + detail : ''}`);
+};
 const t0 = Date.now();
 const pngSize = (f) => { const b = fs.readFileSync(f); return b.toString('ascii', 1, 4) === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
+
+const SIZES = [
+  { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
+  { id: 'iphone14-縦', w: 390, h: 844, insets: { t: 47, b: 34 }, orient: 0 },
+  { id: 'iphoneSE-横', w: 667, h: 375, insets: {}, orient: -90 },
+  { id: 'iphoneSE-縦', w: 375, h: 667, insets: { t: 20 }, orient: 0 },
+  { id: 'proMax-横', w: 932, h: 430, insets: { l: 59, r: 59, b: 21 }, orient: -90 },
+  { id: 'proMax-縦', w: 430, h: 932, insets: { t: 59, b: 34 }, orient: 0 },
+  { id: 'mini-横', w: 812, h: 375, insets: { l: 50, r: 50, b: 21 }, orient: 90 },
+  { id: '小さい-横', w: 568, h: 320, insets: {}, orient: 90 },
+  { id: 'iPad-横', w: 1180, h: 820, insets: { b: 20 }, orient: 90 },
+  { id: 'PC', w: 1280, h: 720, insets: {}, orient: null },
+];
+if (QUICK) SIZES.splice(4);
+if (NOSIZE) SIZES.splice(1);
+
+const machine = environment(ROOT, SIZES, seeds);
+report('environment.json', machine);
+fs.rmSync(path.join(OUT, 'summary.md'), { force: true });
+fs.rmSync(path.join(OUT, 'results.json'), { force: true });
 
 // ---------------- 1 ビルド
 try {
@@ -44223,7 +44622,7 @@ try {
   const tmp = path.join(OUT, 'restore-check');
   fs.rmSync(tmp, { recursive: true, force: true });
   execFileSync('node', [path.join(ROOT, 'tools/unbundle.mjs'), path.join(ROOT, 'dist/source-bundle.txt'), tmp]);
-  const keys = ['src/app/main.js', 'src/engine/world.js', 'src/engine/maps/motel.js', 'src/assets/icon-512.png', 'src/assets/voices/p.m4a', 'DESIGN.md', 'tools/build.mjs'];
+  const keys = ['package.json', 'package-lock.json', 'tests/cases.md', 'tests/lib/report.mjs', 'src/app/main.js', 'src/engine/world.js', 'src/engine/maps/motel.js', 'src/assets/icon-512.png', 'src/assets/voices/p.m4a', 'DESIGN.md', 'tools/build.mjs'];
   const same = keys.every(f => fs.existsSync(path.join(tmp, f)) && Buffer.compare(fs.readFileSync(path.join(ROOT, f)), fs.readFileSync(path.join(tmp, f))) === 0);
   rec('ビルド', 'ソース一式から元どおり復元できる', same, keys.filter(f => !fs.existsSync(path.join(tmp, f))).join(' '));
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -44232,6 +44631,7 @@ try {
 // ---------------- 2 単体
 try {
   const tmp = path.join(OUT, 'unit.json');
+  fs.rmSync(tmp, { force: true });
   try { execFileSync('node', [path.join(ROOT, 'tests/unit/run.mjs')], { encoding: 'utf8', env: { ...process.env, UNIT_JSON: tmp } }); } catch (e) { /* 失敗は中身で見る */ }
   const u = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   const bad = u.filter(r => !r.ok);
@@ -44299,12 +44699,12 @@ try {
   const fmt = (r) => `${r.over ? (r.win < 0 ? '引き分け' : 'チーム' + r.win + 'の勝ち') + '（' + r.why + '）' : '終わらず'}・${r.min.toFixed(1)}分・${r.score.join('/')}・キル${r.kills}・拠点${r.flags}・${r.ms.toFixed(2)}ms`;
   // （12-10 0.1.102: 川の土手・新しい木の陰で撃ち合いが長くなり、ボットだけのコンクエストは 28 分から 40 分前後に。上限は 60 分）
   for (const [m, size, cap, name] of [['conquest', 'small', 60, 'コンクエスト 16 vs 16'], ['domination', 'small', 16, 'ドミネーション 16 vs 16'], ['tdm', 'small', 11, 'チームデスマッチ 8 vs 8'], ['tdm', 'medium', 11, 'チームデスマッチ 16 vs 16']]) {
-    const r = runWar(m, size, 7, QUICK ? 3 : cap);
+    const r = runWar(m, size, seeds.bots, QUICK ? 3 : cap);
     rec('自動の試合', `${name}: ボットだけで例外なく${QUICK ? '動く' : '決着する'}（撃ち合い・${m === 'tdm' ? 'キル' : '拠点の取り合い'}）`, (QUICK || r.over) && r.kills > 0 && (m === 'tdm' || r.flags > 0), fmt(r));
   }
   // 人数が多いときの速さ（撃ち合いが始まった後の1分）
   for (const [size, name, lim] of [['medium', '32 vs 32', 6], ['large', '64 vs 64', 12]]) {
-    const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 3, roster: [] });
+    const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: seeds.performance, roster: [] });
     for (let i = 0; i < 3600 * (QUICK ? 0.5 : 2); i++) step(G, {});
     const t = Date.now(); let k = 0;
     for (let i = 0; i < 3600; i++) for (const e of step(G, {})) if (e.e === 'kill') k++;
@@ -44313,45 +44713,21 @@ try {
   }
   // 同じシードなら同じ結果（固定ステップ・シード付き乱数）
   const pos = (g) => g.S.actors.map(a => [a.id, +a.x.toFixed(4), +a.z.toFixed(4), a.alive]).join('|') + '|' + g.S.m.score.join(',');
-  const a1 = runWar('domination', 'small', 11, 0.5), a2 = runWar('domination', 'small', 11, 0.5);
+  const a1 = runWar('domination', 'small', seeds.repeat, 0.5), a2 = runWar('domination', 'small', seeds.repeat, 0.5);
   rec('自動の試合', '同じシードなら同じ結果になる', pos(a1.G) === pos(a2.G));
 } catch (e) { rec('自動の試合', '自動の試合', false, e.message.slice(0, 300)); }
 
 // ---------------- 6〜10 ブラウザ
-const SIZES = [
-  { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
-  { id: 'iphone14-縦', w: 390, h: 844, insets: { t: 47, b: 34 }, orient: 0 },
-  { id: 'iphoneSE-横', w: 667, h: 375, insets: {}, orient: -90 },
-  { id: 'iphoneSE-縦', w: 375, h: 667, insets: { t: 20 }, orient: 0 },
-  { id: 'proMax-横', w: 932, h: 430, insets: { l: 59, r: 59, b: 21 }, orient: -90 },
-  { id: 'proMax-縦', w: 430, h: 932, insets: { t: 59, b: 34 }, orient: 0 },
-  { id: 'mini-横', w: 812, h: 375, insets: { l: 50, r: 50, b: 21 }, orient: 90 },
-  { id: '小さい-横', w: 568, h: 320, insets: {}, orient: 90 },
-  { id: 'iPad-横', w: 1180, h: 820, insets: { b: 20 }, orient: 90 },
-  { id: 'PC', w: 1280, h: 720, insets: {}, orient: null },
-];
-if (QUICK) SIZES.splice(4);
-if (NOSIZE) SIZES.splice(1);
-
 const env = await launch();
-const INIT = `
-  try { localStorage.setItem('hardentry.v1.settings', JSON.stringify({ quality: 'low', fps: 30 })); } catch (e) {}
-  Object.defineProperty(window, 'orientation', { configurable: true, get: () => (globalThis.__testOrient == null ? undefined : globalThis.__testOrient) });
-  globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90;
-`;
+machine.browser = env.browser.version();
+report('environment.json', machine);
 const layoutProblems = [];
 // GL Driver Message (…, Performance, …): 試験の環境の描画（ANGLE・SwiftShader）が出す性能の知らせ（12-03 の新しい環境で出始めた。ゲームの誤りではない）
 const BENIGN = /404|声がない|BGM|favicon|Failed to load resource|GL Driver Message \(OpenGL, Performance/;
 try {
   const { ctx, page, logs } = await openPage(env, 'dist/claude/preview.html', { w: 844, h: 390, touch: true, mobile: true, init: INIT });
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
-  const cdp = await ctx.newCDPSession(page);
-  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-  // タップ: 押す・離すを 60ms あけて送る（受け取りを待たない）。描画が遅い環境では、押したのを受け取るまで次を送らないと
-  // 1こま（ソフトウェア描画で約1秒）押していたことになり、短く押したのが長押しになる
-  const tapAt = async (p, id = 90) => { const a = touch('touchStart', [{ x: p.x, y: p.y, id }]); await new Promise(r => setTimeout(r, 60)); const b = touch('touchEnd', []); await Promise.all([a, b]); await page.waitForTimeout(250); };
-  const holdAt = async (p, ms, id = 91) => { await touch('touchStart', [{ x: p.x, y: p.y, id }]); await page.waitForTimeout(ms); await touch('touchEnd', []); await page.waitForTimeout(250); };
-  const center = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
+  const { touch, tapAt, holdAt, center } = await touchControls(page);
   const waitGame = async () => {
     await page.waitForFunction(() => window.__app.mode === 'game' && window.__app.game, null, { timeout: 180000 });
     await page.waitForFunction(() => !(window.__app.game.intro > 0) && !(window.__app.game.S.m && window.__app.game.S.m.phase === 'pre'), null, { timeout: 60000 });
@@ -44359,6 +44735,13 @@ try {
   };
   const tb = Date.now();
   await waitTitle(page, 240000);
+  machine.renderer = await page.evaluate(seed => {
+    window.__app._seed = () => seed;
+    const gl = window.__app.renderer.gl;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  }, seeds.browser);
+  report('environment.json', machine);
   rec('起動', 'タイトルまで動く（エラーなし）', !logs.filter(l => !BENIGN.test(l)).length, `${((Date.now() - tb) / 1000).toFixed(0)}秒（ソフトウェア描画）${logs.length ? ' / ' + logs[0] : ''}`);
   await shot('タイトル');
   // 音は指を離したときに始まる・ボタンは離したときに反応する
@@ -45038,28 +45421,7 @@ try {
     const bar = await page.evaluate(() => ({ fl: [...document.querySelectorAll('#hud .hud-obj .wb .fl')].map(e => e.textContent).join(''), tk: document.querySelectorAll('#hud .hud-obj .wb .tk').length, hidden: ['use', 'shout', 'cmd', 'team', 'nvg', 'loadout'].filter(b => { const e = document.querySelector('#hud .hb[data-btn="' + b + '"]'); return !e || e.classList.contains('hidden'); }).length }));
     rec('大規模戦', '上の帯に拠点（A から順）と両チームのチケット・旧モードのボタン（調べる・警告・命令・暗視）と射撃場のボタンは出さない', bar.fl === 'BCDE' && bar.tk === 2 && bar.hidden === 6, JSON.stringify(bar));
     await shot('WAR-HUD');
-    // 乗り物（12-04）: 本陣の車のそばで「乗る」→ 運転（W で進む）→ 席 → 降りる。乗っている間は乗り物の HUD（歩兵と別の配置）
-    {
-      const near = await page.evaluate(() => { const g = window.__app.game, p = g.p, v = g.S.veh.find(q => q.team === p.team && q.type !== 'quad'); p.x = v.x + Math.cos(v.yaw) * 2; p.z = v.z - Math.sin(v.yaw) * 2; p.y = v.y + 0.1; return { id: v.id, x: v.x, z: v.z }; });
-      await page.waitForTimeout(600);
-      const b0 = await page.evaluate(() => { const b = document.querySelector('#hud .hb[data-btn="veh"]'); const r = b.getBoundingClientRect(); return { na: b.classList.contains('na'), lb: b.textContent, x: r.left, y: r.top }; });
-      await tapAt(await center('#hud .hb[data-btn="veh"]'), 81);
-      await page.waitForTimeout(700);
-      const in1 = await page.evaluate(() => { const g = window.__app.game, b = document.querySelector('#hud .hb[data-btn="veh"]'), r = b.getBoundingClientRect(); return { veh: g.p.veh, cls: document.querySelector('#hud').className, panel: document.querySelector('#hud .hud-veh.on') ? document.querySelector('#hud .hud-veh').textContent : '', fire: getComputedStyle(document.querySelector('#hud .hb[data-btn="fire"]')).visibility, lb: b.textContent, x: r.left, y: r.top }; });
-      await page.keyboard.down('KeyW'); await page.waitForTimeout(2200); await page.keyboard.up('KeyW');
-      const mv = await page.evaluate((n) => { const v = window.__app.game.S.veh.find(q => q.id === n.id); return Math.hypot(v.x - n.x, v.z - n.z); }, near);
-      await shot('WAR-乗り物-運転');
-      // 席: 車の席の見取り図で助手席を押す（12-04 10:53）
-      const seatsTxt = await page.evaluate(() => [...document.querySelectorAll('#hud .hud-seats .sm-s')].map(e => e.getAttribute('aria-label')).join('/'));
-      await tapAt(await center('#hud .hud-seats .sm-s[data-btn="seat1"]'), 84); await page.waitForTimeout(300);
-      const seat = await page.evaluate(() => window.__app.game.p.veh && window.__app.game.p.veh.seat);
-      await page.waitForTimeout(1500);
-      await tapAt(await center('#hud .hb[data-btn="veh"]'), 83); await page.waitForTimeout(600);
-      const out = await page.evaluate(() => ({ veh: window.__app.game.p.veh, cls: document.querySelector('#hud').className }));
-      rec('大規模戦', '乗り物: 車のそばで「乗る」→ 運転席・乗り物の HUD（降りるの場所が歩兵と別・撃つボタンを隠す・車の様子・席の一覧）→ W で進む → 席の一覧で助手席へ → 降りる',
-        !b0.na && /乗る/.test(b0.lb) && in1.veh && in1.veh.seat === 0 && /inveh/.test(in1.cls) && /LUV|AMV/.test(in1.panel) && in1.fire === 'hidden' && /降りる/.test(in1.lb) && Math.hypot(in1.x - b0.x, in1.y - b0.y) > 20 && mv > 3 && seat === 1 && /1 運転/.test(seatsTxt) && /2 助手/.test(seatsTxt) && !out.veh && !/inveh/.test(out.cls),
-        `乗る ${JSON.stringify(b0)}・中 ${JSON.stringify({ ...in1, cls: undefined })}・進んだ ${mv.toFixed(1)}m・席の一覧 ${seatsTxt}・席 ${seat}・降りた ${!out.veh}`);
-    }
+    await runSP079({ page, center, tapAt, shot, rec });
     // 点（11-19）: 倒した点が照準の下に出る（合計と内訳。続けて入ると足す）。スコア表に点の列
     {
       const pt = await page.evaluate(async () => {
@@ -45439,8 +45801,19 @@ await env.close();
 
 // ---------------- まとめ
 const ok = results.filter(r => r.ok).length;
-let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n| | 分類 | 項目 | 詳細 |\n|---|---|---|---|\n`;
-for (const r of results) md += `| ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+const checks = coverage(results);
+const failed = results.filter(r => !r.ok).map(r => r.id || r.name);
+const full = !QUICK && !NOSIZE;
+report('results.json', { full, ok, failed, ...checks, results });
+let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n| ID | 判定 | 分類 | 項目 | 詳細 |\n|---|---|---|---|---|\n`;
+for (const r of results) md += `| ${r.id || '未登録'} | ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+md += `\n## 実行状況\n- ${full ? '標準' : '部分実行'}、基準115件の照合 ${checks.complete ? '完走' : '未完了'}\n`;
+for (const [label, ids] of [['不合格', failed], ['未実行', checks.missing], ['重複', checks.duplicate], ['未登録', checks.unknown]]) {
+  md += `- ${label}　${ids.join(', ') || 'なし'}\n`;
+}
+md += '\n## 過去の再試験で不合格だった14件\n';
+for (const c of checks.previous) md += `- ${c.id}　${c.name}　${c.status}\n`;
+md += '- 初回のみの1件は原表がなく特定できない。\n\n## 試験環境\n\n```json\n' + JSON.stringify(machine, null, 2) + '\n```\n';
 md += `\n## 見た目の検査で見つかったもの\n`;
 const lp = layoutProblems.filter(p => p.kind !== '省略(…)');
 md += lp.length ? lp.slice(0, 200).map(p => `- ${p.size} / ${p.screen}: ${p.kind} ${p.el || ''} ${p.rect ? JSON.stringify(p.rect) : ''}`).join('\n') : '- なし';
@@ -45448,15 +45821,14 @@ md += lp.length ? lp.slice(0, 200).map(p => `- ${p.size} / ${p.screen}: ${p.kind
 { const el = layoutProblems.filter(p => p.kind === '省略(…)'), m = new Map();
   for (const p of el) { const k = p.screen + ' ' + (p.el || ''); if (!m.has(k)) m.set(k, []); m.get(k).push(p.size + (p.by ? `(${p.by}px)` : '')); }
   md += `\n\n## 「…」で省略された文字（${el.length}件）\n` + ([...m].map(([k, v]) => `- ${k}: ${v.join(', ')}`).join('\n') || '- なし') + '\n'; }
-md += `\n## できていない検査\n- 実機のiPhone（Safari / Claudeアプリ）での表示・音・操作・速さ。作業環境はソフトウェア描画のChromiumなので、速さと見た目の細部は実機と違う。\n- ジャイロ（端末の傾き）での照準。\n- オンライン（人どうしの対戦）は WAR BIT ではまだない（メニューから外した旧モードだけにあった）。\n- フォントは字幅が同じ手元のフォントで測っている（DESIGN.md 環境メモ）。\n`;
+md += `\n## できていない検査\n- 実機のiPhone（Safari / Claudeアプリ）での表示・音・操作・速さ。作業環境はソフトウェア描画のChromiumなので、速さと見た目の細部は実機と違う。\n- ジャイロ（端末の傾き）での照準。\n- オンライン（人どうしの対戦）は STRONGPOINT ではまだない（メニューから外した旧モードだけにあった）。\n- フォントは字幅が同じ手元のフォントで測っている（DESIGN.md 環境メモ）。\n`;
 if (note.length) md += `\n## メモ\n` + note.map(n => '- ' + n).join('\n') + '\n';
 fs.writeFileSync(path.join(OUT, 'summary.md'), md);
 console.log(`\n${ok}/${results.length} 合格 → test-results/summary.md`);
-process.exit(ok === results.length ? 0 : 1);
+process.exit(ok === results.length && (!full || checks.complete) ? 0 : 1);
 
-@@@@ FILE tests/run_all.ref.mjs text 38339
-// テスト一式: node tests/run_all.mjs [--quick] → test-results/summary.md
-// 1 ビルド  2 単体  3 音  4 自動対戦（簡易）  5 画面の流れ・タップ・2本指・音の開始・保存・画面の作り直し  6 全サイズの見た目
+@@@@ FILE tests/run_all.ref.mjs.txt text 38216
+旧モードの資料（実行対象外）。当時の依存先は廃止済み。現行の試験手順は tests/README.md を参照。
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -45910,6 +46282,43 @@ if (note.length) md += `\n## メモ\n` + note.map(n => '- ' + n).join('\n') + '\
 fs.writeFileSync(path.join(OUT, 'summary.md'), md);
 console.log(`\n${ok}/${results.length} 合格 → test-results/summary.md`);
 process.exit(ok === results.length ? 0 : 1);
+
+@@@@ FILE tests/sp079.mjs text 1654
+// node tools/build.mjs && node tests/sp079.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, openPage, waitTitle, ROOT, INIT, touchControls } from './lib/browser.mjs';
+import { runSP079 } from './lib/sp079.mjs';
+import { caseId } from './lib/report.mjs';
+
+const out = path.join(ROOT, 'test-results', 'SP-079');
+fs.mkdirSync(out, { recursive: true });
+const env = await launch();
+try {
+  const { page } = await openPage(env, 'dist/claude/preview.html', { w: 844, h: 390, touch: true, mobile: true, init: INIT });
+  const { center, tapAt } = await touchControls(page);
+  await waitTitle(page, 240000);
+  await page.evaluate(() => {
+    window.__app._seed = () => 7;
+    window.__app.startWar({ wmode: 'conquest', size: 'small' });
+  });
+  await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 180000 });
+  await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05);
+  await tapAt(await center('#hud .dps-c[data-sub="support"]'), 72);
+  await page.waitForFunction(() => window.__app.game.dcls === 'support');
+  await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
+  await tapAt(await center('#hud .dps-go'), 76);
+  await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 60000 });
+  const shot = name => page.screenshot({ path: path.join(out, name + '.png') });
+  const rec = (group, name, ok, detail) => {
+    const id = caseId(group, name);
+    console.log(ok ? 'OK' : 'NG', id, name, detail);
+    if (!ok || id !== 'SP-079') process.exitCode = 1;
+  };
+  await runSP079({ page, center, tapAt, shot, rec });
+} finally {
+  await env.close();
+}
 
 @@@@ FILE tests/unit/deploy.test.mjs text 7630
 import { test, ok, eq, near } from '../lib/t.mjs';
@@ -46540,20 +46949,63 @@ test('smoke: 発煙弾の煙の向こうは AI から見えない（煙が消え
   ok(made, '投げると煙の雲ができる');
 });
 
-@@@@ FILE tests/unit/fine_aim.test.mjs text 1027
-// 11-26 22:48: 高い倍率で細かい狙いが効かない → ゆっくり動かした分は細かく・高い倍率は揺れを少し小さく
+@@@@ FILE tests/unit/fine_aim.test.mjs text 2889
 import { test, ok, near } from '../lib/t.mjs';
-import { fineAimK } from '../../src/app/settings.js';
+import { Match } from '../../src/app/game.js';
+import { DEFAULTS, adsSensK } from '../../src/app/settings.js';
+import { LookResampler } from '../../src/ui/lookres.js';
 
-test('スコープの細かい操作: 3倍以上でゆっくり動かすと感度が下がり、速く動かすといつもどおり', () => {
-  near(fineAimK(10, 1.5, 'mid'), 1, 1e-9, '等倍・低倍率は変えない');
-  near(fineAimK(10, 8, 'off'), 1, 1e-9, 'オフ');
-  const slow = fineAimK(20, 8, 'mid'), fast = fineAimK(600, 8, 'mid');
-  ok(slow < 0.6 && slow > 0.4, '8倍でゆっくり ' + slow.toFixed(2));
-  near(fast, 1, 1e-9, '速い時はそのまま');
-  ok(fineAimK(20, 4, 'mid') > slow, '4倍は 8倍より弱く');
-  ok(fineAimK(20, 8, 'strong') < slow && fineAimK(20, 8, 'weak') > slow, '強さの順');
-  let prev = 0; for (let v = 0; v <= 500; v += 10) { const k = fineAimK(v, 8, 'mid'); ok(k >= prev - 1e-9, 'なめらかに増える'); prev = k; }
+const views = [
+  { zoom: 1 }, { zoom: 3, sight: 'prism3' }, { zoom: 6, sight: 'scope6' },
+  { zoom: 3, seat: 2 }, { zoom: 4, seat: 1 },
+];
+
+// 60px の直線移動。最後の移動で指を離し、以後は新たな入力なし。
+function swipe({ sight, seat }, ads, aimAssist, fps, speed, x, y) {
+  const settings = { ...DEFAULTS, gyro: 'off', aimAssist, fineAim: 'strong' }; // 旧値が残っても無効
+  const p = { alive: true, st: 0, ads, ws: { slot: 0 }, inv: { w: [{ att: { sight } }] } };
+  const S = { war: true };
+  if (seat != null) { p.veh = { id: 1, seat }; S.veh = [{ id: 1, type: 'm1' }]; }
+  // 補助オンでは静止した対象の中央にいる条件を固定し、実際の減速を通す。
+  const game = { app: { settings }, p, S, adsOn: true, yaw: 0, pitch: 0, _nearTarget: () => null, _aaWar: () => ({ k: 0, dy: 0, dp: 0 }) };
+  const r = new LookResampler(), n = 60 * fps / speed;
+  function frame(i) {
+    const t = i * 1000 / fps;
+    if (i <= n) r.add(x / n, y / n, t);
+    const [lookDX, lookDY] = r.take(t);
+    Match.prototype._look.call(game, { lookDX, lookDY, mouse: false }, 1 / fps);
+  }
+  for (let i = 1; i <= n; i++) frame(i);
+  // 補間の遅延上限 22ms を過ぎる最初のフレームまでに残量を消化する。
+  const end = n + Math.ceil(0.022 * fps);
+  for (let i = n + 1; i <= end; i++) frame(i);
+  const { yaw, pitch } = game;
+  for (let i = end + 1; i <= end + 3; i++) {
+    frame(i);
+    near(game.yaw, yaw, 1e-12, '離した後の水平ドリフト');
+    near(game.pitch, pitch, 1e-12, '離した後の垂直ドリフト');
+  }
+  return { yaw, pitch };
+}
+
+test('T01 歩兵と車両のタッチ回転量は指の移動量に比例し、速度間の差は0.1%以内', () => {
+  ok(!('fineAim' in DEFAULTS), '速度依存の設定を復活させない');
+  for (const view of views) for (const ads of view.seat == null ? [0, 0.75, 1] : [1]) {
+    for (const assist of ['off', 'mid']) for (const [x, y] of [[60, 0], [0, -60], [36, 48]]) {
+      const slow = assist === 'mid' && view.seat == null ? 0.75 : 1;
+      const k = 0.0052 * adsSensK(DEFAULTS, view.zoom, ads) * slow;
+      const angles = [];
+      for (const fps of [30, 60, 120]) for (const speed of [30, 180, 900]) {
+        const { yaw, pitch } = swipe(view, ads, assist, fps, speed, x, y);
+        const label = JSON.stringify({ view, ads, assist, x, y, fps, speed });
+        near(yaw, -x * k, 1e-10, label);
+        near(pitch, -y * k * 0.9, 1e-10, label);
+        angles.push(Math.hypot(yaw, pitch));
+      }
+      const min = Math.min(...angles);
+      ok((Math.max(...angles) - min) / min <= 0.001, '回転量の相対差');
+    }
+  }
 });
 
 @@@@ FILE tests/unit/hud_sync.test.mjs text 4140
@@ -46705,12 +47157,12 @@ test('world: 階段の手すりに体が当たる（開いている側。段の�
   near(o3[0], 0, 0.001, '手すりより上は当たらない');
 });
 
-@@@@ FILE tests/unit/run.mjs text 842
+@@@@ FILE tests/unit/run.mjs text 814
 // 単体テストをまとめて流す: node tests/unit/run.mjs [絞り込み]
 import { runTests } from '../lib/t.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const dir = path.dirname(new URL(import.meta.url).pathname);
+const dir = import.meta.dirname;
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.test.mjs')).sort();
 let all = [];
 for (const f of files) { await import(path.join(dir, f)); const r = await runTests(process.argv[2]); all = all.concat(r.map(x => ({ ...x, file: f }))); }
@@ -46719,6 +47171,70 @@ for (const r of all) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.name} (${r.ms.to
 console.log(`\n${all.length - bad.length}/${all.length} 合格`);
 if (process.env.UNIT_JSON) fs.writeFileSync(process.env.UNIT_JSON, JSON.stringify(all, null, 1));
 process.exit(bad.length ? 1 : 0);
+
+@@@@ FILE tests/unit/settings_t02.test.mjs text 2334
+import { test, ok, eq } from '../lib/t.mjs';
+import { loadSettings, saveSettings } from '../../src/app/settings.js';
+import { exportCode, importCode, parseCode } from '../../src/app/save.js';
+
+const key = 'hardentry.v1.settings';
+const kept = {
+  sv: 2, sens: 1.2, sensAds: 0.8, sensFire: 0.9, sensZ: { 3: 0.54, 6: 0.28 },
+  aimAssist: 'weak', gyro: 'ads', hud: { x: 13 }, vehFov: 95, extra: '保持',
+};
+
+function withStorage(fn) {
+  const prev = globalThis.localStorage, data = {};
+  let writes = 0;
+  globalThis.localStorage = {
+    getItem: k => data[k] ?? null,
+    setItem(k, v) { data[k] = v; writes++; },
+  };
+  try { fn(data, () => writes); } finally { globalThis.localStorage = prev; }
+}
+
+test('T02 旧設定から fineAim だけを一度取り除き、固定感度と他の設定を保つ', () => {
+  withStorage((data, writes) => {
+    for (const fineAim of ['off', 'weak', 'mid', 'strong', null]) {
+      data[key] = JSON.stringify({ ...kept, fineAim });
+      const s = loadSettings();
+      ok(!('fineAim' in s));
+      eq(s.sensZ[3], 0.54);
+      eq(s.sensZ[6], 0.28);
+      eq(JSON.parse(data[key]), kept);
+      const n = writes();
+      loadSettings();
+      eq(writes(), n, '移行済みなら再保存しない');
+    }
+    const old = { ...kept, fineAim: 'strong' };
+    saveSettings(old);
+    eq(JSON.parse(data[key]), kept);
+    eq(old.fineAim, 'strong', '呼び出し元の値は変更しない');
+  });
+});
+
+test('T02 旧引き継ぎコードの取り込み・書き出しでは設定の fineAim だけを除く', () => {
+  withStorage(data => {
+    const settings = { ...kept, fineAim: 'mid' }, profile = { name: 'テスト' };
+    const code = 'HE1-' + btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, app: 'HE', settings, profile }))));
+    ok(importCode(code));
+    eq(JSON.parse(data[key]), kept);
+    data[key] = JSON.stringify(settings);
+    const out = parseCode(exportCode());
+    eq(out.settings, kept);
+    eq(out.profile, profile);
+  });
+});
+
+test('T02 書き込み不可でも旧設定から固定感度を読み込める', () => {
+  withStorage(data => {
+    data[key] = JSON.stringify({ ...kept, fineAim: 'strong' });
+    globalThis.localStorage.setItem = () => { throw new Error('quota'); };
+    const s = loadSettings();
+    eq(s.sensZ[6], 0.28);
+    ok(!('fineAim' in s));
+  });
+});
 
 @@@@ FILE tests/unit/settings_zoom.test.mjs text 3725
 // 倍率ごとの感度
@@ -47283,14 +47799,14 @@ test('sway: 視界が受け持つ割合は、等倍の照準器 35%・スコー�
   ok(Math.abs(dyaw - sx) < 0.05 && Math.abs(dp - sy) < 0.05, `弾のずれ ${dyaw.toFixed(3)},${dp.toFixed(3)} ≒ 揺れ ${sx.toFixed(3)},${sy.toFixed(3)}`);
 });
 
-@@@@ FILE tests/unit/syntax.test.mjs text 1376
+@@@@ FILE tests/unit/syntax.test.mjs text 1348
 // 全部のソースが構文として読める（ブラウザだけが読み込むファイル＝main.js など も。単体テストはそれらを読まないので、ここで確かめる）。
 // node --check は ES モジュールの構文の誤りを見逃すことがあるので、vm.SourceTextModule で1つずつ読む（実行はしない）
 import { test, ok } from '../lib/t.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../src');
+const ROOT = path.resolve(import.meta.dirname, '../../src');
 test('構文: src の全部の .js が読める', () => {
   const code = `const vm=require('vm'),fs=require('fs'),path=require('path');const bad=[];let n=0;
 const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.name.endsWith('.js')){n++;try{new vm.SourceTextModule(fs.readFileSync(p,'utf8'),{identifier:p});}catch(x){bad.push(path.relative(${JSON.stringify(ROOT)},p)+': '+x.message);}}}};
@@ -53455,7 +53971,7 @@ fs.writeFileSync(path.join(ROOT, 'test-results', F.md || 'balance.md'), md);
 if (F.json) fs.writeFileSync(F.json, JSON.stringify(out, null, 1));
 console.log(md);
 
-@@@@ FILE tools/build.mjs text 7261
+@@@@ FILE tools/build.mjs text 7233
 // ビルド: node tools/build.mjs
 //  dist/claude/index.html  … Claudeの中で動く版（アーティファクト。doctype等は公開時に付く）
 //  dist/claude/preview.html … 上を公開時と同じ骨組みで包んだ確認用
@@ -53467,7 +53983,7 @@ import crypto from 'node:crypto';
 import { bundle } from './bundler.mjs';
 import { makeSourceBundle } from './unbundle.mjs';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const r = (...p) => path.join(ROOT, ...p);
 const t0 = Date.now();
 
@@ -53688,8 +54204,8 @@ export function listModules(entry, root) {
   return out;
 }
 
-@@@@ FILE tools/deploy_pages.sh base64 1050
-IyEvYmluL2Jhc2gKIyBHaXRIdWIgUGFnZXPvvIjlhazplovjg6rjg53jgrjjg4jjg6rjga4gbWFpbiDjga7nm7TkuIvvvInjgbjlh7rjgZnjgILkvZzmpa3jga7mnKjvvIh3aXAg44Gq44Gp44GuIHdvcmt0cmVl77yJ44Gu5LiA55Wq5LiK44GnOgojICAgUEFHRVNfVVJMPWh0dHBzOi8vY29jb25vc3VrZS5naXRodWIuaW8vd2FyYml0LyBQQUdFU19ESVI9POepuuOBhOOBn+S9nOalreeUqOOBruWgtOaJgD4gYmFzaCB0b29scy9kZXBsb3lfcGFnZXMuc2ggIjAuMS54IgojIG1haW4g44KS5Yil44GuIHdvcmt0cmVlIOOBq+WHuuOBl+OAgeODk+ODq+ODieOBl+OBn+OCouODl+ODqueJiO+8iHRvb2xzL3N0YWdlX3JlcG8ubWpz77yJ44KS5YaZ44GX44GmIHB1c2gg44GZ44KL44CC57WC44KP44Gj44Gf44KJIHdvcmt0cmVlIOOCkua2iOOBmQpzZXQgLWUKUk9PVD0iJChwd2QpIjsgTVNHPSIkezE6LXVwZGF0ZX0iCkQ9IiR7UEFHRVNfRElSOi0kKG1rdGVtcCAtZCkvcGFnZXN9IgpnaXQgLUMgIiRST09UIiB3b3JrdHJlZSByZW1vdmUgLS1mb3JjZSAiJEQiIDI+L2Rldi9udWxsIHx8IHRydWUKcm0gLXJmICIkRCIKZ2l0IC1DICIkUk9PVCIgZmV0Y2ggLXEgb3JpZ2luIG1haW4KZ2l0IC1DICIkUk9PVCIgd29ya3RyZWUgYWRkIC1xIC0tZGV0YWNoICIkRCIgb3JpZ2luL21haW4Kbm9kZSAiJFJPT1QvdG9vbHMvYnVpbGQubWpzIiA+IC9kZXYvbnVsbApub2RlICIkUk9PVC90b29scy9zdGFnZV9yZXBvLm1qcyIgIiREIiA+IC9kZXYvbnVsbApjZCAiJEQiCmdpdCBhZGQgLUEKZ2l0IC1jIHVzZXIubmFtZT0iQ2xhdWRlIiAtYyB1c2VyLmVtYWlsPSJub3JlcGx5QGFudGhyb3BpYy5jb20iIGNvbW1pdCAtcSAtbSAiJE1TRwoKQ28tQXV0aG9yZWQtQnk6IENsYXVkZSBPcHVzIDUuNSA8bm9yZXBseUBhbnRocm9waWMuY29tPiIKZ2l0IHB1c2ggLXEgb3JpZ2luIEhFQUQ6bWFpbgpnaXQgbG9nIC0tb25lbGluZSAtMSB8IGN1dCAtYzEtODAKbHMgLWxhICIkRCIgfCB0YWlsIC1uICsyCmNkICIkUk9PVCIKZ2l0IHdvcmt0cmVlIHJlbW92ZSAtLWZvcmNlICIkRCIK
+@@@@ FILE tools/deploy_pages.sh base64 1055
+IyEvYmluL2Jhc2gKIyBHaXRIdWIgUGFnZXPvvIjlhazplovjg6rjg53jgrjjg4jjg6rjga4gbWFpbiDjga7nm7TkuIvvvInjgbjlh7rjgZnjgILkvZzmpa3jga7mnKjvvIh3aXAg44Gq44Gp44GuIHdvcmt0cmVl77yJ44Gu5LiA55Wq5LiK44GnOgojICAgUEFHRVNfVVJMPWh0dHBzOi8vY29jb25vc3VrZS5naXRodWIuaW8vc3Ryb25ncG9pbnQvIFBBR0VTX0RJUj0856m644GE44Gf5L2c5qWt55So44Gu5aC05omAPiBiYXNoIHRvb2xzL2RlcGxveV9wYWdlcy5zaCAiMC4xLngiCiMgbWFpbiDjgpLliKXjga4gd29ya3RyZWUg44Gr5Ye644GX44CB44OT44Or44OJ44GX44Gf44Ki44OX44Oq54mI77yIdG9vbHMvc3RhZ2VfcmVwby5tanPvvInjgpLlhpnjgZfjgaYgcHVzaCDjgZnjgovjgILntYLjgo/jgaPjgZ/jgokgd29ya3RyZWUg44KS5raI44GZCnNldCAtZQpST09UPSIkKHB3ZCkiOyBNU0c9IiR7MTotdXBkYXRlfSIKRD0iJHtQQUdFU19ESVI6LSQobWt0ZW1wIC1kKS9wYWdlc30iCmdpdCAtQyAiJFJPT1QiIHdvcmt0cmVlIHJlbW92ZSAtLWZvcmNlICIkRCIgMj4vZGV2L251bGwgfHwgdHJ1ZQpybSAtcmYgIiREIgpnaXQgLUMgIiRST09UIiBmZXRjaCAtcSBvcmlnaW4gbWFpbgpnaXQgLUMgIiRST09UIiB3b3JrdHJlZSBhZGQgLXEgLS1kZXRhY2ggIiREIiBvcmlnaW4vbWFpbgpub2RlICIkUk9PVC90b29scy9idWlsZC5tanMiID4gL2Rldi9udWxsCm5vZGUgIiRST09UL3Rvb2xzL3N0YWdlX3JlcG8ubWpzIiAiJEQiID4gL2Rldi9udWxsCmNkICIkRCIKZ2l0IGFkZCAtQQpnaXQgLWMgdXNlci5uYW1lPSJDbGF1ZGUiIC1jIHVzZXIuZW1haWw9Im5vcmVwbHlAYW50aHJvcGljLmNvbSIgY29tbWl0IC1xIC1tICIkTVNHCgpDby1BdXRob3JlZC1CeTogQ2xhdWRlIE9wdXMgNS41IDxub3JlcGx5QGFudGhyb3BpYy5jb20+IgpnaXQgcHVzaCAtcSBvcmlnaW4gSEVBRDptYWluCmdpdCBsb2cgLS1vbmVsaW5lIC0xIHwgY3V0IC1jMS04MApscyAtbGEgIiREIiB8IHRhaWwgLW4gKzIKY2QgIiRST09UIgpnaXQgd29ya3RyZWUgcmVtb3ZlIC0tZm9yY2UgIiREIgo=
 @@@@ FILE tools/mapcheck.mjs text 9291
 // マップの点検: node tools/mapcheck.mjs [mapId ...]
 //  - 世界の組み立ての誤り（部屋の名前・階段）
@@ -53904,7 +54420,7 @@ if (process.argv[1] && process.argv[1].endsWith('mapimg.mjs')) {
   console.log(JSON.stringify({ out, W: r.w.W, D: r.w.D, NL: r.w.NL, rooms: r.w.rooms.length, doors: r.w.doors.length, errors: r.errors.slice(0, 8) }));
 }
 
-@@@@ FILE tools/mkicon.mjs text 1216
+@@@@ FILE tools/mkicon.mjs text 1124
 // STRONGPOINT のアイコンを作る: src/ui/brand.js の iconSvg を Chromium で絵にして src/assets/icon-*.png へ。
 //  使い方: node tools/mkicon.mjs
 import fs from 'node:fs';
@@ -53912,9 +54428,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iconSvg } from '../src/ui/brand.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Playwright: 入れた所（npm の playwright）か、テストと同じ所
-const { chromium } = await import('playwright').catch(() => import('/opt/npm-tools/node_modules/playwright/index.mjs'));
-const br = await chromium.launch();
+import { chromium } from 'playwright';
+const br = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
 try {
   const page = await br.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 });
   for (const [S, mk, nm] of [[180, false, 'icon-180'], [192, false, 'icon-192'], [512, false, 'icon-512'], [512, true, 'icon-512-maskable']]) {
@@ -54956,12 +55471,12 @@ if (process.argv[1] && process.argv[1].endsWith('sim.mjs')) {
   if (flags.json) fs.writeFileSync(flags.json, JSON.stringify(rows, null, 1));
 }
 
-@@@@ FILE tools/stage_repo.mjs text 2660
+@@@@ FILE tools/stage_repo.mjs text 2398
 // GitHub Pages 用のリポジトリ（main の直下）の中身をそろえる: node tools/stage_repo.mjs <出力先>
 // アプリ版（dist/app）一式（.nojekyll・ソース一式を含む）＋設計メモ＋README。個人情報は入れない。
 import fs from 'node:fs';
 import path from 'node:path';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(ROOT, 'repo'));
 fs.mkdirSync(out, { recursive: true });
 const app = path.join(ROOT, 'dist/app');
@@ -54969,13 +55484,13 @@ for (const f of fs.readdirSync(app)) fs.copyFileSync(path.join(app, f), path.joi
 fs.copyFileSync(path.join(ROOT, 'DESIGN.md'), path.join(out, 'DESIGN.md'));
 const vsrc = fs.readFileSync(path.join(ROOT, 'src/engine/data/version.js'), 'utf8');
 const ver = /export const VERSION = '([^']+)'/.exec(vsrc)[1];
-const url = process.env.PAGES_URL || 'https://coconosuke.github.io/warbit/';
+const url = process.env.PAGES_URL || 'https://coconosuke.github.io/strongpoint/';
 fs.writeFileSync(path.join(out, 'README.md'), `# STRONGPOINT
 
 物理とミリタリーシミュレーター寄りの大規模戦 FPS。スマホ（iPhone・Android）の横持ちで遊べます。
 
-- 大規模戦: 拠点の取り合い（コンクエスト）。分隊・兵科・乗り物・要請。空き枠はボット
-- 屋内の戦術戦: 協力（オンライン 2〜4 人）と対戦（1 対 1〜4 対 4）
+- PLAY でコンクエスト、ドミネーション、チームデスマッチを選べます。空き枠にはボットが入ります。
+- SHOOTING RANGE で操作を練習できます。
 
 - 遊ぶ: ${url}
 - 版: v${ver}
@@ -54987,9 +55502,6 @@ fs.writeFileSync(path.join(out, 'README.md'), `# STRONGPOINT
 
 ホーム画面のアプリと Claude の中で遊ぶ版は、保存（設定・コールサイン・装備・記録）が別々です。移すときは「設定 → その他 → 引き継ぎコード」を使ってください。
 
-## オンライン
-タイトルの「作戦」→「協力（オンライン）」、または「対戦」→「オンライン対戦」でルームを作り、表示されたコードを相手に伝えます。
-
 ## ファイル
 - \`index.html\` … ゲーム本体（音・画像を含めて1ファイル）
 - \`sw.js\` \`manifest.webmanifest\` \`icon-*.png\` … ホーム画面のアプリ用
@@ -54999,7 +55511,7 @@ fs.writeFileSync(path.join(out, 'README.md'), `# STRONGPOINT
 `);
 console.log(JSON.stringify({ out, ver, files: fs.readdirSync(out) }));
 
-@@@@ FILE tools/unbundle.mjs text 2458
+@@@@ FILE tools/unbundle.mjs text 2479
 // ソース一式の書き出しと復元
 //   復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 import fs from 'node:fs';
@@ -55007,7 +55519,7 @@ import path from 'node:path';
 
 const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.md', '.json', '.py', '.txt']);
 const INCLUDE_DIRS = ['src', 'tools', 'tests', 'dev'];
-const INCLUDE_FILES = ['DESIGN.md', 'package.json'];
+const INCLUDE_FILES = ['DESIGN.md', 'package.json', 'package-lock.json'];
 const MARK = '@@@@ FILE ';
 
 function walk(dir, out) {
