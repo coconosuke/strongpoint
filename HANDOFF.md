@@ -1,6 +1,14 @@
 # STRONGPOINT 引き継ぎ
 
-設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。公開判定は**保留**。SP-079 修正後の全体試験は合格。iPhone 実機確認とユーザーの公開判断は未了。main への公開は行わない。
+設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。0.1.112 の公開判定は**公開済み・iPhone実機確認待ち**。
+
+## 0.1.112 公開記録（COMPAT 9）
+
+- 依頼者の承認を受け、wip `93da498` から [main `5833f5eab65a4d116422831a47b6af5a5b478bf8`](https://github.com/coconosuke/strongpoint/commit/5833f5eab65a4d116422831a47b6af5a5b478bf8) へ公開。[GitHub Pages のデプロイ](https://github.com/coconosuke/strongpoint/actions/runs/49529877477) が成功したのは 2026-12-15 20:30:45 JST（11:30:45 UTC）。
+- [公開先](https://coconosuke.github.io/strongpoint/) は公開版 README と Pages のデプロイログで一致。公開前の配布物と反映後の origin/main の index.html、sw.js、source-bundle.txt、README.md は同一。VERSION は 0.1.112、COMPAT は 9、ビルドは `b150f5581b`。
+- ローカル HTTPS の Chromium で 0.1.110 から通常の再読み込みで 0.1.112 に更新。旧キャッシュ内の HTML も新版に切り替わり、Service Worker 更新後は `hardentry-b150f5581b` のみが残った。オフライン再読み込みでも 0.1.112 を確認。
+- 公開前後とも Cloud のプロキシが接続を拒否したため、公開 URL の実際の HTTP 応答と配信環境でのキャッシュ更新は未確認。
+- iPhone 実機で、オンライン更新・再起動後の版、同じ指の移動量で速度を変えたときの回転量、旧設定項目の消失、旧引き継ぎコードでの他設定の保持、車両の乗車・発進・停止・助手席移動・降車と歩兵操作への復帰を確認する。
 
 ## 計画と進捗
 
