@@ -5,15 +5,25 @@
 export const DATA_V = 1;
 const PREFIX = 'hardentry.v' + DATA_V + '.';
 
+// T02: 旧設定と引き継ぎコードの両方から、廃止した速度補正だけを除く。
+function withoutFineAim(key, val) {
+  if (key !== 'settings' || val?.fineAim === undefined) return val;
+  const { fineAim, ...rest } = val;
+  return rest;
+}
+
 export function load(key, def = null) {
   try {
     const s = localStorage.getItem(PREFIX + key);
     if (s == null) return def;
-    return JSON.parse(s);
+    const val = JSON.parse(s);
+    const clean = withoutFineAim(key, val);
+    if (clean !== val) save(key, clean);
+    return clean;
   } catch (e) { return def; }
 }
 export function save(key, val) {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify(val)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(PREFIX + key, JSON.stringify(withoutFineAim(key, val))); return true; } catch (e) { return false; }
 }
 export function remove(key) { try { localStorage.removeItem(PREFIX + key); } catch (e) { /* なし */ } }
 // 古い版のセーブを捨てる
