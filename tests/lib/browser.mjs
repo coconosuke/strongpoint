@@ -1,5 +1,5 @@
 // テスト用のブラウザ。ビルドしたページを開き、フォントは手元の同じ字幅のものに差し替える。
-import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 import { startServer } from '../../tools/server.mjs';
 import path from 'node:path';
 
@@ -16,11 +16,11 @@ const FONT_CSS = `
 @font-face{font-family:'Inter';font-weight:900;src:local('Inter Black'),local('Inter-Black');}
 `;
 
-export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+export const ROOT = path.resolve(import.meta.dirname, '../..');
 
 export async function launch() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   const srv = await startServer(ROOT, 0);
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   return { srv, browser, base: `http://127.0.0.1:${srv.port}/`, close: async () => { await browser.close(); await srv.close(); } };
 }
 

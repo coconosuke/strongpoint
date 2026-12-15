@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { bundle } from './bundler.mjs';
 import { makeSourceBundle } from './unbundle.mjs';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(import.meta.dirname, '..');
 const r = (...p) => path.join(ROOT, ...p);
 const t0 = Date.now();
 

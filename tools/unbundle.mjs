@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.md', '.json', '.py', '.txt']);
 const INCLUDE_DIRS = ['src', 'tools', 'tests', 'dev'];
-const INCLUDE_FILES = ['DESIGN.md', 'package.json'];
+const INCLUDE_FILES = ['DESIGN.md', 'package.json', 'package-lock.json'];
 const MARK = '@@@@ FILE ';
 
 function walk(dir, out) {

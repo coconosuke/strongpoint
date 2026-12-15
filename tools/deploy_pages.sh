@@ -1,6 +1,6 @@
 #!/bin/bash
 # GitHub Pages（公開リポジトリの main の直下）へ出す。作業の木（wip などの worktree）の一番上で:
-#   PAGES_URL=https://coconosuke.github.io/warbit/ PAGES_DIR=<空いた作業用の場所> bash tools/deploy_pages.sh "0.1.x"
+#   PAGES_URL=https://coconosuke.github.io/strongpoint/ PAGES_DIR=<空いた作業用の場所> bash tools/deploy_pages.sh "0.1.x"
 # main を別の worktree に出し、ビルドしたアプリ版（tools/stage_repo.mjs）を写して push する。終わったら worktree を消す
 set -e
 ROOT="$(pwd)"; MSG="${1:-update}"

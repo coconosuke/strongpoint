@@ -4,7 +4,7 @@ import { test, ok } from '../lib/t.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../src');
+const ROOT = path.resolve(import.meta.dirname, '../../src');
 test('構文: src の全部の .js が読める', () => {
   const code = `const vm=require('vm'),fs=require('fs'),path=require('path');const bad=[];let n=0;
 const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.name.endsWith('.js')){n++;try{new vm.SourceTextModule(fs.readFileSync(p,'utf8'),{identifier:p});}catch(x){bad.push(path.relative(${JSON.stringify(ROOT)},p)+': '+x.message);}}}};

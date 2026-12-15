@@ -2,12 +2,12 @@
 
 ## 文脈が消えたら最初に読む
 - このメモと実際のファイルを信じる。会話の要約より優先。
-- 作業場所: `/home/claude/hardentry`。作業環境が消えたら、公開物と一緒に置いた `source-bundle.txt` から復元（`node tools/unbundle.mjs source-bundle.txt <dir>`）。
+- 作業先は `coconosuke/strongpoint` の `wip`。ソース一式から復元するときは `node tools/unbundle.mjs source-bundle.txt <出力先>` を使う。
 - 共通ルール（ユーザーの「ゲーム制作の共通ルール」全13章）を守る。原文はユーザーの最初の添付。要点は下の「共通ルールの要点」。
 - いまのゲームは STRONGPOINT（大規模戦。下の「大規模戦」）。前の室内戦の作戦・対戦・訓練はメニューから外した（コードは残っていて、後で消す）。
 - ビルド: `node tools/build.mjs` → `dist/claude/index.html`（Claudeの中で動く版）、`dist/app/`（ホーム画面に入れるアプリ版）、`dist/source-bundle.txt`。
-- テスト: `node tests/run_all.mjs` → `test-results/summary.md`。公開前に毎回すべて通す。
-- バランス測定: `node tools/sim.mjs`（AI同士の対戦・作戦）→ `test-results/balance.md`。
+- 試験は `tests/README.md` に従って依存関係を準備し、`node tests/run_all.mjs` で実行する。結果は `test-results/summary.md`。公開前に毎回すべて通す。
+- 大規模戦の自動対戦は全体試験に含む。`tools/sim.mjs` は旧モード用。
 - 前作の土台を流用: `/home/claude/ref/miteru`（ミテルのソース一式を展開したもの。GitHub coconosuke/miteru の source-bundle.txt）。オンラインの部品は トライアド・タクティクス（coconosuke/tt の index.html 内 net.js）。
 
 ## 大規模戦（大規模戦への作り替え。11-13 から。いまの最優先）
@@ -26,7 +26,7 @@
 - 出撃: 展開の画面（地図）で 本陣・自軍の拠点・分隊長・分隊員・集合地点 から選ぶ。モードはコンクエスト（拠点の奪い合い・チケット）から。
 - ボット: 分隊ごとに目標の拠点を決めて攻める・守る。道は 1m の格子（地形の坂・箱から作る。建物の中は床の高さごと）。見えた敵を撃つ（視線の判定は回数を決めて順番に）。遠いボットは考える回数を減らす。
 - 削る物: SWAT の作戦（容疑者・市民・投降・拘束・報告・証拠・人質・爆弾解除・TOC の声）、CQB の対戦（爆弾・攻守・補強・バリケード・ドローン・カメラ）、訓練場、ミラー・ウェッジ・ピッキング、ローレディ（済）、続きから（済）。
-- 作業場所: worktree `warbit`（scratchpad/war。wip から作る。消えたら `git worktree add -b warbit <場所> wip` で作り直す）。今の版の直し（0.1.x）は wip で続ける。公開: wip に push → `PAGES_URL=https://coconosuke.github.io/warbit/ bash tools/deploy_pages.sh "大規模戦 0.1.x"`（main へ）→ Claude の中の版（dist/claude/index.html）を同じアーティファクトへ。オフィスの拡張（研究棟・渡り廊下）は offx に途中まで（大規模戦では使わない見込み）。
+- 公開判定は保留。承認後の公開用 README は `tools/stage_repo.mjs` が生成する。既定の URL は https://coconosuke.github.io/strongpoint/ 。
 
 ## ユーザーの依頼（JST）
 - 2026-10-29 15:12 「ゲーム制作の共通ルール」と今回のゲームの指示。

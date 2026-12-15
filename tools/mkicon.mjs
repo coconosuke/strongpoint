@@ -5,9 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iconSvg } from '../src/ui/brand.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Playwright: 入れた所（npm の playwright）か、テストと同じ所
-const { chromium } = await import('playwright').catch(() => import('/opt/npm-tools/node_modules/playwright/index.mjs'));
-const br = await chromium.launch();
+import { chromium } from 'playwright';
+const br = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
 try {
   const page = await br.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: 1 });
   for (const [S, mk, nm] of [[180, false, 'icon-180'], [192, false, 'icon-192'], [512, false, 'icon-512'], [512, true, 'icon-512-maskable']]) {

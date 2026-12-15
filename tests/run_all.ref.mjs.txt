@@ -1,5 +1,4 @@
-// テスト一式: node tests/run_all.mjs [--quick] → test-results/summary.md
-// 1 ビルド  2 単体  3 音  4 自動対戦（簡易）  5 画面の流れ・タップ・2本指・音の開始・保存・画面の作り直し  6 全サイズの見た目
+旧モードの資料（実行対象外）。当時の依存先は廃止済み。現行の試験手順は tests/README.md を参照。
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

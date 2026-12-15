@@ -7,20 +7,46 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { launch, openPage, waitTitle, ROOT } from './lib/browser.mjs';
+import { caseId, coverage, environment } from './lib/report.mjs';
 import { layoutCheck } from './lib/layout.mjs';
 
 const QUICK = process.argv.includes('--quick');
 const NOSIZE = process.argv.includes('--no-sizes');
-const NONET = process.argv.includes('--no-net');
+const seeds = { bots: 7, performance: 3, repeat: 11, browser: 7 };
 const OUT = path.join(ROOT, 'test-results');
 const SHOTS = path.join(OUT, 'shots');
 fs.rmSync(SHOTS, { recursive: true, force: true });
 fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
+const report = (file, data) => fs.writeFileSync(path.join(OUT, file), JSON.stringify(data, null, 2) + '\n');
 const note = [];
-const rec = (group, name, ok, detail = '') => { results.push({ group, name, ok: !!ok, detail }); console.log(`${ok ? 'OK' : 'NG'} [${group}] ${name}${detail ? ' — ' + detail : ''}`); };
+const rec = (group, name, ok, detail = '') => {
+  const id = caseId(group, name);
+  results.push({ id, group, name, ok: !!ok, detail });
+  console.log(`${ok ? 'OK' : 'NG'} ${id || '未登録'} [${group}] ${name}${detail ? ' — ' + detail : ''}`);
+};
 const t0 = Date.now();
 const pngSize = (f) => { const b = fs.readFileSync(f); return b.toString('ascii', 1, 4) === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
+
+const SIZES = [
+  { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
+  { id: 'iphone14-縦', w: 390, h: 844, insets: { t: 47, b: 34 }, orient: 0 },
+  { id: 'iphoneSE-横', w: 667, h: 375, insets: {}, orient: -90 },
+  { id: 'iphoneSE-縦', w: 375, h: 667, insets: { t: 20 }, orient: 0 },
+  { id: 'proMax-横', w: 932, h: 430, insets: { l: 59, r: 59, b: 21 }, orient: -90 },
+  { id: 'proMax-縦', w: 430, h: 932, insets: { t: 59, b: 34 }, orient: 0 },
+  { id: 'mini-横', w: 812, h: 375, insets: { l: 50, r: 50, b: 21 }, orient: 90 },
+  { id: '小さい-横', w: 568, h: 320, insets: {}, orient: 90 },
+  { id: 'iPad-横', w: 1180, h: 820, insets: { b: 20 }, orient: 90 },
+  { id: 'PC', w: 1280, h: 720, insets: {}, orient: null },
+];
+if (QUICK) SIZES.splice(4);
+if (NOSIZE) SIZES.splice(1);
+
+const machine = environment(ROOT, SIZES, seeds);
+report('environment.json', machine);
+fs.rmSync(path.join(OUT, 'summary.md'), { force: true });
+fs.rmSync(path.join(OUT, 'results.json'), { force: true });
 
 // ---------------- 1 ビルド
 try {
@@ -49,7 +75,7 @@ try {
   const tmp = path.join(OUT, 'restore-check');
   fs.rmSync(tmp, { recursive: true, force: true });
   execFileSync('node', [path.join(ROOT, 'tools/unbundle.mjs'), path.join(ROOT, 'dist/source-bundle.txt'), tmp]);
-  const keys = ['src/app/main.js', 'src/engine/world.js', 'src/engine/maps/motel.js', 'src/assets/icon-512.png', 'src/assets/voices/p.m4a', 'DESIGN.md', 'tools/build.mjs'];
+  const keys = ['package.json', 'package-lock.json', 'tests/cases.md', 'tests/lib/report.mjs', 'src/app/main.js', 'src/engine/world.js', 'src/engine/maps/motel.js', 'src/assets/icon-512.png', 'src/assets/voices/p.m4a', 'DESIGN.md', 'tools/build.mjs'];
   const same = keys.every(f => fs.existsSync(path.join(tmp, f)) && Buffer.compare(fs.readFileSync(path.join(ROOT, f)), fs.readFileSync(path.join(tmp, f))) === 0);
   rec('ビルド', 'ソース一式から元どおり復元できる', same, keys.filter(f => !fs.existsSync(path.join(tmp, f))).join(' '));
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -58,6 +84,7 @@ try {
 // ---------------- 2 単体
 try {
   const tmp = path.join(OUT, 'unit.json');
+  fs.rmSync(tmp, { force: true });
   try { execFileSync('node', [path.join(ROOT, 'tests/unit/run.mjs')], { encoding: 'utf8', env: { ...process.env, UNIT_JSON: tmp } }); } catch (e) { /* 失敗は中身で見る */ }
   const u = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   const bad = u.filter(r => !r.ok);
@@ -125,12 +152,12 @@ try {
   const fmt = (r) => `${r.over ? (r.win < 0 ? '引き分け' : 'チーム' + r.win + 'の勝ち') + '（' + r.why + '）' : '終わらず'}・${r.min.toFixed(1)}分・${r.score.join('/')}・キル${r.kills}・拠点${r.flags}・${r.ms.toFixed(2)}ms`;
   // （12-10 0.1.102: 川の土手・新しい木の陰で撃ち合いが長くなり、ボットだけのコンクエストは 28 分から 40 分前後に。上限は 60 分）
   for (const [m, size, cap, name] of [['conquest', 'small', 60, 'コンクエスト 16 vs 16'], ['domination', 'small', 16, 'ドミネーション 16 vs 16'], ['tdm', 'small', 11, 'チームデスマッチ 8 vs 8'], ['tdm', 'medium', 11, 'チームデスマッチ 16 vs 16']]) {
-    const r = runWar(m, size, 7, QUICK ? 3 : cap);
+    const r = runWar(m, size, seeds.bots, QUICK ? 3 : cap);
     rec('自動の試合', `${name}: ボットだけで例外なく${QUICK ? '動く' : '決着する'}（撃ち合い・${m === 'tdm' ? 'キル' : '拠点の取り合い'}）`, (QUICK || r.over) && r.kills > 0 && (m === 'tdm' || r.flags > 0), fmt(r));
   }
   // 人数が多いときの速さ（撃ち合いが始まった後の1分）
   for (const [size, name, lim] of [['medium', '32 vs 32', 6], ['large', '64 vs 64', 12]]) {
-    const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 3, roster: [] });
+    const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: seeds.performance, roster: [] });
     for (let i = 0; i < 3600 * (QUICK ? 0.5 : 2); i++) step(G, {});
     const t = Date.now(); let k = 0;
     for (let i = 0; i < 3600; i++) for (const e of step(G, {})) if (e.e === 'kill') k++;
@@ -139,27 +166,14 @@ try {
   }
   // 同じシードなら同じ結果（固定ステップ・シード付き乱数）
   const pos = (g) => g.S.actors.map(a => [a.id, +a.x.toFixed(4), +a.z.toFixed(4), a.alive]).join('|') + '|' + g.S.m.score.join(',');
-  const a1 = runWar('domination', 'small', 11, 0.5), a2 = runWar('domination', 'small', 11, 0.5);
+  const a1 = runWar('domination', 'small', seeds.repeat, 0.5), a2 = runWar('domination', 'small', seeds.repeat, 0.5);
   rec('自動の試合', '同じシードなら同じ結果になる', pos(a1.G) === pos(a2.G));
 } catch (e) { rec('自動の試合', '自動の試合', false, e.message.slice(0, 300)); }
 
 // ---------------- 6〜10 ブラウザ
-const SIZES = [
-  { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
-  { id: 'iphone14-縦', w: 390, h: 844, insets: { t: 47, b: 34 }, orient: 0 },
-  { id: 'iphoneSE-横', w: 667, h: 375, insets: {}, orient: -90 },
-  { id: 'iphoneSE-縦', w: 375, h: 667, insets: { t: 20 }, orient: 0 },
-  { id: 'proMax-横', w: 932, h: 430, insets: { l: 59, r: 59, b: 21 }, orient: -90 },
-  { id: 'proMax-縦', w: 430, h: 932, insets: { t: 59, b: 34 }, orient: 0 },
-  { id: 'mini-横', w: 812, h: 375, insets: { l: 50, r: 50, b: 21 }, orient: 90 },
-  { id: '小さい-横', w: 568, h: 320, insets: {}, orient: 90 },
-  { id: 'iPad-横', w: 1180, h: 820, insets: { b: 20 }, orient: 90 },
-  { id: 'PC', w: 1280, h: 720, insets: {}, orient: null },
-];
-if (QUICK) SIZES.splice(4);
-if (NOSIZE) SIZES.splice(1);
-
 const env = await launch();
+machine.browser = env.browser.version();
+report('environment.json', machine);
 const INIT = `
   try { localStorage.setItem('hardentry.v1.settings', JSON.stringify({ quality: 'low', fps: 30 })); } catch (e) {}
   Object.defineProperty(window, 'orientation', { configurable: true, get: () => (globalThis.__testOrient == null ? undefined : globalThis.__testOrient) });
@@ -185,6 +199,13 @@ try {
   };
   const tb = Date.now();
   await waitTitle(page, 240000);
+  machine.renderer = await page.evaluate(seed => {
+    window.__app._seed = () => seed;
+    const gl = window.__app.renderer.gl;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  }, seeds.browser);
+  report('environment.json', machine);
   rec('起動', 'タイトルまで動く（エラーなし）', !logs.filter(l => !BENIGN.test(l)).length, `${((Date.now() - tb) / 1000).toFixed(0)}秒（ソフトウェア描画）${logs.length ? ' / ' + logs[0] : ''}`);
   await shot('タイトル');
   // 音は指を離したときに始まる・ボタンは離したときに反応する
@@ -1265,8 +1286,19 @@ await env.close();
 
 // ---------------- まとめ
 const ok = results.filter(r => r.ok).length;
-let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n| | 分類 | 項目 | 詳細 |\n|---|---|---|---|\n`;
-for (const r of results) md += `| ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+const checks = coverage(results);
+const failed = results.filter(r => !r.ok).map(r => r.id || r.name);
+const full = !QUICK && !NOSIZE;
+report('results.json', { full, ok, failed, ...checks, results });
+let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n| ID | 判定 | 分類 | 項目 | 詳細 |\n|---|---|---|---|---|\n`;
+for (const r of results) md += `| ${r.id || '未登録'} | ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+md += `\n## 実行状況\n- ${full ? '標準' : '部分実行'}、基準115件の照合 ${checks.complete ? '完走' : '未完了'}\n`;
+for (const [label, ids] of [['不合格', failed], ['未実行', checks.missing], ['重複', checks.duplicate], ['未登録', checks.unknown]]) {
+  md += `- ${label}　${ids.join(', ') || 'なし'}\n`;
+}
+md += '\n## 過去の再試験で不合格だった14件\n';
+for (const c of checks.previous) md += `- ${c.id}　${c.name}　${c.status}\n`;
+md += '- 初回のみの1件は原表がなく特定できない。\n\n## 試験環境\n\n```json\n' + JSON.stringify(machine, null, 2) + '\n```\n';
 md += `\n## 見た目の検査で見つかったもの\n`;
 const lp = layoutProblems.filter(p => p.kind !== '省略(…)');
 md += lp.length ? lp.slice(0, 200).map(p => `- ${p.size} / ${p.screen}: ${p.kind} ${p.el || ''} ${p.rect ? JSON.stringify(p.rect) : ''}`).join('\n') : '- なし';
@@ -1274,8 +1306,8 @@ md += lp.length ? lp.slice(0, 200).map(p => `- ${p.size} / ${p.screen}: ${p.kind
 { const el = layoutProblems.filter(p => p.kind === '省略(…)'), m = new Map();
   for (const p of el) { const k = p.screen + ' ' + (p.el || ''); if (!m.has(k)) m.set(k, []); m.get(k).push(p.size + (p.by ? `(${p.by}px)` : '')); }
   md += `\n\n## 「…」で省略された文字（${el.length}件）\n` + ([...m].map(([k, v]) => `- ${k}: ${v.join(', ')}`).join('\n') || '- なし') + '\n'; }
-md += `\n## できていない検査\n- 実機のiPhone（Safari / Claudeアプリ）での表示・音・操作・速さ。作業環境はソフトウェア描画のChromiumなので、速さと見た目の細部は実機と違う。\n- ジャイロ（端末の傾き）での照準。\n- オンライン（人どうしの対戦）は WAR BIT ではまだない（メニューから外した旧モードだけにあった）。\n- フォントは字幅が同じ手元のフォントで測っている（DESIGN.md 環境メモ）。\n`;
+md += `\n## できていない検査\n- 実機のiPhone（Safari / Claudeアプリ）での表示・音・操作・速さ。作業環境はソフトウェア描画のChromiumなので、速さと見た目の細部は実機と違う。\n- ジャイロ（端末の傾き）での照準。\n- オンライン（人どうしの対戦）は STRONGPOINT ではまだない（メニューから外した旧モードだけにあった）。\n- フォントは字幅が同じ手元のフォントで測っている（DESIGN.md 環境メモ）。\n`;
 if (note.length) md += `\n## メモ\n` + note.map(n => '- ' + n).join('\n') + '\n';
 fs.writeFileSync(path.join(OUT, 'summary.md'), md);
 console.log(`\n${ok}/${results.length} 合格 → test-results/summary.md`);
-process.exit(ok === results.length ? 0 : 1);
+process.exit(ok === results.length && (!full || checks.complete) ? 0 : 1);

@@ -2,7 +2,7 @@
 import { runTests } from '../lib/t.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const dir = path.dirname(new URL(import.meta.url).pathname);
+const dir = import.meta.dirname;
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.test.mjs')).sort();
 let all = [];
 for (const f of files) { await import(path.join(dir, f)); const r = await runTests(process.argv[2]); all = all.concat(r.map(x => ({ ...x, file: f }))); }
