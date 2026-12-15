@@ -1,5 +1,5 @@
 // RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。撃つと 4.2 秒で込め直す。遠いほど落ちる
-import { test, ok, eq } from '../lib/t.mjs';
+import { countSteps, test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { classLoadout } from '../../src/war/classes.js';
 import { makeInventory } from '../../src/engine/actor.js';
@@ -97,7 +97,7 @@ test('大きい弾薬箱で RPG の予備が戻る', async () => {
   me.inv.gear = me.inv.gear.filter(g => g.id !== 'bandage' && g.id !== 'frag' && g.id !== 'smoke' && g.id !== 'impact');
   const b = placeAmmo(S, { ...me, id: -5, yaw: 0 }, 'ammobig', null);
   b.x = me.x; b.z = me.z; b.y = me.y;
-  for (let i = 0; i < 6 / S.dt; i++) { S.t++; stepAmmo(S, null, null); }
+  for (let i = 0; i < 6 / S.dt; i++) { S.t++; countSteps(1); stepAmmo(S, null, null); }
   ok(me.inv.rpg.n > 2, '予備が増えた ' + me.inv.rpg.n);
 });
 

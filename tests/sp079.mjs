@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch, openPage, waitTitle, ROOT, INIT, touchControls } from './lib/browser.mjs';
 import { runSP079 } from './lib/sp079.mjs';
+import { browserRecorder, formatTime, realTimeChecks, realTimeReport } from './lib/timing.mjs';
 import { caseId } from './lib/report.mjs';
 
 const out = path.join(ROOT, 'test-results', 'SP-079');
@@ -24,11 +25,14 @@ try {
   await tapAt(await center('#hud .dps-go'), 76);
   await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 60000 });
   const shot = name => page.screenshot({ path: path.join(out, name + '.png') });
-  const rec = (group, name, ok, detail) => {
+  const rec = browserRecorder(page, (group, name, ok, detail, timing) => {
     const id = caseId(group, name);
-    console.log(ok ? 'OK' : 'NG', id, name, detail);
+    const realTime = realTimeChecks([{ id, timing }]);
+    console.log(ok ? 'OK' : 'NG', id, name, detail, formatTime(timing));
+    console.log(realTimeReport(realTime));
+    fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ id, ok, detail, timing, realTime }, null, 2));
     if (!ok || id !== 'SP-079') process.exitCode = 1;
-  };
+  }, await page.evaluate(() => window.__t04.finish().steps));
   await runSP079({ page, center, tapAt, shot, rec });
 } finally {
   await env.close();

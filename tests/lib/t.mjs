@@ -1,5 +1,7 @@
 // 小さなテストの道具
 const tests = [];
+let steps = 0;
+export function countSteps(n) { steps += n; }
 export function test(name, fn) { tests.push({ name, fn }); }
 export class AssertError extends Error {}
 export function ok(v, msg = '') { if (!v) throw new AssertError('ok失敗: ' + msg); }
@@ -12,9 +14,10 @@ export async function runTests(filter) {
   const res = [];
   for (const t of tests) {
     if (filter && !t.name.includes(filter)) continue;
+    steps = 0;
     const t0 = performance.now();
-    try { await t.fn(); res.push({ name: t.name, ok: true, ms: performance.now() - t0 }); }
-    catch (e) { res.push({ name: t.name, ok: false, ms: performance.now() - t0, err: String(e && e.stack || e) }); }
+    try { await t.fn(); res.push({ name: t.name, ok: true, steps, ms: performance.now() - t0 }); }
+    catch (e) { res.push({ name: t.name, ok: false, steps, ms: performance.now() - t0, err: String(e && e.stack || e) }); }
   }
   tests.length = 0;
   return res;

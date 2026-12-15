@@ -3,6 +3,7 @@
 //  5 自動の試合（コンクエスト・ドミネーション・TDM をボットだけで最後まで・同じシードで同じ結果・人数ごとの速さ）
 //  6 ブラウザ（起動・タップ・音の開始・回した画面・射撃場の操作・PLAY→出撃の画面→出撃→倒れて出撃し直す→結果・2回押し・WebGL）
 //  7 全サイズの見た目（iPhone各種・iPad・PC、安全領域つき）  9 アプリ版  10 古い保存から上がる
+import { browserRecorder, formatTime, realTimeChecks, realTimeReport } from './lib/timing.mjs';
 import { runSP079 } from './lib/sp079.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,11 +22,16 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const report = (file, data) => fs.writeFileSync(path.join(OUT, file), JSON.stringify(data, null, 2) + '\n');
 const note = [];
-const rec = (group, name, ok, detail = '') => {
+let previous = performance.now();
+const record = (group, name, ok, detail = '', timing) => {
+  const now = performance.now();
+  timing ??= { ms: now - previous, steps: 0 };
+  previous = now;
   const id = caseId(group, name);
-  results.push({ id, group, name, ok: !!ok, detail });
-  console.log(`${ok ? 'OK' : 'NG'} ${id || '未登録'} [${group}] ${name}${detail ? ' — ' + detail : ''}`);
+  results.push({ id, group, name, ok: !!ok, detail, timing });
+  console.log(`${ok ? 'OK' : 'NG'} ${id || '未登録'} [${group}] ${formatTime(timing)} ${name}${detail ? ' — ' + detail : ''}`);
 };
+let rec = record;
 const t0 = Date.now();
 const pngSize = (f) => { const b = fs.readFileSync(f); return b.toString('ascii', 1, 4) === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
 
@@ -84,13 +90,14 @@ try {
 
 // ---------------- 2 単体
 try {
+  const start = performance.now();
   const tmp = path.join(OUT, 'unit.json');
   fs.rmSync(tmp, { force: true });
   try { execFileSync('node', [path.join(ROOT, 'tests/unit/run.mjs')], { encoding: 'utf8', env: { ...process.env, UNIT_JSON: tmp } }); } catch (e) { /* 失敗は中身で見る */ }
   const u = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   const bad = u.filter(r => !r.ok);
-  rec('単体', `エンジンの単体テスト ${u.length}件`, u.length > 0 && !bad.length, bad.map(r => r.name).join(', '));
-  fs.rmSync(tmp, { force: true });
+  rec('単体', `エンジンの単体テスト ${u.length}件`, u.length > 0 && !bad.length, bad.map(r => r.name).join(', '),
+    { ms: performance.now() - start, steps: u.reduce((sum, r) => sum + r.steps, 0) });
 } catch (e) { rec('単体', '単体テスト', false, e.message.slice(0, 200)); }
 
 // ---------------- 3 マップ
@@ -148,13 +155,14 @@ try {
     let kills = 0, flags = 0, i = 0;
     const t = Date.now(), N = 3600 * maxMin;
     for (; i < N && !S.m.over; i++) for (const e of step(G, {})) { if (e.e === 'kill') kills++; if (e.e === 'flag') flags++; }
-    return { over: S.m.over, win: S.m.winner, why: S.m.why || '', kills, flags, min: i / 3600, ms: (Date.now() - t) / Math.max(1, i), score: (wmode === 'conquest' ? S.m.tickets : S.m.score).map(Math.ceil), G };
+    const timing = { ms: Date.now() - t, steps: i };
+    return { timing, over: S.m.over, win: S.m.winner, why: S.m.why || '', kills, flags, min: i / 3600, ms: timing.ms / Math.max(1, i), score: (wmode === 'conquest' ? S.m.tickets : S.m.score).map(Math.ceil), G };
   };
   const fmt = (r) => `${r.over ? (r.win < 0 ? '引き分け' : 'チーム' + r.win + 'の勝ち') + '（' + r.why + '）' : '終わらず'}・${r.min.toFixed(1)}分・${r.score.join('/')}・キル${r.kills}・拠点${r.flags}・${r.ms.toFixed(2)}ms`;
   // （12-10 0.1.102: 川の土手・新しい木の陰で撃ち合いが長くなり、ボットだけのコンクエストは 28 分から 40 分前後に。上限は 60 分）
   for (const [m, size, cap, name] of [['conquest', 'small', 60, 'コンクエスト 16 vs 16'], ['domination', 'small', 16, 'ドミネーション 16 vs 16'], ['tdm', 'small', 11, 'チームデスマッチ 8 vs 8'], ['tdm', 'medium', 11, 'チームデスマッチ 16 vs 16']]) {
     const r = runWar(m, size, seeds.bots, QUICK ? 3 : cap);
-    rec('自動の試合', `${name}: ボットだけで例外なく${QUICK ? '動く' : '決着する'}（撃ち合い・${m === 'tdm' ? 'キル' : '拠点の取り合い'}）`, (QUICK || r.over) && r.kills > 0 && (m === 'tdm' || r.flags > 0), fmt(r));
+    rec('自動の試合', `${name}: ボットだけで例外なく${QUICK ? '動く' : '決着する'}（撃ち合い・${m === 'tdm' ? 'キル' : '拠点の取り合い'}）`, (QUICK || r.over) && r.kills > 0 && (m === 'tdm' || r.flags > 0), fmt(r), r.timing);
   }
   // 人数が多いときの速さ（撃ち合いが始まった後の1分）
   for (const [size, name, lim] of [['medium', '32 vs 32', 6], ['large', '64 vs 64', 12]]) {
@@ -162,13 +170,15 @@ try {
     for (let i = 0; i < 3600 * (QUICK ? 0.5 : 2); i++) step(G, {});
     const t = Date.now(); let k = 0;
     for (let i = 0; i < 3600; i++) for (const e of step(G, {})) if (e.e === 'kill') k++;
-    const ms = (Date.now() - t) / 3600;
-    rec('自動の試合', `コンクエスト ${name}: 1ステップ ${lim}ms 未満（作業環境の Node・撃ち合いの最中）`, ms < lim, `${ms.toFixed(2)}ms・1分のキル${k}`);
+    const timing = { ms: Date.now() - t, steps: 3600 };
+    const ms = timing.ms / timing.steps;
+    rec('自動の試合', `コンクエスト ${name}: 1ステップ ${lim}ms 未満（作業環境の Node・撃ち合いの最中）`, ms < lim, `${ms.toFixed(2)}ms・1分のキル${k}`, timing);
   }
   // 同じシードなら同じ結果（固定ステップ・シード付き乱数）
   const pos = (g) => g.S.actors.map(a => [a.id, +a.x.toFixed(4), +a.z.toFixed(4), a.alive]).join('|') + '|' + g.S.m.score.join(',');
   const a1 = runWar('domination', 'small', seeds.repeat, 0.5), a2 = runWar('domination', 'small', seeds.repeat, 0.5);
-  rec('自動の試合', '同じシードなら同じ結果になる', pos(a1.G) === pos(a2.G));
+  rec('自動の試合', '同じシードなら同じ結果になる', pos(a1.G) === pos(a2.G), [a1, a2].map(a => formatTime(a.timing)).join('・'),
+    { ms: a1.timing.ms + a2.timing.ms, steps: a1.timing.steps + a2.timing.steps });
 } catch (e) { rec('自動の試合', '自動の試合', false, e.message.slice(0, 300)); }
 
 // ---------------- 6〜10 ブラウザ
@@ -180,6 +190,7 @@ const layoutProblems = [];
 const BENIGN = /404|声がない|BGM|favicon|Failed to load resource|GL Driver Message \(OpenGL, Performance/;
 try {
   const { ctx, page, logs } = await openPage(env, 'dist/claude/preview.html', { w: 844, h: 390, touch: true, mobile: true, init: INIT });
+  rec = browserRecorder(page, record);
   const shot = (n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
   const { touch, tapAt, holdAt, center } = await touchControls(page);
   const waitGame = async () => {
@@ -196,7 +207,7 @@ try {
     return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   }, seeds.browser);
   report('environment.json', machine);
-  rec('起動', 'タイトルまで動く（エラーなし）', !logs.filter(l => !BENIGN.test(l)).length, `${((Date.now() - tb) / 1000).toFixed(0)}秒（ソフトウェア描画）${logs.length ? ' / ' + logs[0] : ''}`);
+  await rec('起動', 'タイトルまで動く（エラーなし）', !logs.filter(l => !BENIGN.test(l)).length, `${((Date.now() - tb) / 1000).toFixed(0)}秒（ソフトウェア描画）${logs.length ? ' / ' + logs[0] : ''}`);
   await shot('タイトル');
   // 音は指を離したときに始まる・ボタンは離したときに反応する
   const before = await page.evaluate(() => !!window.__app.audio.ctx);
@@ -207,12 +218,12 @@ try {
   await touch('touchEnd', []);
   await page.waitForTimeout(600);
   const afterA = await page.evaluate(() => ({ ctx: !!window.__app.audio.ctx, st: window.__app.audio.ctx && window.__app.audio.ctx.state, scr: window.__app.screens.cur }));
-  rec('音', '音は指を離したときに始まる（押した瞬間ではない）', !before && !during.ctx && afterA.ctx, `押す前:${before} 押している間:${during.ctx} 離した後:${afterA.ctx}(${afterA.st})`);
-  rec('タップ', 'ボタンは指を離したときに反応する（タイトル→設定）', during.scr === 'title' && afterA.scr === 'settings');
+  await rec('音', '音は指を離したときに始まる（押した瞬間ではない）', !before && !during.ctx && afterA.ctx, `押す前:${before} 押している間:${during.ctx} 離した後:${afterA.ctx}(${afterA.st})`);
+  await rec('タップ', 'ボタンは指を離したときに反応する（タイトル→設定）', during.scr === 'title' && afterA.scr === 'settings');
   // 音を作り、声とBGMを読み込める
   await page.waitForFunction(() => { const a = window.__app.audio; return a.genDone === true && Object.keys(a.voiceBuf).length >= 12 && a.music.menu; }, null, { timeout: 120000 }).catch(() => {});
   const ac = await page.evaluate(() => { const a = window.__app.audio; return { sfx: Object.keys(a.buf).length, spk: Object.keys(a.voiceBuf).length, music: Object.keys(a.music) }; });
-  rec('音', '効果音を作り、声とBGMを読み込める', ac.sfx >= 90 && ac.spk >= 12 && ac.music.includes('menu'), `効果音${ac.sfx}種・声${ac.spk}人分・BGM ${ac.music.join('/')}`);
+  await rec('音', '効果音を作り、声とBGMを読み込める', ac.sfx >= 90 && ac.spk >= 12 && ac.music.includes('menu'), `効果音${ac.sfx}種・声${ac.spk}人分・BGM ${ac.music.join('/')}`);
 
   // ---- 回した画面（縦持ち）: スライダー・スクロール・横スクロールのタブ
   await page.evaluate(() => { globalThis.__testInsets = { t: 47, b: 34 }; globalThis.__testOrient = 0; });
@@ -242,7 +253,7 @@ try {
     const bright = await page.evaluate(() => window.__app.settings.bright);
     let why = '';
     if (!(bright > sl.v + 0.3)) { why = ' ' + await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return 'hit=' + (e ? (e.className || e.tagName) + '<' + (e.parentElement && e.parentElement.className) : 'null') + ` at ${Math.round(x)},${Math.round(y)} view ${innerWidth}x${innerHeight}` + ' scr=' + window.__app.screens.cur + ' mode=' + window.__app.mode; }, [sl2.x, sl2.y0]); await shot('回した画面-スライダー'); }
-    rec('回した画面', 'スライダーが指の向きどおりに動く', bright > sl.v + 0.3, `明るさ ${sl.v} → ${bright}${why}`);
+    await rec('回した画面', 'スライダーが指の向きどおりに動く', bright > sl.v + 0.3, `明るさ ${sl.v} → ${bright}${why}`);
     await page.evaluate((v) => { window.__app.settings.bright = v; window.__app.applySettings(); }, sl.v);
   }
   {
@@ -254,7 +265,7 @@ try {
     await touch('touchEnd', []);
     await page.waitForTimeout(400);
     const sc1 = await page.evaluate(() => document.querySelector('.screen.settings .set-body').scrollTop);
-    rec('回した画面', '設定の一覧を指でスクロールできる', sc1 > sc0 + 40, `${sc0} → ${sc1}`);
+    await rec('回した画面', '設定の一覧を指でスクロールできる', sc1 > sc0 + 40, `${sc0} → ${sc1}`);
   }
   {
     await page.evaluate(() => window.__app.screens.reset('settings', 'ctrl'));
@@ -268,7 +279,7 @@ try {
     const pp = await page.evaluate(() => { const b = [...document.querySelectorAll('.screen.settings .tab')].find(e => e.textContent === 'その他'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await tapAt(pp, 5);
     const tab = await page.evaluate(() => window.__app.screens.args && window.__app.screens.args[0]);
-    rec('回した画面', '設定のタブの列を指で横に送り（はみ出すとき）、端のタブを押せる', (sl.over <= 2 || sl.left > 30) && tab === 'etc', `はみ出し ${Math.round(sl.over)}px・送った量 ${Math.round(sl.left)}px・押したタブ ${tab}`);
+    await rec('回した画面', '設定のタブの列を指で横に送り（はみ出すとき）、端のタブを押せる', (sl.over <= 2 || sl.left > 30) && tab === 'etc', `はみ出し ${Math.round(sl.over)}px・送った量 ${Math.round(sl.left)}px・押したタブ ${tab}`);
   }
   // コールサイン（文字の入力は回した画面の外で、端末の向きのまま）
   {
@@ -282,7 +293,7 @@ try {
     await page.tap('.tmodal .tm-ok');
     await page.waitForTimeout(250);
     const nm = await page.evaluate(() => window.__app.profile.name);
-    rec('文字入力', 'コールサインの入力は回した画面の外で、端末の向きのまま', !tm.inStage && tm.tf === 'none' && nm === 'ブラボー1', `名前=${nm}`);
+    await rec('文字入力', 'コールサインの入力は回した画面の外で、端末の向きのまま', !tm.inStage && tm.tf === 'none' && nm === 'ブラボー1', `名前=${nm}`);
   }
   await page.evaluate(() => { globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90; });
   await page.setViewportSize({ width: 844, height: 390 });
@@ -303,7 +314,7 @@ try {
     await page.waitForTimeout(300);
     const p1 = await page.evaluate(() => { const g = window.__app.game; return { x: g.p.x, z: g.p.z, yaw: g.yaw }; });
     const moved = Math.hypot(p1.x - p0.x, p1.z - p0.z), turned = p1.yaw - p0.yaw;
-    rec('タップ', '2本指で移動と見回しを同時にできる', moved > 0.3 && Math.abs(turned) > 0.2, `移動${moved.toFixed(2)}m・向き${turned.toFixed(2)}rad`);
+    await rec('タップ', '2本指で移動と見回しを同時にできる', moved > 0.3 && Math.abs(turned) > 0.2, `移動${moved.toFixed(2)}m・向き${turned.toFixed(2)}rad`);
   }
   // 11-20: スティックの指を、画面の部品（ボタン）の上まで動かしても切れない。「離した」が届かずスティックが残っていても、
   //  次にスティックの所に触れればスティックになる（前は見回しになり、スティックが効かなかった）
@@ -325,7 +336,7 @@ try {
     await touch('touchEnd', []); await page.waitForTimeout(300);
     const p1 = await page.evaluate(() => { const g = window.__app.game; return { x: g.p.x, z: g.p.z }; });
     const mv = Math.hypot(p1.x - p0.x, p1.z - p0.z);
-    rec('タップ', 'スティックの指はボタンの上へ動かしても切れず、離すと止まる。「離した」が届かず残ったスティックがあっても、次に触れた指がスティックになる', mid.stick && Math.hypot(mid.mx, mid.mz) > 0.5 && !after.stick && after.mz === 0 && st2.id !== 777 && st2.mz > 0.4 && mv > 0.2, JSON.stringify({ mid, after, st2, mv: +mv.toFixed(2) }));
+    await rec('タップ', 'スティックの指はボタンの上へ動かしても切れず、離すと止まる。「離した」が届かず残ったスティックがあっても、次に触れた指がスティックになる', mid.stick && Math.hypot(mid.mx, mid.mz) > 0.5 && !after.stick && after.mz === 0 && st2.id !== 777 && st2.mz > 0.4 && mv > 0.2, JSON.stringify({ mid, after, st2, mv: +mv.toFixed(2) }));
   }
   const btn = (id) => center(`#hud [data-btn="${id}"]`);
   // 11-27 20:22「射撃ボタンが全く反応しないタイミングがある」: 1 こまの間に押して離した（素早いタップ・重いこま）でも 1 発は出る
@@ -341,26 +352,29 @@ try {
     const q1 = await page.evaluate(() => window.__app.game.p.stats.sh);
     await page.evaluate((a) => { const g = window.__app.game; g.yaw = a[0]; g.pitch = a[1]; }, aim0);
     await page.waitForTimeout(300);
-    rec('操作', '射撃ボタンの素早いタップ（1 こまの間に押して離す）でも撃てる', q1 > q0, `撃った数 ${q0} → ${q1}`);
+    await rec('操作', '射撃ボタンの素早いタップ（1 こまの間に押して離す）でも撃てる', q1 > q0, `撃った数 ${q0} → ${q1}`);
   }
   {
     const s0 = await page.evaluate(() => window.__app.game.p.stats.sh);
     await holdAt(await btn('fire'), 900, 21);
     await page.waitForTimeout(300);
     const s1 = await page.evaluate(() => window.__app.game.p.stats.sh);
-    rec('操作', '射撃ボタンを押している間、撃てる', s1 > s0, `撃った数 ${s0} → ${s1}`);
+    await rec('操作', '射撃ボタンを押している間、撃てる', s1 > s0, `撃った数 ${s0} → ${s1}`);
     await tapAt(await btn('reload'), 22);
     await page.waitForFunction(() => { const s = window.__app.game.p.ws.st; return s === 'reload' || s === 'shell'; }, null, { timeout: 15000 }).catch(() => {});
     const rl = await page.evaluate(() => window.__app.game.p.ws.st);
-    rec('操作', 'リロードのボタンで弾倉を替え始める', rl === 'reload' || rl === 'shell', `状態 ${rl}`);
+    await rec('操作', 'リロードのボタンで弾倉を替え始める', rl === 'reload' || rl === 'shell', `状態 ${rl}`);
     // リロードの進み（11-26 22:56）: ボタンのまわりの輪が、終わるまでに満ちていく（時間は銃ごと）。終わると消える
     const rp = [];
-    for (let k = 0; k < 4; k++) { rp.push(await page.evaluate(() => { const b = document.querySelector('#hud [data-btn="reload"]'), f = b.querySelector('.rl-prog .f'); return b.classList.contains('rl-on') ? +(1 - parseFloat(f.style.strokeDashoffset || '113.1') / 113.1).toFixed(2) : -1; })); await page.waitForTimeout(250); }
+    for (let k = 0; k < 4; k++) { rp.push(await page.evaluate(() => { window.__t04.point('進捗'); const b = document.querySelector('#hud [data-btn="reload"]'), f = b.querySelector('.rl-prog .f'); return b.classList.contains('rl-on') ? +(1 - parseFloat(f.style.strokeDashoffset || '113.1') / 113.1).toFixed(2) : -1; })); await page.waitForTimeout(250); }
     await page.waitForFunction(() => window.__app.game.p.ws.st === 'ready', null, { timeout: 90000 }).catch(() => {});
     await page.waitForTimeout(200);
-    const rpOff = await page.evaluate(() => !document.querySelector('#hud [data-btn="reload"]').classList.contains('rl-on'));
+    const rpOff = await page.evaluate(() => {
+      window.__t04.point('終了確認');
+      return !document.querySelector('#hud [data-btn="reload"]').classList.contains('rl-on');
+    });
     const on = rp.filter(x => x >= 0);
-    rec('操作', 'リロード中はリロードのボタンに進みの輪が出て満ちていき、終わると消える', on.length >= 2 && on.every((x, i) => i === 0 || x >= on[i - 1]) && on[on.length - 1] > on[0] && rpOff, `進み ${rp.join(' → ')}・終わると ${rpOff ? '消える' : '残る'}`);
+    await rec('操作', 'リロード中はリロードのボタンに進みの輪が出て満ちていき、終わると消える', on.length >= 2 && on.every((x, i) => i === 0 || x >= on[i - 1]) && on[on.length - 1] > on[0] && rpOff, `進み ${rp.join(' → ')}・終わると ${rpOff ? '消える' : '残る'}`);
     // リロードの2回押し: すばやく2回押すと、弾倉を落とす速いリロードに
     {
       await holdAt(await btn('fire'), 400, 121);
@@ -371,7 +385,7 @@ try {
       await touch('touchStart', [{ x: R.x, y: R.y, id: 123 }]); await page.waitForTimeout(50); await touch('touchEnd', []);
       await page.waitForTimeout(300);
       const rk = await page.evaluate(() => window.__app.game.p.ws.rk);
-      rec('操作', 'リロードをすばやく2回押すと、弾倉を落とす速いリロードになる', rk === 'fast', String(rk));
+      await rec('操作', 'リロードをすばやく2回押すと、弾倉を落とす速いリロードになる', rk === 'fast', String(rk));
       await page.waitForFunction(() => window.__app.game.p.ws.st === 'ready', null, { timeout: 90000 }).catch(() => {});
     }
     await tapAt(await btn('ads'), 23);
@@ -384,7 +398,7 @@ try {
     const on2 = await page.evaluate(() => !!window.__app.game.adsOn);
     await page.waitForFunction(() => window.__app.game.p.ads < 0.1, null, { timeout: 45000 }).catch(() => {});
     const ads2 = await page.evaluate(() => window.__app.game.p.ads);
-    rec('操作', 'ADSのボタンは押すたびに構える／戻す（既定）', on1 && !on2 && ads1 > 0.5 && ads2 < 0.3, `押す→${on1 ? '構える' : '-'}（${ads1.toFixed(2)}）・もう一度→${on2 ? '-' : '戻す'}（${ads2.toFixed(2)}）`);
+    await rec('操作', 'ADSのボタンは押すたびに構える／戻す（既定）', on1 && !on2 && ads1 > 0.5 && ads2 < 0.3, `押す→${on1 ? '構える' : '-'}（${ads1.toFixed(2)}）・もう一度→${on2 ? '-' : '戻す'}（${ads2.toFixed(2)}）`);
     await tapAt(await btn('leanR'), 25);
     await page.waitForFunction(() => window.__app.game.p.lean > 0.5, null, { timeout: 15000 }).catch(() => {});
     const lr = await page.evaluate(() => window.__app.game.p.lean);
@@ -393,7 +407,7 @@ try {
     await page.waitForFunction(() => window.__app.game.p.lean < -0.5, null, { timeout: 15000 }).catch(() => {});
     const ll = await page.evaluate(() => window.__app.game.p.lean);
     await tapAt(await btn('leanL'), 28);
-    rec('操作', 'リーンのボタン: 右は右へ、左は左へ傾く', lr > 0.5 && ll < -0.5, `右 ${lr.toFixed(2)}・左 ${ll.toFixed(2)}`);
+    await rec('操作', 'リーンのボタン: 右は右へ、左は左へ傾く', lr > 0.5 && ll < -0.5, `右 ${lr.toFixed(2)}・左 ${ll.toFixed(2)}`);
     await tapAt(await btn('crouch'), 29);
     await page.waitForFunction(() => window.__app.game.p.stance === 1, null, { timeout: 15000 }).catch(() => {});
     const st1 = await page.evaluate(() => window.__app.game.p.stance);
@@ -411,12 +425,12 @@ try {
     await tapEdge();
     await page.waitForFunction(() => window.__app.game.p.stance === 0, null, { timeout: 15000 }).catch(() => {});
     const st3 = await page.evaluate(() => window.__app.game.p.stance);
-    rec('操作', 'しゃがむ（押す）・しゃがみから長押しで伏せ（立つを通らない）・伏せ→しゃがみ→タップで立つ', st1 === 1 && st2 === 2 && stH.join() === '2' && st3 === 0, `押す→${st1}・長押し→${st2}（途中 ${stH.join('→')}）・戻す→${st3}`);
+    await rec('操作', 'しゃがむ（押す）・しゃがみから長押しで伏せ（立つを通らない）・伏せ→しゃがみ→タップで立つ', st1 === 1 && st2 === 2 && stH.join() === '2' && st3 === 0, `押す→${st1}・長押し→${st2}（途中 ${stH.join('→')}）・戻す→${st3}`);
     await tapAt(await btn('wpn2'), 33);
     await page.waitForFunction(() => window.__app.game.p.ws.slot === 1, null, { timeout: 8000 }).catch(() => {});
     const slot = await page.evaluate(() => window.__app.game.p.ws.slot);
     await tapAt(await btn('wpn1'), 34);
-    rec('操作', '副武器のボタンで持ち替える', slot === 1, `持っている武器 ${slot}`);
+    await rec('操作', '副武器のボタンで持ち替える', slot === 1, `持っている武器 ${slot}`);
   }
   // ダッシュ中もほかの操作が先（11-12）: 走っていてもリロード・ADS・リーン・射撃ができ、その間は走らない。終わると（押したまま・固定なら）また走る。
   // リロードはスティックを押し込み直すとやめて走る。CDP の touchEnd は書いた指だけ離す（スティックは押したまま）
@@ -443,12 +457,12 @@ try {
     for (const d of [80, 50, 30, 50, 80, 100]) { await touch('touchMove', [at(d)]); await page.waitForTimeout(20); }
     const cx = await wf(() => window.__app.game.p.ws.st === 'ready' && window.__app.game.p.sprint);
     const s2 = await sst();
-    rec('操作', 'ダッシュ中もリロードできる（その間は走らない・印は点線）。スティックを押し込み直すと、やめて走る', run1 && rl && !s1.spr && s1.wait && cx && s2.mag === 3, `走る${run1 ? '○' : '×'}・リロード中 ${JSON.stringify(s1)}・押し込み直し ${JSON.stringify(s2)}`);
+    await rec('操作', 'ダッシュ中もリロードできる（その間は走らない・印は点線）。スティックを押し込み直すと、やめて走る', run1 && rl && !s1.spr && s1.wait && cx && s2.mag === 3, `走る${run1 ? '○' : '×'}・リロード中 ${JSON.stringify(s1)}・押し込み直し ${JSON.stringify(s2)}`);
     await tapWith(A, 43);
     const ad = await wf(() => window.__app.game.p.ads > 0.6 && !window.__app.game.p.sprint);
     await tapWith(A, 44);
     const ad2 = await wf(() => !window.__app.game.adsOn && window.__app.game.p.sprint);
-    rec('操作', 'ダッシュ中も ADS が先（構える）。戻すとまた走る', ad && ad2, JSON.stringify(await sst()));
+    await rec('操作', 'ダッシュ中も ADS が先（構える）。戻すとまた走る', ad && ad2, JSON.stringify(await sst()));
     await touch('touchEnd', []);
     await wf(() => !window.__app.game.p.sprint, 20000);
     // ダッシュの固定: 撃つ・リーン・リロードでやめず、その間だけ走らない
@@ -478,7 +492,7 @@ try {
     await tapAt(at(0, 51), 51);
     const off = await wf(() => !window.__app.input.sprintLock && !window.__app.game.p.sprint, 30000);
     await page.evaluate(() => { window.__app.input.S.stickLock = false; });
-    rec('操作', 'ダッシュの固定: 撃つ・リーン・リロードの間だけ止まり、終わるとまた走る（押し込み直すとリロードをやめる・触れると固定をやめる）', lk && fired && sf.sh > sh0 && fb && ln && lb && rl2 && cx2 && lk2 && off,
+    await rec('操作', 'ダッシュの固定: 撃つ・リーン・リロードの間だけ止まり、終わるとまた走る（押し込み直すとリロードをやめる・触れると固定をやめる）', lk && fired && sf.sh > sh0 && fb && ln && lb && rl2 && cx2 && lk2 && off,
       `固定${lk ? '○' : '×'}・撃つ${fired && sf.sh > sh0 ? '○' : '×'}→また走る${fb ? '○' : '×'}・リーン${ln ? '○' : '×'}（傾き ${sl.lean}）→${lb ? '○' : '×'}・リロード${rl2 ? '○' : '×'}→押し込み直し${cx2 ? '○' : '×'}・離すと固定${lk2 ? '○' : '×'}・触れてやめる${off ? '○' : '×'}`);
     await page.waitForFunction(() => window.__app.game.p.ws.st === 'ready', null, { timeout: 60000 }).catch(() => {});
   }
@@ -494,12 +508,12 @@ try {
     await touch('touchEnd', []);
     await page.waitForTimeout(800);
     const lt1 = await page.evaluate(() => !!window.__app.game.p.light);
-    rec('タップ', 'ライトのボタンは押した瞬間に1回だけ切り替わる（離しても戻らない）', hasLight && mid === !lt0 && lt1 === mid, `ライト付き:${hasLight} ${lt0} → 押している間 ${mid} → 離した後 ${lt1}`);
+    await rec('タップ', 'ライトのボタンは押した瞬間に1回だけ切り替わる（離しても戻らない）', hasLight && mid === !lt0 && lt1 === mid, `ライト付き:${hasLight} ${lt0} → 押している間 ${mid} → 離した後 ${lt1}`);
     // ローレディは人の操作からなくした（11-12 23:05 の要望）: ボタンも B キーもない
     const lowGone = await page.evaluate(() => { const before = window.__app.game.p.low; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyB' })); return { btn: !!document.querySelector('#hud [data-btn="low"]'), before }; });
     await page.waitForTimeout(600);
     const lowAfter = await page.evaluate(() => window.__app.game.p.low);
-    rec('操作', 'ローレディのボタンと B キーはない（銃を下げない）', !lowGone.btn && lowAfter < 0.05, JSON.stringify({ ...lowGone, after: lowAfter }));
+    await rec('操作', 'ローレディのボタンと B キーはない（銃を下げない）', !lowGone.btn && lowAfter < 0.05, JSON.stringify({ ...lowGone, after: lowAfter }));
   }
   // HUDの配置の編集: 「すべて初期化」は2回押す・「元に戻す」は選んだ項目だけ戻す
   {
@@ -518,7 +532,7 @@ try {
         await page.waitForTimeout(200);
         moved = await page.evaluate(() => { const P = window.__app.settings.hudBarPos; delete window.__app.settings.hudBarPos; return P || null; });
       }
-      rec('操作', 'HUDの編集: 作り直す前のボタンは出ない・設定の欄はつかんで動かせる', !old.length && !!moved, JSON.stringify({ old, moved }));
+      await rec('操作', 'HUDの編集: 作り直す前のボタンは出ない・設定の欄はつかんで動かせる', !old.length && !!moved, JSON.stringify({ old, moved }));
     }
     const bar = await page.evaluate(() => { const b = document.querySelector('#hud .hud-editbar') || document.querySelector('.hud-editbar'); if (!b) return { miss: 'bar' }; const r = b.getBoundingClientRect(); const c = (s) => { const e = b.querySelector(s); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }; const o = { all: c('[data-a="resetAll"]'), done: c('[data-a="done"]'), r: [r.left, r.top, r.width, r.height] }; if (!o.all || !o.done) o.miss = b.outerHTML.slice(0, 160); return o; });
     let once = false, twice = false;
@@ -530,7 +544,7 @@ try {
       twice = await page.evaluate(() => !(window.__app.settings.hud || {}).fire && !(window.__app.settings.hud || {}).reload);
       await tapAt(bar.done, 38);
     }
-    rec('操作', 'HUDの配置の編集: 「すべて初期化」は2回押す（1回目では消えない）', !bar.miss && once && twice, bar.miss ? `編集の帯がない: ${bar.miss}` : `1回目で残る:${once}・2回目で初期化:${twice}`);
+    await rec('操作', 'HUDの配置の編集: 「すべて初期化」は2回押す（1回目では消えない）', !bar.miss && once && twice, bar.miss ? `編集の帯がない: ${bar.miss}` : `1回目で残る:${once}・2回目で初期化:${twice}`);
     await page.evaluate(() => window.__app.resumeGame());
   }
 
@@ -566,7 +580,7 @@ try {
       await page.evaluate(() => { window.__app.game.adsOn = false; });
       await page.waitForFunction(() => !window.__app.game.p.ws.holding, null, { timeout: 10000 }).catch(() => {});
       const b4 = await page.evaluate(() => !window.__app.game.p.ws.holding && !window.__app.game.breathOn);
-      rec('操作', '息止めは切り替え: 押して離しても止めたまま・もう1回で戻す・構えをやめると切れる', b1 && b2 && b3 && b4, JSON.stringify({ b1, b2, b3, b4 }));
+      await rec('操作', '息止めは切り替え: 押して離しても止めたまま・もう1回で戻す・構えをやめると切れる', b1 && b2 && b3 && b4, JSON.stringify({ b1, b2, b3, b4 }));
     }
     // ADS 長押しで息止め（11-26 の要望）: 押したままなら息を止め、離すと戻る（構えは残る）。構えている時の短押しで構えをやめる。息止めボタンは設定で消せる
     {
@@ -584,7 +598,7 @@ try {
       await page.waitForTimeout(150);
       const off = await page.evaluate(() => !window.__app.game.adsOn);
       const hid = await page.evaluate(() => { const a = window.__app; a.settings.breathBtn = false; a.applySettings(false); a.game.adsOn = true; return new Promise(r => setTimeout(() => { const e = document.querySelector('[data-btn="breath"]'); r(!e || e.classList.contains('hidden') || getComputedStyle(e).display === 'none'); a.settings.breathBtn = true; a.applySettings(false); a.game.adsOn = false; }, 300)); });
-      rec('操作', 'ADS 長押しで息止め: 押している間だけ止め、離すと戻って構えは残る・短押しで構えをやめる・息止めボタンを設定で消せる', h1 && !after.hold && after.ads && off && hid, JSON.stringify({ h1, after, off, hid }));
+      await rec('操作', 'ADS 長押しで息止め: 押している間だけ止め、離すと戻って構えは残る・短押しで構えをやめる・息止めボタンを設定で消せる', h1 && !after.hold && after.ads && off && hid, JSON.stringify({ h1, after, off, hid }));
     }
     // ADS 長押しの息止めの切替（11-27 14:11）: 長押しで止め、離しても止めたまま・もう一度長押しで戻す（構えは残る）
     {
@@ -602,7 +616,7 @@ try {
       await page.waitForTimeout(300);
       const t4 = await page.evaluate(() => window.__app.game.adsOn);
       await page.evaluate(() => { const a = window.__app; a.settings.adsBreathMode = 'hold'; a.applySettings(false); a.game.adsOn = false; });
-      rec('操作', 'ADS 長押しの息止めを「切替」にできる: 長押しで止め、離しても止めたまま・もう一度長押しで戻す（構えは残る）', t1 && t2 && t3 && t4, JSON.stringify({ t1, t2, t3, t4 }));
+      await rec('操作', 'ADS 長押しの息止めを「切替」にできる: 長押しで止め、離しても止めたまま・もう一度長押しで戻す（構えは残る）', t1 && t2 && t3 && t4, JSON.stringify({ t1, t2, t3, t4 }));
     }
     // 反動の押さえ: 反動で上がっている間に下へ引いた分は反動から引き、体の向きは下げない。上がっていなければ向きが下がる
     {
@@ -615,7 +629,7 @@ try {
         g._look(inp, 0.016);
         return { ...r1, dPitch2: +(g.pitch - p1).toFixed(4) };
       });
-      rec('操作', '反動の押さえ: 反動で上がっている間に下へ引いた分は反動から引く（体の向きは下げない）', rc.dPitch === 0 && rc.comp > 0 && rc.dPitch2 < 0, JSON.stringify(rc));
+      await rec('操作', '反動の押さえ: 反動で上がっている間に下へ引いた分は反動から引く（体の向きは下げない）', rc.dPitch === 0 && rc.comp > 0 && rc.dPitch2 < 0, JSON.stringify(rc));
     }
     // 跳ぶ（乗り越えのボタン。越える物がない射台の上）
     {
@@ -633,12 +647,12 @@ try {
         y1 = await page.evaluate(() => window.__app.game.p.y);
         break;
       }
-      rec('操作', '乗り越えのボタン: 越える物がなければ跳ぶ（大規模戦）', top - y0 > 0.3 && Math.abs(y1 - y0) < 0.1, `高さ ${(top - y0).toFixed(2)}m・降りて ${(y1 - y0).toFixed(2)}・越えた ${vaulted}`);
+      await rec('操作', '乗り越えのボタン: 越える物がなければ跳ぶ（大規模戦）', top - y0 > 0.3 && Math.abs(y1 - y0) < 0.1, `高さ ${(top - y0).toFixed(2)}m・降りて ${(y1 - y0).toFixed(2)}・越えた ${vaulted}`);
     }
     // 照準の十字が点滅しない（11-19 18:16: toggle に undefined が渡って毎こま出たり消えたりしていた）
     {
       const r = await page.evaluate(async () => { const c = document.querySelector('#hud .hud-cross'); let hid = 0, n = 0; for (let i = 0; i < 40; i++) { await new Promise(r => requestAnimationFrame(r)); n++; if (c.classList.contains('hidden')) hid++; } return { hid, n, ads: window.__app.game.p.ads }; });
-      rec('画面', '照準の十字が点滅しない（構えていない間はずっと出ている）', r.hid === 0 && r.ads < 0.1, JSON.stringify(r));
+      await rec('画面', '照準の十字が点滅しない（構えていない間はずっと出ている）', r.hid === 0 && r.ads < 0.1, JSON.stringify(r));
     }
     // スコープ（11-19 23:27）: どの倍率も画面ぜんたいを寄せ、筒の輪を重ねる（輪の外も同じ倍率で見える）
     {
@@ -654,9 +668,9 @@ try {
       }
       await page.evaluate(() => { const g = window.__app.game, p = g.p, wi = p.inv.w[p.ws.slot]; wi.att.sight = window.__sg0[0]; wi.zi = window.__sg0[1]; });
       const okP = !res.prism4.pip && !res.scope6.pip && /prism4/.test(res.prism4.cls) && /scope6/.test(res.scope6.cls) && !/pip/.test(res.prism4.cls + res.scope6.cls) && !res.prism4.vm && !res.scope6.vm && Math.abs(res.prism4.fz - 4) < 0.3 && Math.abs(res.scope6.fz - 6) < 0.4;
-      rec('画面', 'スコープ: どの倍率も画面ぜんたいを倍率どおりに寄せ、筒の輪を重ねる（輪の外も見える）', okP, JSON.stringify(res));
+      await rec('画面', 'スコープ: どの倍率も画面ぜんたいを倍率どおりに寄せ、筒の輪を重ねる（輪の外も見える）', okP, JSON.stringify(res));
       // 11-27 16:07:  FLIR（2.5 倍・熱を見る）。のぞいている間だけ熱の見え方
-      rec('画面', 'FLIR: 2.5 倍で、のぞいている間は熱の見え方（人が白く浮く）', !!res.thermal && res.thermal.th && Math.abs(res.thermal.fz - 2.5) < 0.3 && !res.prism4.th, JSON.stringify(res.thermal));
+      await rec('画面', 'FLIR: 2.5 倍で、のぞいている間は熱の見え方（人が白く浮く）', !!res.thermal && res.thermal.th && Math.abs(res.thermal.fz - 2.5) < 0.3 && !res.prism4.th, JSON.stringify(res.thermal));
     }
     // 敵に印（11-19）: 標的を狙って印のボタン → 分隊に見える印がつく
     {
@@ -665,7 +679,7 @@ try {
       await tapAt(await btn('spot'), 74);
       await page.waitForTimeout(400);
       const sp = await page.evaluate(() => { const g = window.__app.game; return (g.S.m.spots || []).filter(q => q.until > g.S.t).length; });
-      rec('操作', '敵に印のボタン: 狙っている敵に印がつく（大規模戦）', sp > 0, String(sp));
+      await rec('操作', '敵に印のボタン: 狙っている敵に印がつく（大規模戦）', sp > 0, String(sp));
     }
     // 狙撃のスコープのきらめき（11-19）: 6倍以上のスコープをのぞいた敵がこちらを向くと光る
     {
@@ -680,17 +694,17 @@ try {
         const d = Math.hypot(t.x - g.cam.x, t.z - g.cam.z), px = d * 2 * Math.tan(g.cam.fov / 2), pxW = px / window.__app.stage.h, pxB = px / g.r.canvas.height;
         return { n, big: +big.toFixed(2), d: Math.round(d), lim: +Math.max(0.25, 2.05 * pxW, 1.15 * pxB).toFixed(2), px: +(big / pxW).toFixed(2) };
       });
-      rec('画面', '狙撃のスコープのきらめき: こちらを向いてのぞいている敵が光る（スコープの所に小さく。芯は画面で 2 画素ほど）', gl.n > 0 && gl.big > 0 && gl.big <= gl.lim && gl.big < 0.9, JSON.stringify(gl));
+      await rec('画面', '狙撃のスコープのきらめき: こちらを向いてのぞいている敵が光る（スコープの所に小さく。芯は画面で 2 画素ほど）', gl.n > 0 && gl.big > 0 && gl.big <= gl.lim && gl.big < 0.9, JSON.stringify(gl));
     }
     await page.evaluate(() => { window.__app.game.adsOn = false; });
     const bar = await page.evaluate(() => (document.querySelector('#hud .hud-obj .wb.rg') || {}).textContent || '');
     // 距離は撃った人と人形の間（前のテストで歩いた分だけ変わる）。12-03: 固定の 15〜40m では、40m ちょうどで落ちた
     const dT = await page.evaluate((id) => { const g = window.__app.game, t = g.S.byId[id]; return t ? Math.hypot(t.x - g.p.x, t.z - g.p.z) : 0; }, t100);
-    rec('射撃場', '人形に当てると、上の帯に部位・ダメージ・距離が出る', !!hit && Math.abs(hit.m - dT) < 3 && hit.m > 10 && new RegExp(hit.m + 'm').test(bar), `${JSON.stringify(hit)}・人形まで ${dT.toFixed(1)}m・帯「${bar}」`);
+    await rec('射撃場', '人形に当てると、上の帯に部位・ダメージ・距離が出る', !!hit && Math.abs(hit.m - dT) < 3 && hit.m > 10 && new RegExp(hit.m + 'm').test(bar), `${JSON.stringify(hit)}・人形まで ${dT.toFixed(1)}m・帯「${bar}」`);
     const signs = await page.evaluate(() => { const g = window.__app.game; g.yaw = 0; g.pitch = 0; return g.w.signs.length; });
     await page.waitForTimeout(500);
     await shot('射撃場-奥');
-    rec('射撃場', '標的は 10m〜1000m の13体・距離の札がある', signs === 13, `札 ${signs}`);
+    await rec('射撃場', '標的は 10m〜1000m の13体・距離の札がある', signs === 13, `札 ${signs}`);
     // 兵科・装備のボタン → 出撃の画面 → 衛生を選んで出る
     await tapAt(await btn('loadout'), 66);
     await page.waitForFunction(() => document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 30000 }).catch(() => {});
@@ -700,7 +714,7 @@ try {
     await tapAt(await center('#hud .dps-go'), 68);
     await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 30000 }).catch(() => {});
     const re = await page.evaluate(() => { const p = window.__app.game.p; return { alive: p.alive, cls: p.warCls, gun: p.inv.w[0] && p.inv.w[0].id, d: p.stats.d }; });
-    rec('射撃場', '兵科・装備のボタンで出撃の画面へ戻り、選んだ兵科で射台に出る（倒されたことにはしない）', re.alive && re.cls === 'medic' && re.d === 0, JSON.stringify(re));
+    await rec('射撃場', '兵科・装備のボタンで出撃の画面へ戻り、選んだ兵科で射台に出る（倒されたことにはしない）', re.alive && re.cls === 'medic' && re.d === 0, JSON.stringify(re));
     // 工兵の RPG-7（0.1.39）: 工兵で出る → 装備で RPG を選んだ状態（@long）→ 装備のボタンで構える → 射撃のボタンで撃つ → 弾の欄が 0・装填中
     await tapAt(await btn('loadout'), 69);
     await page.waitForFunction(() => document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 30000 }).catch(() => {});
@@ -718,7 +732,7 @@ try {
     await page.waitForTimeout(300);
     const am = await page.evaluate(() => document.querySelector('#hud .hud-ammo').innerText.replace(/\s+/g, ' '));
     await shot('射撃場-RPG');
-    rec('射撃場', '工兵の RPG-7: 装備のボタンで構え、射撃のボタンで撃つと弾の欄が 0（装填中）', glb === 'RPG-7' && held && fired && /RPG-7/.test(am) && /\b0\b/.test(am), `ボタン「${glb}」・構え${held ? '○' : '×'}・撃つ${fired ? '○' : '×'}・弾「${am}」`);
+    await rec('射撃場', '工兵の RPG-7: 装備のボタンで構え、射撃のボタンで撃つと弾の欄が 0（装填中）', glb === 'RPG-7' && held && fired && /RPG-7/.test(am) && /\b0\b/.test(am), `ボタン「${glb}」・構え${held ? '○' : '×'}・撃つ${fired ? '○' : '×'}・弾「${am}」`);
     // 投げ物・包帯・道具のボタン（0.1.48。 G・3・4/5）: 前の「投げ物・装備」のボタンは出ない。投げ物のボタンを指でずらすと
     // 離す前に円が出て（長押しを待たない）、下（発煙）へずらして離すと発煙弾を持つ。円の並びは数が変わっても同じ（空きは空き）
     await page.evaluate(() => { const g = window.__app.game; g.acts.push({ a: 'switch', slot: 0 }); });
@@ -734,7 +748,7 @@ try {
     await page.waitForTimeout(60);
     await touch('touchEnd', []);
     const got = await page.waitForFunction(() => { const g = window.__app.game; return g.p.ws.gear === 'smoke' && g.nadeSel === 'smoke'; }, null, { timeout: 15000 }).then(() => true).catch(() => false);
-    rec('射撃場', '投げ物・包帯・道具のボタン: 前の装備のボタンは出ない。投げ物を指でずらすと離す前に円が出て、下へずらすと発煙弾を持つ', vis === 'gear:0,nade:1,heal:1,gad:1' && rad && rad.btn === 'nade' && rad.n === 4 && got, `${vis}・円 ${rad ? rad.labels.join('/') : 'なし'}・発煙 ${got ? '○' : '×'}`);
+    await rec('射撃場', '投げ物・包帯・道具のボタン: 前の装備のボタンは出ない。投げ物を指でずらすと離す前に円が出て、下へずらすと発煙弾を持つ', vis === 'gear:0,nade:1,heal:1,gad:1' && rad && rad.btn === 'nade' && rad.n === 4 && got, `${vis}・円 ${rad ? rad.labels.join('/') : 'なし'}・発煙 ${got ? '○' : '×'}`);
     // 円の選び（11-26 22:28・22:51）: ボタンのまん中から測り、縁から少し（30 点）ずらしただけで、その向きの物を選べる（名前の所までずらさなくてよい）
     { const nb3 = await btn('nade');
       await touch('touchStart', [{ x: nb3.x, y: nb3.y, id: 77 }]);
@@ -744,7 +758,7 @@ try {
       const sel = await page.evaluate(() => { const r = window.__app.input.radial; if (!r) return null; const c = document.querySelector('#hud .hud-radial .rc').getBoundingClientRect(), b = document.querySelector('#hud [data-btn="nade"]').getBoundingClientRect(); return { sel: r.sel, lb: r.sel >= 0 && r.items[r.sel] ? r.items[r.sel].label : '', ctr: Math.round(Math.hypot(c.x + c.width / 2 - (b.x + b.width / 2), c.y + c.height / 2 - (b.y + b.height / 2))), dz: !!document.querySelector('#hud .hud-radial .dz') }; });
       await touch('touchEnd', []);
       await page.waitForTimeout(200);
-      rec('射撃場', '投げ物の円: 円はボタンのまん中に出て、ボタンの縁（点線）から少し（30 点）下へずらすだけで下の物（発煙）を選ぶ', !!sel && sel.sel >= 0 && /発煙/.test(sel.lb) && sel.ctr <= 3 && sel.dz, JSON.stringify(sel)); }
+      await rec('射撃場', '投げ物の円: 円はボタンのまん中に出て、ボタンの縁（点線）から少し（30 点）下へずらすだけで下の物（発煙）を選ぶ', !!sel && sel.sel >= 0 && /発煙/.test(sel.lb) && sel.ctr <= 3 && sel.dz, JSON.stringify(sel)); }
     // 投げ物のボタンを長押しして、動かさずに離す: 円は閉じる（11-26 22:23: 前は真ん中で離すと出たままになっていた）
     { const nb2 = await btn('nade');
       await touch('touchStart', [{ x: nb2.x, y: nb2.y, id: 76 }]);
@@ -753,7 +767,7 @@ try {
       await touch('touchEnd', []);
       await page.waitForTimeout(250);
       const closed = await page.evaluate(() => !window.__app.input.radial && !document.querySelector('#hud .hud-radial.on, #hud .radial.on'));
-      rec('射撃場', '投げ物のボタンを長押しで円が開き、動かさずに離すと閉じる（出たままにならない）', opened && closed, `開く ${opened ? '○' : '×'}・離すと ${closed ? '閉じる' : '出たまま'}`); }
+      await rec('射撃場', '投げ物のボタンを長押しで円が開き、動かさずに離すと閉じる（出たままにならない）', opened && closed, `開く ${opened ? '○' : '×'}・離すと ${closed ? '閉じる' : '出たまま'}`); }
     // 下投げ（0.1.60。11-26 22:21 の指示）: 投げ物を持つと射撃のボタンの絵が「投げる」に変わる。押しただけでは投げず（ピンを抜く）、
     // 押して離すと上投げ、押したままボタンの外へずらして離すと下投げ（絵が「下投げ」に変わる。腰の高さから 8m/s。上投げは 15m/s）
     await page.waitForFunction(() => { const p = window.__app.game.p; return p.ws.slot === 2 && p.ws.st === 'gear'; }, null, { timeout: 15000 }).catch(() => {});
@@ -762,7 +776,14 @@ try {
     const fb = await btn('fire');
     // 前に撃った RPG のロケットなどは数えない（これから投げる発煙弾だけ）
     // 投げた瞬間を記録する（12-03: 画面が重いと押してから離すまでが発煙弾の信管 1.4 秒近くになり、すぐ煙になって見逃していた）
-    await page.evaluate(() => { const g = window.__app.game, me = g.p, L = g.S.nades; window.__nadeSeen = null; const push0 = L.push; L.push = function (...a) { for (const n of a) if (n && n.by === me.id && n.type === 'smoke' && !window.__nadeSeen) window.__nadeSeen = { sp: Math.hypot(n.vx, n.vz), dy: n.y - me.y }; return push0.apply(this, a); }; });
+    await page.evaluate(() => { const g = window.__app.game, me = g.p, L = g.S.nades; window.__nadeSeen = null;
+      for (const event of ['touchstart', 'touchend']) {
+        window.addEventListener(event, () => window.__t04.point(event), { once: true, capture: true });
+      }
+      const push0 = L.push; L.push = function (...a) { for (const n of a) if (n && n.by === me.id && n.type === 'smoke' && !window.__nadeSeen) {
+        window.__t04.point('生成');
+        window.__nadeSeen = { sp: Math.hypot(n.vx, n.vz), dy: n.y - me.y };
+      } return push0.apply(this, a); }; });
     const yaw0 = await page.evaluate(() => window.__app.game.yaw);
     // ボタンの端寄りを押しても、輪はボタンのまん中が起点（11-26 22:50）
     await touch('touchStart', [{ x: fb.x + 12, y: fb.y + 8, id: 75 }]);
@@ -775,20 +796,20 @@ try {
     const seen = await page.waitForFunction(() => window.__nadeSeen, null, { timeout: 8000 }).then(h => h.jsonValue()).catch(() => null);
     const yawMoved = await page.evaluate((y0) => Math.abs(window.__app.game.yaw - y0), yaw0);
     const ringOff = await page.evaluate(() => !document.querySelector('#hud .hud-under.on'));
-    rec('射撃場', '下投げ: 投げ物を持つと射撃のボタンの絵が変わる。押すと射撃ボタンのまん中を起点に境目の輪が出て、押しただけでは投げず、輪の外へずらして離すと腰の高さから軽く放る（ずらしても見回さない）', fnade && pin && armed && ringOff && !!seen && seen.sp < 10 && seen.dy < 1.2 && yawMoved < 0.02, `絵 ${fnade ? '○' : '×'}・押すと ${pin ? '輪・投げない' : '×'}・離すと輪 ${ringOff ? '消える' : '残る'}・ずらすと ${armed ? '下投げの絵' : '×'}・速さ ${seen ? seen.sp.toFixed(1) : '-'}m/s・高さ ${seen ? seen.dy.toFixed(2) : '-'}m・向き ${yawMoved.toFixed(3)}`);
-  } catch (e) { rec('射撃場', '射撃場だけの物', false, e.message.slice(0, 200)); }
+    await rec('射撃場', '下投げ: 投げ物を持つと射撃のボタンの絵が変わる。押すと射撃ボタンのまん中を起点に境目の輪が出て、押しただけでは投げず、輪の外へずらして離すと腰の高さから軽く放る（ずらしても見回さない）', fnade && pin && armed && ringOff && !!seen && seen.sp < 10 && seen.dy < 1.2 && yawMoved < 0.02, `絵 ${fnade ? '○' : '×'}・押すと ${pin ? '輪・投げない' : '×'}・離すと輪 ${ringOff ? '消える' : '残る'}・ずらすと ${armed ? '下投げの絵' : '×'}・速さ ${seen ? seen.sp.toFixed(1) : '-'}m/s・高さ ${seen ? seen.dy.toFixed(2) : '-'}m・向き ${yawMoved.toFixed(3)}`);
+  } catch (e) { await rec('射撃場', '射撃場だけの物', false, e.message.slice(0, 200)); }
 
   // ---- 大規模戦: タイトル → PLAY → コンクエスト 16 vs 16 → 出撃の画面 → 兵科を選んで出る → 撃つ → 倒れて出撃し直す → 勝ち → 結果 → もう一度
   try {
     await page.evaluate(() => window.__app.toTitle());
     await page.waitForFunction(() => window.__app.screens.cur === 'title', null, { timeout: 30000 });
     const menu = await page.evaluate(() => [...document.querySelectorAll('.screen.title .wt-menu .wm')].map(b => b.dataset.a));
-    rec('メニュー', 'タイトルの項目は PLAY・LOADOUT・SHOOTING RANGE・SETTINGS だけ（作戦・対戦・訓練・資料室はない）', JSON.stringify(menu) === JSON.stringify(['play', 'lo', 'range', 'settings']), menu.join(','));
+    await rec('メニュー', 'タイトルの項目は PLAY・LOADOUT・SHOOTING RANGE・SETTINGS だけ（作戦・対戦・訓練・資料室はない）', JSON.stringify(menu) === JSON.stringify(['play', 'lo', 'range', 'settings']), menu.join(','));
     await tapAt(await center('.screen.title.on [data-a="play"]'), 70);
     await page.waitForFunction(() => window.__app.screens.cur === 'play', null, { timeout: 15000 }).catch(() => {});
     const modes = await page.evaluate(() => [...document.querySelectorAll('.screen.play .wp-card')].map(c => c.querySelector('.wp-h b').textContent + ':' + [...c.querySelectorAll('.wp-size b')].map(b => b.textContent).join('/')));
     await shot('PLAY');
-    rec('メニュー', 'PLAY: コンクエスト（32・64 vs。少人数はなし 12-04 16:22）・ドミネーション（16・32）・チームデスマッチ（8・16）', modes.length === 3 && /^CONQUEST:32 vs 32\/64 vs 64$/.test(modes[0]) && /^DOMINATION:16 vs 16\/32 vs 32$/.test(modes[1]) && /^TEAM DEATHMATCH:8 vs 8\/16 vs 16$/.test(modes[2]), modes.join(' | '));
+    await rec('メニュー', 'PLAY: コンクエスト（32・64 vs。少人数はなし 12-04 16:22）・ドミネーション（16・32）・チームデスマッチ（8・16）', modes.length === 3 && /^CONQUEST:32 vs 32\/64 vs 64$/.test(modes[0]) && /^DOMINATION:16 vs 16\/32 vs 32$/.test(modes[1]) && /^TEAM DEATHMATCH:8 vs 8\/16 vs 16$/.test(modes[2]), modes.join(' | '));
     // 少人数のコンクエストは選べない（試験は軽い 16 vs 16 で始める）
     await page.evaluate(() => window.__app.startWar({ wmode: 'conquest', size: 'small' }));
     await page.waitForFunction(() => window.__app.mode === 'game' && window.__app.game && document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 240000 });
@@ -796,17 +817,17 @@ try {
     // 11-27 13:23「ゲーム始めると真っ暗」: 出撃の画面に始まりの暗転（黒い幕）が残らない
     { const fd = await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 8000 }).then(() => true).catch(() => false);
       const op = await page.evaluate(() => getComputedStyle(document.querySelector('#fade')).opacity);
-      rec('大規模戦', '出撃の画面は暗くない（始まりの暗転が明ける）', fd, 'opacity ' + op); }
+      await rec('大規模戦', '出撃の画面は暗くない（始まりの暗転が明ける）', fd, 'opacity ' + op); }
     await shot('WAR-出撃の画面');
     const dp = await page.evaluate(() => { const g = window.__app.game; return { alive: g.p.alive, cls: document.querySelectorAll('#hud .dps-c').length, sq: document.querySelectorAll('#hud .dps-m').length, pts: [...document.querySelectorAll('#hud .dps-p')].map(e => e.dataset.sub), n: g.S.actors.length, bots: g.S.actors.filter(a => a.ai).length }; });
-    rec('大規模戦', '試合は出撃の画面から始まる（兵科6つ・分隊8人・地図の出撃の場所・ボット31体）', !dp.alive && dp.cls === 6 && dp.sq === 8 && dp.pts.includes('hq') && dp.n === 32 && dp.bots === 31, JSON.stringify(dp));
+    await rec('大規模戦', '試合は出撃の画面から始まる（兵科6つ・分隊8人・地図の出撃の場所・ボット31体）', !dp.alive && dp.cls === 6 && dp.sq === 8 && dp.pts.includes('hq') && dp.n === 32 && dp.bots === 31, JSON.stringify(dp));
     // 出撃の画面のスコアのボタン（11-26 22:33）: 押すとスコア表が出撃の画面の上に出て、表を押すと閉じる
     { await tapAt(await center('#hud .hud-deploy .dps-sb'), 82);
       const on1 = await page.waitForFunction(() => document.querySelector('#hud .hud-board.on tr'), null, { timeout: 5000 }).then(() => true).catch(() => false);
       const top = await page.evaluate(() => { const b = document.querySelector('#hud .hud-board.on .bd'); if (!b) return false; const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + 12); return !!(e && e.closest('.hud-board')); });
       await tapAt(await center('#hud .hud-board.on .bd'), 83);
       const off = await page.waitForFunction(() => !document.querySelector('#hud .hud-board.on'), null, { timeout: 5000 }).then(() => true).catch(() => false);
-      rec('大規模戦', '出撃の画面からスコア表を見られる（出撃の画面の上に出て、押すと閉じる）', on1 && top && off, `出る ${on1 ? '○' : '×'}・上 ${top ? '○' : '×'}・閉じる ${off ? '○' : '×'}`); }
+      await rec('大規模戦', '出撃の画面からスコア表を見られる（出撃の画面の上に出て、押すと閉じる）', on1 && top && off, `出る ${on1 ? '○' : '×'}・上 ${top ? '○' : '×'}・閉じる ${off ? '○' : '×'}`); }
     await tapAt(await center('#hud .dps-c[data-sub="support"]'), 72);
     await page.waitForFunction(() => window.__app.game.dcls === 'support', null, { timeout: 15000 }).catch(() => {});
     await tapAt(await center('#hud .dps-lo'), 73);
@@ -853,27 +874,27 @@ try {
       await page.waitForTimeout(400);
       const s1 = await page.evaluate(() => ({ tab: window.__app.game._loTab(), rows: [...document.querySelectorAll('#hud .dps-s > span')].map(e => e.textContent).join('/'), gun: (document.querySelector('#hud .dps-s[data-sub="gun"] b') || {}).textContent, sec: window.__app.game._warDeployData().secName }));
       await shot('WAR-装備-サブ');
-      rec('大規模戦', 'LOADOUT のタブはメイン・サブ・道具。左の枠の 1 つ目が武器で、一覧（絵と名前）から押して銃を替える（説明の欄に銃の説明）、その下が付属品。サブも同じ画面', tabs === 'メイン/サブ/道具' && g1.gun === gx && g2 === g0 && /^武器\//.test(g1.rows) && g1.det === '武器' && g1.n === guns.length && s1.tab === 'sec' && /^武器\//.test(s1.rows) && s1.gun === s1.sec,
+      await rec('大規模戦', 'LOADOUT のタブはメイン・サブ・道具。左の枠の 1 つ目が武器で、一覧（絵と名前）から押して銃を替える（説明の欄に銃の説明）、その下が付属品。サブも同じ画面', tabs === 'メイン/サブ/道具' && g1.gun === gx && g2 === g0 && /^武器\//.test(g1.rows) && g1.det === '武器' && g1.n === guns.length && s1.tab === 'sec' && /^武器\//.test(s1.rows) && s1.gun === s1.sec,
         `${tabs}・${g0}→${g1.gun}→${g2}・枠 ${g1.rows}・銃の絵 ${g1.n}/${guns.length}・サブ ${JSON.stringify(s1)}`);
       await tapAt(await center('#hud .dps-tab[data-sub="pri"]'), 99);
       await page.waitForTimeout(200);
-      rec('大規模戦', 'LOADOUT: 地図の代わりに兵士の見本・付属品は絵と名前の一覧から押して付ける・英語の名前・物を替えても板と説明の欄の大きさは同じ', pv.lo && pv.a && pv.draws > 0 && !!pv.cap && pv2.tab === 'pri' && pv2.draws > 0 && pv2.en.length > 0 && pv2.icons && pv2.tiles >= 2 && !!nx && pv2.on === nx.sub && !!b0 && b0 === b1, JSON.stringify({ pv, pv2 })); }
+      await rec('大規模戦', 'LOADOUT: 地図の代わりに兵士の見本・付属品は絵と名前の一覧から押して付ける・英語の名前・物を替えても板と説明の欄の大きさは同じ', pv.lo && pv.a && pv.draws > 0 && !!pv.cap && pv2.tab === 'pri' && pv2.draws > 0 && pv2.en.length > 0 && pv2.icons && pv2.tiles >= 2 && !!nx && pv2.on === nx.sub && !!b0 && b0 === b1, JSON.stringify({ pv, pv2 })); }
     await tapAt(await center('#hud .dps-lo'), 74);
     await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
     await tapAt(await center('#hud .dps-go'), 76);
     await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(800);
     const st = await page.evaluate(() => { const g = window.__app.game, p = g.p, hq = g.S.m.hq[p.team]; return { alive: p.alive, cls: p.warCls, hp: p.maxHp, gun: p.inv.w[0] && p.inv.w[0].id, d: Math.hypot(p.x - hq[0], p.z - hq[1]), tris: g.r.stats.tris }; });
-    rec('大規模戦', '援護を選び（銃は機関銃）、本陣を押して DEPLOY で出る（体力125）', st.alive && st.cls === 'support' && st.hp === 125 && guns.includes('rpk') && st.d < 25 && st.tris > 20000, `${JSON.stringify(st)}・銃 ${guns.join(',')}`);
+    await rec('大規模戦', '援護を選び（銃は機関銃）、本陣を押して DEPLOY で出る（体力125）', st.alive && st.cls === 'support' && st.hp === 125 && guns.includes('rpk') && st.d < 25 && st.tris > 20000, `${JSON.stringify(st)}・銃 ${guns.join(',')}`);
     await shot('WAR-出撃');
     const p0 = await page.evaluate(() => { const p = window.__app.game.p; return { x: p.x, z: p.z, sh: p.stats.sh }; });
     await page.keyboard.down('KeyW'); await page.waitForTimeout(2500); await page.keyboard.up('KeyW');
     const fb = await center('#hud .hb[data-btn="fire"]');
     await touch('touchStart', [{ x: fb.x, y: fb.y, id: 7 }]); await page.waitForTimeout(800); await touch('touchEnd', []); await page.waitForTimeout(300);
     const p1 = await page.evaluate(() => { const p = window.__app.game.p; return { x: p.x, z: p.z, sh: p.stats.sh }; });
-    rec('大規模戦', '歩いて撃てる', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 && p1.sh > p0.sh, `移動 ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)}m・射撃 ${p1.sh - p0.sh}`);
+    await rec('大規模戦', '歩いて撃てる', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 && p1.sh > p0.sh, `移動 ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)}m・射撃 ${p1.sh - p0.sh}`);
     const bar = await page.evaluate(() => ({ fl: [...document.querySelectorAll('#hud .hud-obj .wb .fl')].map(e => e.textContent).join(''), tk: document.querySelectorAll('#hud .hud-obj .wb .tk').length, hidden: ['use', 'shout', 'cmd', 'team', 'nvg', 'loadout'].filter(b => { const e = document.querySelector('#hud .hb[data-btn="' + b + '"]'); return !e || e.classList.contains('hidden'); }).length }));
-    rec('大規模戦', '上の帯に拠点（A から順）と両チームのチケット・旧モードのボタン（調べる・警告・命令・暗視）と射撃場のボタンは出さない', bar.fl === 'BCDE' && bar.tk === 2 && bar.hidden === 6, JSON.stringify(bar));
+    await rec('大規模戦', '上の帯に拠点（A から順）と両チームのチケット・旧モードのボタン（調べる・警告・命令・暗視）と射撃場のボタンは出さない', bar.fl === 'BCDE' && bar.tk === 2 && bar.hidden === 6, JSON.stringify(bar));
     await shot('WAR-HUD');
     await runSP079({ page, center, tapAt, shot, rec });
     // 点（11-19）: 倒した点が照準の下に出る（合計と内訳。続けて入ると足す）。スコア表に点の列
@@ -887,7 +908,7 @@ try {
         return { on: !!e, tot: e ? e.querySelector('.tot').textContent : '', rows: e ? e.querySelectorAll('.rs div').length : 0, line: e ? e.querySelector('.kl').textContent : '' };
       });
       await shot('WAR-点');
-      rec('大規模戦', '点: 倒すと照準の下に合計と内訳（頭の上乗せ・支援を足していく）', pt.on && pt.tot === '+700' && pt.rows === 3 && /M4A1/.test(pt.line) && /380m/.test(pt.line), JSON.stringify(pt));
+      await rec('大規模戦', '点: 倒すと照準の下に合計と内訳（頭の上乗せ・支援を足していく）', pt.on && pt.tot === '+700' && pt.rows === 3 && /M4A1/.test(pt.line) && /380m/.test(pt.line), JSON.stringify(pt));
     }
     // 分隊長の目標（11-19）: 敵のいない向きで印のボタン → 狙っている拠点が分隊の目標（上に「攻撃」）
     {
@@ -899,7 +920,7 @@ try {
       await page.evaluate(() => { window.__app.game.pitch = 0; });
       await page.waitForTimeout(300);
       await shot('WAR-分隊の目標');
-      rec('操作', '分隊長の目標: 敵のいない向きで印のボタン → 狙っている拠点が分隊の目標・分隊ポイントの数が出る', od.goal === f && od.order && od.sqp, JSON.stringify({ f, ...od }));
+      await rec('操作', '分隊長の目標: 敵のいない向きで印のボタン → 狙っている拠点が分隊の目標・分隊ポイントの数が出る', od.goal === f && od.order && od.sqp, JSON.stringify({ f, ...od }));
     }
     // 集合地点（11-19）: 分隊ポイント 200 で、集合のボタン → 目の前に置かれる（出撃の画面に「集合」）
     {
@@ -911,15 +932,18 @@ try {
       await page.waitForFunction(() => { const g = window.__app.game, p = g.p, S = g.S; return (S.rallies || []).some(q => q.team === p.team && q.sq === p.squad); }, null, { timeout: 8000 }).catch(() => {});
       const rl = await page.evaluate(() => { const g = window.__app.game, p = g.p, S = g.S, r = (S.rallies || []).find(q => q.team === p.team && q.sq === p.squad); return r ? { d: +Math.hypot(r.x - p.x, r.z - p.z).toFixed(2), pts: S.m.sqp[p.team + ':' + p.squad] } : null; });
       await shot('WAR-集合地点');
-      rec('操作', '集合地点: 分隊長は分隊ポイント 200 で、集合のボタンを押すと目の前に置かれる', vis && !!rl && rl.d < 1.5 && rl.pts === 0, JSON.stringify({ vis, rl }));
+      await rec('操作', '集合地点: 分隊長は分隊ポイント 200 で、集合のボタンを押すと目の前に置かれる', vis && !!rl && rl.d < 1.5 && rl.pts === 0, JSON.stringify({ vis, rl }));
     }
     // 範囲の外で倒れる → KIA → 出撃の画面（数秒待つ）→ 本陣 → 出撃し直す（チケットが減る）
-    const tk0 = await page.evaluate(() => window.__app.game.S.m.tickets[window.__app.game.p.team]);
+    const { tk0, downMs, downStep } = await page.evaluate(() => {
+      const { S, p } = window.__app.game;
+      return { tk0: S.m.tickets[p.team], downMs: performance.now(), downStep: S.t };
+    });
     await page.evaluate(() => { const g = window.__app.game, p = g.p, r = g.S.m.rect; p.x = r[0] - 25; p.oob = 9.95; });
     await page.waitForFunction(() => document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 90000 }).catch(() => {});
     const wait = await page.evaluate(() => (document.querySelector('#hud .dps-go b') || {}).textContent || '');
     const rallyOpt = await page.evaluate(() => [...document.querySelectorAll('#hud .dps-p b')].some(e => e.textContent === 'ビーコン'));
-    rec('大規模戦', 'ビーコン（集合地点）があると出撃の画面に「ビーコン」が出る', rallyOpt, String(rallyOpt));
+    await rec('大規模戦', 'ビーコン（集合地点）があると出撃の画面に「ビーコン」が出る', rallyOpt, String(rallyOpt));
     await shot('WAR-倒れた後の出撃の画面');
     // 待ちの間に押すと予約（READY）、もう一度押すとやめる（11-27 04:01）
     { await tapAt(await center('#hud .dps-go'), 86);
@@ -929,7 +953,7 @@ try {
         await tapAt(await center('#hud .dps-go'), 87);
         q2 = await page.waitForFunction(() => !window.__app.game.p.deployAt, null, { timeout: 15000 }).then(() => page.evaluate(() => ({ q: !!window.__app.game.p.deployAt, alive: window.__app.game.p.alive, t: (document.querySelector('#hud .dps-go') || {}).textContent || '' }))).catch(() => null);
       }
-      rec('大規模戦', '出撃の予約: 待ちの間に DEPLOY を押すと READY（予約）、もう一度押すとやめる', !!q1 && (q1.alive || (q1.q && /READY/.test(q1.t) && /やめる/.test(q1.t) && !!q2 && !q2.q && !q2.alive && /DEPLOY/.test(q2.t))), JSON.stringify({ q1, q2 }));
+      await rec('大規模戦', '出撃の予約: 待ちの間に DEPLOY を押すと READY（予約）、もう一度押すとやめる', !!q1 && (q1.alive || (q1.q && /READY/.test(q1.t) && /やめる/.test(q1.t) && !!q2 && !q2.q && !q2.alive && /DEPLOY/.test(q2.t))), JSON.stringify({ q1, q2 }));
       if (q1 && q1.alive) await page.evaluate(() => { const p = window.__app.game.p; p.oob = 9.95; p.x = window.__app.game.S.m.rect[0] - 25; });
       await page.waitForFunction(() => document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 90000 }).catch(() => {}); }
     // 11-27 14:27: ビーコンを選んで予約した後、待っている間にビーコンが壊されると、予約がやめになり「選び直す」になる（DEPLOY は押せない）。本陣を選ぶと戻る
@@ -950,11 +974,11 @@ try {
         st.after = await page.evaluate(() => ({ pick: !!document.querySelector('#hud .dps-mapw.pick'), dis: !!document.querySelector('#hud .dps-go.dis'), sel: window.__app.game.dsel }));
       }
       await page.evaluate(() => { const g = window.__app.game, S = g.S, r = S.m.respawn.find(q => q.id === g.p.id); if (r) r.at = S.t + 1; });
-      rec('大規模戦', '出撃の予約: 待っている間にビーコンが壊されると予約がやめになり、場所を選び直す（DEPLOY は押せない）→ 本陣を選ぶと戻る', !!st && st.q0 === 'rally' && !st.q && st.pick && st.dis && /ビーコンが壊された/.test(st.msg) && !st.after.pick && !st.after.dis && st.after.sel === 'hq', JSON.stringify(st)); }
+      await rec('大規模戦', '出撃の予約: 待っている間にビーコンが壊されると予約がやめになり、場所を選び直す（DEPLOY は押せない）→ 本陣を選ぶと戻る', !!st && st.q0 === 'rally' && !st.q && st.pick && st.dis && /ビーコンが壊された/.test(st.msg) && !st.after.pick && !st.after.dis && st.after.sel === 'hq', JSON.stringify(st)); }
     await tapAt(await center('#hud .dps-go'), 77);
     await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 90000 }).catch(() => {});
-    const rs = await page.evaluate(() => { const g = window.__app.game, p = g.p, hq = g.S.m.hq[p.team]; return { alive: p.alive, d: Math.hypot(p.x - hq[0], p.z - hq[1]), tk: g.S.m.tickets[p.team], cls: p.warCls }; });
-    rec('大規模戦', '倒れたら出撃の画面（DEPLOY に待ちの秒数。先に押すと時間が来たら出る）→ 出撃し直す（チケットが1減る・兵科はそのまま）', /DEPLOY|READY/.test(wait) && rs.alive && rs.d < 25 && rs.tk <= tk0 - 1 && rs.cls === 'support', `「${wait}」・本陣から${rs.d.toFixed(0)}m・チケット${Math.ceil(tk0)}→${Math.ceil(rs.tk)}`);
+    const rs = await page.evaluate(() => { const g = window.__app.game, p = g.p, hq = g.S.m.hq[p.team]; return { at: performance.now(), tick: g.S.t, alive: p.alive, d: Math.hypot(p.x - hq[0], p.z - hq[1]), tk: g.S.m.tickets[p.team], cls: p.warCls }; });
+    await rec('大規模戦', '倒れたら出撃の画面（DEPLOY に待ちの秒数。先に押すと時間が来たら出る）→ 出撃し直す（チケットが1減る・兵科はそのまま）', /DEPLOY|READY/.test(wait) && rs.alive && rs.d < 25 && rs.tk <= tk0 - 1 && rs.cls === 'support', `「${wait}」・本陣から${rs.d.toFixed(0)}m・チケット${Math.ceil(tk0)}→${Math.ceil(rs.tk)}`, { ms: rs.at - downMs, steps: rs.tick - downStep });
     // 倒れた味方を引きずる（11-27。 F）: 近くに倒れた味方がいると「拾う」のボタンが「引きずる」になり、押して下がると体がついて来る。「離す」で離す
     {
       const set = await page.evaluate(() => {
@@ -992,7 +1016,7 @@ try {
       const off = await page.waitForFunction(() => window.__app.game.p.drag == null, null, { timeout: 15000 }).then(() => true).catch(() => false);
       await shot('WAR-引きずる');
       await page.evaluate(() => { const b = window.__app.game.S.byId[window.__dragMate]; if (b) Object.assign(b, { down: false, hp: b.maxHp, dbno: 0 }); });
-      rec('操作', '倒れた味方の近くでは「拾う」のボタンが「引きずる」になり、押して下がると体がついて来る・「離す」で離す', shown && on && st.moved > 0.5 && /離す/.test(st.lb) && off, JSON.stringify({ shown, on, ...st, off, deny }));
+      await rec('操作', '倒れた味方の近くでは「拾う」のボタンが「引きずる」になり、押して下がると体がついて来る・「離す」で離す', shown && on && st.moved > 0.5 && /離す/.test(st.lb) && off, JSON.stringify({ shown, on, ...st, off, deny }));
     }
     // スコア表（上の帯を押す）
     await tapAt(await center('#hud .hud-obj'), 78);
@@ -1000,18 +1024,18 @@ try {
     const bd = await page.evaluate(() => ({ on: !!document.querySelector('#hud .hud-board.on'), rows: document.querySelectorAll('#hud .hud-board tr').length, sc: [...document.querySelectorAll('#hud .hud-board th')].some(e => e.textContent === 'スコア') }));
     await shot('WAR-スコア表');
     await tapAt(await center('#hud .hud-board'), 79);
-    rec('大規模戦', '上の帯を押すとスコア表（両チームの上位・点の列）', bd.on && bd.rows >= 12 && bd.sc, JSON.stringify(bd));
+    await rec('大規模戦', '上の帯を押すとスコア表（両チームの上位・点の列）', bd.on && bd.rows >= 12 && bd.sc, JSON.stringify(bd));
     // 決着 → 結果 → もう一度
     await page.evaluate(() => { const g = window.__app.game; g.S.m.tickets[1 - g.p.team] = 0; }); // 陣地は試合ごとにどちらか（12-05 00:11）
     await page.waitForFunction(() => window.__app.screens.cur === 'result', null, { timeout: 90000 }).catch(() => {});
     const r = await page.evaluate(() => ({ cur: window.__app.screens.cur, h: (document.querySelector('.screen.result h2') || {}).textContent, rows: document.querySelectorAll('.screen.result .board tbody tr').length, me: !!document.querySelector('.screen.result tr.me') }));
     await shot('WAR-結果');
-    rec('大規模戦', '相手のチケットが尽きると VICTORY と両チームの表（自分の行に印）', r.cur === 'result' && r.h === 'VICTORY' && r.rows >= 32 && r.me, `「${r.h}」・${r.rows}行`);
+    await rec('大規模戦', '相手のチケットが尽きると VICTORY と両チームの表（自分の行に印）', r.cur === 'result' && r.h === 'VICTORY' && r.rows >= 32 && r.me, `「${r.h}」・${r.rows}行`);
     await tapAt(await center('.screen.result.on [data-a="again"]'), 80);
     await page.waitForFunction(() => window.__app.mode === 'game' && window.__app.game && !window.__app.game.done && document.querySelector('#hud .hud-deploy.on'), null, { timeout: 240000 }).catch(() => {});
     const ag = await page.evaluate(() => { const g = window.__app.game; return { mode: g && g.S.m.mode, per: g && g.S.m.per, dcls: g && g.dcls }; });
-    rec('大規模戦', 'PLAY AGAIN で同じモード・人数がもう一度始まる（兵科は前に選んだ物）', ag.mode === 'conquest' && ag.per === 16 && ag.dcls === 'support', JSON.stringify(ag));
-  } catch (e) { rec('大規模戦', 'コンクエストの流れ', false, e.message.slice(0, 200)); }
+    await rec('大規模戦', 'PLAY AGAIN で同じモード・人数がもう一度始まる（兵科は前に選んだ物）', ag.mode === 'conquest' && ag.per === 16 && ag.dcls === 'support', JSON.stringify(ag));
+  } catch (e) { await rec('大規模戦', 'コンクエストの流れ', false, e.message.slice(0, 200)); }
 
   // ---- ドミネーションとチームデスマッチ: 上の帯（残り時間と目標）・決着
   for (const [wm, size, label] of [['domination', 'small', 'ドミネーション'], ['tdm', 'small', 'チームデスマッチ']]) {
@@ -1027,8 +1051,8 @@ try {
       await page.evaluate(() => { const g = window.__app.game; g.S.m.score[g.p.team] = g.S.m.limit; });
       await page.waitForFunction(() => window.__app.screens.cur === 'result', null, { timeout: 60000 }).catch(() => {});
       const h = await page.evaluate(() => (document.querySelector('.screen.result h2') || {}).textContent);
-      rec('大規模戦', `${label}: 範囲の中に出る・上の帯に残り時間と目標・目標に届くと VICTORY`, b.inArea && b.fl === (wm === 'tdm' ? 0 : 3) && /\d+:\d\d/.test(b.wt) && h === 'VICTORY', `${JSON.stringify(b)}・「${h}」`);
-    } catch (e) { rec('大規模戦', label, false, e.message.slice(0, 200)); }
+      await rec('大規模戦', `${label}: 範囲の中に出る・上の帯に残り時間と目標・目標に届くと VICTORY`, b.inArea && b.fl === (wm === 'tdm' ? 0 : 3) && /\d+:\d\d/.test(b.wt) && h === 'VICTORY', `${JSON.stringify(b)}・「${h}」`);
+    } catch (e) { await rec('大規模戦', label, false, e.message.slice(0, 200)); }
   }
 
   // ---- 全サイズの見た目
@@ -1041,16 +1065,19 @@ try {
   await page.waitForTimeout(500);
   // メニューの再出撃（11-19 18:16）: 生きている間は REDEPLOY がある
   {
-    const t0 = await page.evaluate(() => { window.__app.pauseGame(); return window.__app.game.S.t; });
+    const { t0, start } = await page.evaluate(() => {
+      window.__app.pauseGame();
+      return { t0: window.__app.game.S.t, start: performance.now() };
+    });
     // 進むのを待つ（描画の遅い環境では 0.8 秒で数こましか進まないことがある。止まっていれば 10 秒たっても進まない）
     await page.waitForFunction((t) => window.__app.game.S.t > t + 5, t0, { timeout: 10000 }).catch(() => {});
     const hasRd = await page.evaluate(() => !!document.querySelector('[data-a="redeploy"]'));
-    const t1 = await page.evaluate(() => window.__app.game.S.t);
+    const { t1, end } = await page.evaluate(() => ({ t1: window.__app.game.S.t, end: performance.now() }));
     await page.evaluate(() => window.__app.resumeGame());
     await page.waitForTimeout(300);
-    rec('画面', '大規模戦の一時停止に REDEPLOY（再出撃）がある', hasRd, String(hasRd));
+    await rec('画面', '大規模戦の一時停止に REDEPLOY（再出撃）がある', hasRd, String(hasRd));
     // 11-26 22:33: メニューを開いても試合は止まらない（オンラインと同じ）
-    rec('画面', '大規模戦: メニューを開いても試合は進む（止まらない）', t1 > t0 + 5, `${t0} → ${t1}`);
+    await rec('画面', '大規模戦: メニューを開いても試合は進む（止まらない）', t1 > t0 + 5, `${t0} → ${t1}`, { ms: end - start, steps: t1 - t0 });
   }
   // 11-27 16:51「弾薬箱をくれ等の指示や要請ができるボタン。アイテム選択同様ホイールで」: 要請のボタンから指をずらすと円が開く・選ぶと出来事の欄に出る。
   //  12-10 18:58「タップで全画面になるのなくていい」: タップでは開かない
@@ -1066,7 +1093,7 @@ try {
     await touch('touchEnd', []);
     await page.waitForFunction(() => [...document.querySelectorAll('#hud .hud-feed > *')].some(e => /ありがとう/.test(e.textContent)), null, { timeout: 15000 }).catch(() => {});
     const fd = await page.evaluate(() => [...document.querySelectorAll('#hud .hud-feed > *')].some(e => /ありがとう/.test(e.textContent)));
-    rec('大規模戦', '要請の円: タップでは開かず、ずらすと開く（弾薬をくれ・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）・選ぶと出来事の欄に出る', !tapOpen && !!rr && rr.t === '要請' && rr.items.length === 6 && rr.items[0] === '弾薬をくれ' && fd, `タップ ${tapOpen}・${JSON.stringify(rr)}・欄 ${fd}`);
+    await rec('大規模戦', '要請の円: タップでは開かず、ずらすと開く（弾薬をくれ・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）・選ぶと出来事の欄に出る', !tapOpen && !!rr && rr.t === '要請' && rr.items.length === 6 && rr.items[0] === '弾薬をくれ' && fd, `タップ ${tapOpen}・${JSON.stringify(rr)}・欄 ${fd}`);
   }
   // 11-27 20:22「階段でグラフィックの乱れ」: 遠くの建物の階段へ移ると、自分のいる塊の近い形（中の階段・壁）を急いで作る
   //  （前は 1こま 8ms ずつで、撃ち合いで壁が削れると作りかけを捨てて最初からになり、外の殻だけの遠い形が見え続けた）
@@ -1090,7 +1117,7 @@ try {
     await page.waitForFunction(() => { const g = window.__app.game, c = g.cam, ch = (g.r.chunks || []).find(q => c.x >= q.x0 && c.x < q.x1 && c.z >= q.z0 && c.z < q.z1); return ch && ch.near && ch.mesh === ch.near && ch.mesh2 === ch.nearBox; }, null, { timeout: 30000 }).catch(() => {});
     const o = await own();
     await page.evaluate(() => { if (window.__dirtyT) clearInterval(window.__dirtyT); });
-    rec('大規模戦', '遠くの建物の階段へ移っても（壁が削れ続けていても）、自分のいる塊はすぐ近い形（中の階段・壁）で描く', !!(at && o && o.use), `${JSON.stringify(at)}・${JSON.stringify(o)}・${((Date.now() - t0) / 1000).toFixed(1)}秒`);
+    await rec('大規模戦', '遠くの建物の階段へ移っても（壁が削れ続けていても）、自分のいる塊はすぐ近い形（中の階段・壁）で描く', !!(at && o && o.use), `${JSON.stringify(at)}・${JSON.stringify(o)}・${((Date.now() - t0) / 1000).toFixed(1)}秒`);
   }
   // ダウン中にあきらめる（11-19 18:16）: GIVE UP を2回押すとすぐ出撃の画面へ
   {
@@ -1107,12 +1134,12 @@ try {
       await page.waitForFunction(() => document.querySelector('#hud .hud-downp.on'), null, { timeout: 5000 }).catch(() => {});
       const dp = await page.evaluate(() => { const d = document.querySelector('#hud .hud-downp'), st = document.querySelector('#hud .hud-stick'), r = d && d.getBoundingClientRect();
         return { panel: !!(d && d.classList.contains('on') && r.width > 50 && r.height > 20), txt: d ? d.textContent.replace(/\s+/g, ' ').trim() : '', stick: !!st && getComputedStyle(st).visibility !== 'hidden' && st.getBoundingClientRect().width > 20 }; });
-      rec('画面', 'ダウン中: 倒れている表示（残りの帯と秒）と這うスティックが出る', dp.panel && dp.stick && /倒れた|起こされている/.test(dp.txt), JSON.stringify(dp));
+      await rec('画面', 'ダウン中: 倒れている表示（残りの帯と秒）と這うスティックが出る', dp.panel && dp.stick && /倒れた|起こされている/.test(dp.txt), JSON.stringify(dp));
       // 11-27: 倒れている間も要請のボタン（衛生兵・ありがとう）は出る。倒された武器を出す
       const cm = await page.evaluate(() => { const g = window.__app.game, b = document.querySelector('#hud [data-btn="comm"]'); g._events([{ e: 'down', id: g.p.id, by: -1, w: 'm4a1' }]); return !!b && getComputedStyle(b).visibility === 'visible' && getComputedStyle(b).display !== 'none'; });
       await page.waitForFunction(() => document.querySelector('#hud .hud-downw.on'), null, { timeout: 5000 }).catch(() => {});
       const dw = await page.evaluate(() => (document.querySelector('#hud .hud-downw.on') || {}).textContent || '');
-      rec('画面', 'ダウン中: 要請のボタンが出る・倒された武器を出す', cm && /M4A1/.test(dw), `ボタン ${cm}・「${dw}」`);
+      await rec('画面', 'ダウン中: 要請のボタンが出る・倒された武器を出す', cm && /M4A1/.test(dw), `ボタン ${cm}・「${dw}」`);
     }
     const c = await center('#hud .hud-giveup');
     let arm = false, dep = {};
@@ -1125,7 +1152,7 @@ try {
       await page.waitForFunction(() => document.querySelector('#hud .hud-deploy.on .dps-go'), null, { timeout: 10000 }).catch(() => {});
       dep = await page.evaluate(() => ({ alive: window.__app.game.p.alive, deploy: !!document.querySelector('#hud .hud-deploy.on') }));
     }
-    rec('操作', 'ダウン中: GIVE UP を2回押すとすぐ出撃の画面へ', on && arm && dep.alive === false && dep.deploy, JSON.stringify({ on, arm, ...dep }));
+    await rec('操作', 'ダウン中: GIVE UP を2回押すとすぐ出撃の画面へ', on && arm && dep.alive === false && dep.deploy, JSON.stringify({ on, arm, ...dep }));
     if (dep.deploy) {
       await page.waitForTimeout(300);
       await tapAt(await center('#hud .dps-go'), 97);
@@ -1169,7 +1196,7 @@ try {
       const label = name + (args[0] && typeof args[0] === 'string' ? '-' + args[0] : '');
       add(label, await check(label));
     }
-    rec('見た目', `${S.id}（${S.w}×${S.h}）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ`, nBad === 0, list.slice(0, 4).join(' / '));
+    await rec('見た目', `${S.id}（${S.w}×${S.h}）: はみ出し・切れ・重なり・安全領域・文字とボタンの大きさ`, nBad === 0, list.slice(0, 4).join(' / '));
   }
   await page.evaluate(() => { globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90; window.__app.freeze = false; });
   await page.setViewportSize({ width: 844, height: 390 });
@@ -1182,10 +1209,11 @@ try {
     await page.keyboard.down('KeyW'); await page.waitForTimeout(1200); await page.keyboard.up('KeyW');
     // 裏に回ったときと同じ一時停止（保存はしない）→ 読み込み直すとタイトルで、「続きから」は出ない
     const s1 = await page.evaluate(() => { const a = window.__app; a.pauseGame(); return { mode: a.mode, run: localStorage.getItem('hardentry.v1.run') }; });
+    await rec.beforeReload();
     await page.reload();
     await waitTitle(page, 240000);
     const s2 = await page.evaluate(() => ({ cont: !!document.querySelector('.screen.title [data-a="continue"]'), game: !!window.__app.game, run: localStorage.getItem('hardentry.v1.run'), first: (document.querySelector('.screen.title .wt-menu .wm') || {}).dataset?.a }));
-    rec('保存', '「続きから」はない: 一時停止しても遊びかけを保存せず、読み込み直すとタイトル（PLAY が先頭）', s1.mode === 'pause' && s1.run == null && !s2.cont && !s2.game && s2.run == null && s2.first === 'play', JSON.stringify({ s1, s2 }));
+    await rec('保存', '「続きから」はない: 一時停止しても遊びかけを保存せず、読み込み直すとタイトル（PLAY が先頭）', s1.mode === 'pause' && s1.run == null && !s2.cont && !s2.game && s2.run == null && s2.first === 'play', JSON.stringify({ s1, s2 }));
     await page.evaluate(() => window.__app.startWar({ wmode: 'range' }));
     await waitGame();
     await page.evaluate(() => window.__app.pauseGame());
@@ -1198,7 +1226,7 @@ try {
     await tapAt(q, 53);
     await page.waitForFunction(() => window.__app.screens.cur === 'title', null, { timeout: 15000 }).catch(() => {});
     const after2 = await page.evaluate(() => window.__app.screens.cur);
-    rec('操作', 'やり直せない操作（試合を出る）は指だと2回押す', after1 === 'pause' && after2 === 'title', `${after1} → ${after2}`);
+    await rec('操作', 'やり直せない操作（試合を出る）は指だと2回押す', after1 === 'pause' && after2 === 'title', `${after1} → ${after2}`);
   }
   {
     await page.evaluate(() => window.__app.startWar({ wmode: 'range' }));
@@ -1213,26 +1241,27 @@ try {
       await new Promise(r => setTimeout(r, 6000));
       return { seen, back: !window.__app.ctxLost, mode: window.__app.mode };
     });
-    rec('画面', 'WebGLが落ちたら止めて待ち、戻ったら作り直す', lost !== 'なし' && lost.seen && lost.back, JSON.stringify(lost));
+    await rec('画面', 'WebGLが落ちたら止めて待ち、戻ったら作り直す', lost !== 'なし' && lost.seen && lost.back, JSON.stringify(lost));
   }
   const errs = logs.filter(l => /pageerror|error:/.test(l) && !BENIGN.test(l));
   if (logs.length) note.push('ブラウザのエラー/警告: ' + logs.slice(0, 8).join(' | '));
-  rec('起動', 'テスト中にブラウザのエラーが出ない', !errs.length, errs.slice(0, 3).join(' | '));
+  await rec('起動', 'テスト中にブラウザのエラーが出ない', !errs.length, errs.slice(0, 3).join(' | '));
   await ctx.close();
 } catch (e) {
-  rec('ブラウザ', 'ブラウザのテストが最後まで動く', false, e.message.split('\n')[0]);
+  await rec('ブラウザ', 'ブラウザのテストが最後まで動く', false, e.message.split('\n')[0]);
 }
 
 
 // ---------------- 9 アプリ版（ホーム画面用のページ）
 try {
   const { ctx, page, logs } = await openPage(env, 'dist/app/index.html', { w: 844, h: 390, touch: true, mobile: true, init: INIT });
+  rec = browserRecorder(page, record);
   await waitTitle(page, 240000);
   const v = await page.evaluate(() => ({ ver: document.querySelector('.screen.title .ver') && document.querySelector('.screen.title .ver').textContent, title: document.title }));
-  rec('アプリ版', 'アプリ版のページもタイトルまで動く（題名は STRONGPOINT）', !logs.filter(l => /pageerror/.test(l)).length && v.title === 'STRONGPOINT', `${v.title} · ${v.ver}`);
+  await rec('アプリ版', 'アプリ版のページもタイトルまで動く（題名は STRONGPOINT）', !logs.filter(l => /pageerror/.test(l)).length && v.title === 'STRONGPOINT', `${v.title} · ${v.ver}`);
   await page.screenshot({ path: path.join(SHOTS, 'アプリ版-タイトル.png') });
   await ctx.close();
-} catch (e) { rec('アプリ版', 'アプリ版のページ', false, e.message.split('\n')[0]); }
+} catch (e) { await rec('アプリ版', 'アプリ版のページ', false, e.message.split('\n')[0]); }
 
 // ---------------- 10 古い版の保存から上がる
 try {
@@ -1246,11 +1275,12 @@ try {
     } catch (e) {}
     globalThis.__testInsets = { l: 47, r: 47, b: 21 }; globalThis.__testOrient = 90;`;
   const { ctx, page, logs } = await openPage(env, 'dist/claude/preview.html', { w: 844, h: 390, touch: true, mobile: true, init: OLD });
+  rec = browserRecorder(page, record);
   await waitTitle(page, 240000);
   const u = await page.evaluate(() => ({ hfov: window.__app.settings.hfov, sens: window.__app.settings.sens, name: window.__app.profile.name, rec: window.__app.records()['suburb:barricade:normal'], cont: !!document.querySelector('.screen.title [data-a="continue"]'), run: localStorage.getItem('hardentry.v1.run'), old: localStorage.getItem('hardentry.v0.settings') }));
-  rec('保存', '古い版の保存から上がる（視野角は横の角度へ直す・名前と記録は残る・遊びかけの保存は捨てる）', u.hfov === 82 && u.sens === 1.4 && u.name === 'カナタ' && u.rec && u.rec.plays === 3 && !u.cont && u.run == null && u.old == null && !logs.filter(l => /pageerror/.test(l)).length, JSON.stringify(u));
+  await rec('保存', '古い版の保存から上がる（視野角は横の角度へ直す・名前と記録は残る・遊びかけの保存は捨てる）', u.hfov === 82 && u.sens === 1.4 && u.name === 'カナタ' && u.rec && u.rec.plays === 3 && !u.cont && u.run == null && u.old == null && !logs.filter(l => /pageerror/.test(l)).length, JSON.stringify(u));
   await ctx.close();
-} catch (e) { rec('保存', '古い版の保存から上がる', false, e.message.split('\n')[0]); }
+} catch (e) { await rec('保存', '古い版の保存から上がる', false, e.message.split('\n')[0]); }
 await env.close();
 
 // ---------------- まとめ
@@ -1258,9 +1288,15 @@ const ok = results.filter(r => r.ok).length;
 const checks = coverage(results);
 const failed = results.filter(r => !r.ok).map(r => r.id || r.name);
 const full = !QUICK && !NOSIZE;
-report('results.json', { full, ok, failed, ...checks, results });
-let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n| ID | 判定 | 分類 | 項目 | 詳細 |\n|---|---|---|---|---|\n`;
-for (const r of results) md += `| ${r.id || '未登録'} | ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+const realTime = realTimeChecks(results);
+const wallSummary = realTimeReport(realTime);
+report('results.json', { full, ok, failed, ...checks, realTime, results });
+let md = `# テスト結果\n\n${new Date().toISOString()}（${((Date.now() - t0) / 1000).toFixed(0)}秒${QUICK ? '・簡易' : ''}）\n\n**${ok} / ${results.length} 合格**\n\n${wallSummary.replaceAll('\n', '\n\n')}\n\n| ID | 判定 | 分類 | 実時間 ms | ゲーム内ステップ | 項目 | 詳細 |\n|---|---|---|---:|---:|---|---|\n`;
+for (const r of results) md += `| ${r.id || '未登録'} | ${r.ok ? '✅' : '❌'} | ${r.group} | ${r.timing.ms.toFixed(1)} | ${r.timing.steps ?? "未計測"} | ${r.name} | ${String(r.detail).replace(/\|/g, '／').replace(/\n/g, ' ')} |\n`;
+md += '\n## 区間内の観測（最初の観測からの経過）\n';
+for (const r of results) {
+  for (const point of r.timing.points || []) md += `- ${r.id} ${point.label}　${formatTime(point)}\n`;
+}
 md += `\n## 実行状況\n- ${full ? '標準' : '部分実行'}、基準115件の照合 ${checks.complete ? '完走' : '未完了'}\n`;
 for (const [label, ids] of [['不合格', failed], ['未実行', checks.missing], ['重複', checks.duplicate], ['未登録', checks.unknown]]) {
   md += `- ${label}　${ids.join(', ') || 'なし'}\n`;
@@ -1279,4 +1315,5 @@ md += `\n## できていない検査\n- 実機のiPhone（Safari / Claudeアプ�
 if (note.length) md += `\n## メモ\n` + note.map(n => '- ' + n).join('\n') + '\n';
 fs.writeFileSync(path.join(OUT, 'summary.md'), md);
 console.log(`\n${ok}/${results.length} 合格 → test-results/summary.md`);
+console.log(wallSummary);
 process.exit(ok === results.length && (!full || checks.complete) ? 0 : 1);

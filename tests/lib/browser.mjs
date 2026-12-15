@@ -1,4 +1,5 @@
 // テスト用のブラウザ。ビルドしたページを開き、フォントは手元の同じ字幅のものに差し替える。
+import { installClock } from './timing.mjs';
 import { chromium } from 'playwright';
 import { startServer } from '../../tools/server.mjs';
 import path from 'node:path';
@@ -38,6 +39,7 @@ export async function openPage(env, url, o = {}) {
   page.on('pageerror', e => logs.push('pageerror: ' + e.message));
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: FONT_CSS }));
   await page.route('https://fonts.gstatic.com/**', r => r.abort());
+  await page.addInitScript(installClock);
   if (o.init) await page.addInitScript(o.init);
   if (o.safe) {
     // 安全領域（ノッチ・アイランド）を再現
