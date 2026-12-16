@@ -428,7 +428,13 @@ export class Match {
           // 切替: 離したら切り替える（長めに押しても。重いこまで短押しが長押しに見えても切り替わる）
           // 切替: 押した瞬間に切り替える（離すのを待たない）
           else if (mode === 'tap') { if (k === 'down') this.adsOn = !this.adsOn; }
-          else { if (k === 'down') { this._adsWas = this.adsOn; this.adsOn = true; } else if (k === 'tap') this.adsOn = !this._adsWas; else if (k === 'up' || k === 'longup') this.adsOn = false; }
+          else {
+            // 「両方」の押下前の状態。効果音の _adsWas は毎フレーム更新されるので共用しない。
+            if (k === 'down') { this._adsBeforePress = this.adsOn; this.adsOn = true; }
+            else if (k === 'tap') this.adsOn = !this._adsBeforePress;
+            else if (k === 'cancel') this.adsOn = !!this._adsBeforePress;
+            else if (k === 'up' || k === 'longup') this.adsOn = false;
+          }
           break;
         }
         // 押した瞬間に反応する（長押しの動作はそのあとで上書き）

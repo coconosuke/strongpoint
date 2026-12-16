@@ -92,6 +92,16 @@ export class Input {
       p.ux = cx; p.uy = cy; p.ur = Math.max(UNDER_D, Math.abs(ex - cx) + 24);
     } catch (e) { p.ux = p.x0; p.uy = p.y0; p.ur = UNDER_D; }
   }
+  _releaseHold(p) {
+    // 交差中に同じ矢印に指が重なっても、最後の指が離れるまで入力と表示を保つ。
+    if (SLIDE_TO.has(p.btn)) {
+      for (const other of this.ptr.values()) {
+        if (other !== p && other.kind === 'btn' && other.btn === p.btn) return;
+      }
+    }
+    this.hold.delete(p.btn);
+    if (p.el) p.el.classList.remove('down');
+  }
   // ずらして外へ出た指が、矢印のボタン（SLIDE_TO）の上へ来た: そのボタンを押す（指は離していない）
   _slideInto(e, p) {
     const t0 = document.elementFromPoint(e.clientX, e.clientY);
@@ -203,7 +213,7 @@ export class Input {
         if (!SLIDE_KEEP.has(p.btn) && !p.dragged && !(this.radial && this.radial.pid === e.pointerId) && p.el && p.el.isConnected) {
           const r = p.el.getBoundingClientRect(), m = SLIDE_M * ((r.width / Math.max(1, p.el.offsetWidth)) || 1);
           if (e.clientX < r.left - m || e.clientX > r.right + m || e.clientY < r.top - m || e.clientY > r.bottom + m) {
-            this.hold.delete(p.btn); p.el.classList.remove('down');
+            this._releaseHold(p);
             this.edges.push({ b: p.btn, k: 'up', sub: p.el.dataset.sub || null, dur: evT(e) - p.t0, moved: Math.max(p.moved, 99), slid: true });
             if (this.onBtn) this.onBtn(p.btn, 'up', p);
             p.kind = 'slid';
@@ -230,7 +240,7 @@ export class Input {
       if (p.kind === 'radialTap') { if (!cancel) this._radialPick(true); return; }
       if (p.kind === 'sbtn') { p.el.classList.remove('down'); if (!cancel && p.moved <= 7 && p.el.isConnected) { const sub = p.el.dataset.sub || null; this.edges.push({ b: p.btn, k: 'down', sub }); if (this.onBtn) this.onBtn(p.btn, 'down', p); this.edges.push({ b: p.btn, k: 'tap', sub, dur: evT(e) - p.t0, moved: p.moved }); if (this.onBtn) this.onBtn(p.btn, 'tap', p); } return; }
       if (p.kind !== 'btn') return;
-      this.hold.delete(p.btn); p.el.classList.remove('down');
+      this._releaseHold(p);
       // 下投げ: 投げ物を持って押した射撃の指を、一定の距離より外へずらして離した（取り消しは除く）
       if ((p.btn === 'fire' || p.btn === 'fireL') && p.nade) {
         if (!cancel) { const [ux, uy] = this.stage.toStage(e.clientX, e.clientY); if (this._underOf(p, ux, uy)) this._underRel = true; }
@@ -321,7 +331,7 @@ export class Input {
       if (p.pt !== 'touch') continue;
       if (kind && p.kind !== kind) continue;
       this.ptr.delete(pid); this.diag.stale++;
-      if (p.kind === 'btn') { this.hold.delete(p.btn); if (p.el) p.el.classList.remove('down'); this.edges.push({ b: p.btn, k: 'cancel', sub: p.el ? p.el.dataset.sub || null : null }); if (this.onBtn) this.onBtn(p.btn, 'cancel', p); }
+      if (p.kind === 'btn') { this._releaseHold(p); this.edges.push({ b: p.btn, k: 'cancel', sub: p.el ? p.el.dataset.sub || null : null }); if (this.onBtn) this.onBtn(p.btn, 'cancel', p); }
       if (p.kind === 'radialTap' || (this.radial && this.radial.pid === pid)) this.closeRadial();
     }
     if (this.stick && (!kind || kind === 'stick') && !this.ptr.has(this.stick.id)) {
