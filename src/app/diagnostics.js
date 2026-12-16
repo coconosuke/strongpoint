@@ -82,6 +82,15 @@ export class Diagnostics {
     }
   }
 
+  // 描画関数の正常終了を待つ。通知や Renderer の生成だけでは再描画としない。
+  drawn(ms) {
+    this.drawnAt = ms;
+    if (this.restoredAt == null) return;
+    const restoredMs = this.restoredAt;
+    this.restoredAt = null;
+    this.record('webgl-redrawn', { ms, restoredMs, delayMs: ms - restoredMs });
+  }
+
   finish() {
     this.phase = 'idle';
     this.lastError = null;

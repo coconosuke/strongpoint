@@ -97,6 +97,6 @@ export class TitleScene {
     const r = this.app.renderer;
     if (this.app.diagnostics) this.app.diagnostics.phase = 'render';
     r.render({ cam, doors: [], lights: [], dt, post: { exposure: (r.sky ? r.sky.exposure : 1) * (this.app.settings.bright || 1), vig: dim ? 0.62 : 0.38, grade: WAR_GRADE, sat: (this.app.settings.sat ?? 1.08) * WAR_GRADE.sat }, shadows: this.app.settings.quality !== 'low' });
-    if (this.app.diagnostics) this.app.diagnostics.drawnAt = performance.now();
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
   }
 }

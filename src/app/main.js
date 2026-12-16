@@ -94,6 +94,8 @@ class App {
     await nextFrame();
     try {
       this.renderer = new Renderer(this.canvas, { gfx: gfxOf(this.settings) });
+      // 喪失中は getExtension が null を返す。使える間に確保しておく。
+      this._loseContext = this.renderer.gl.getExtension('WEBGL_lose_context');
     } catch (e) {
       this.screens.error('この端末は3D表示に対応していません。WebGL2対応のブラウザ（iPhoneはiOS 15以降のSafari）で開いてください。', String(e.message || e));
       return;
@@ -130,21 +132,68 @@ class App {
       if (document.visibilityState === 'hidden') { this.hidden = true; if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame(); this.audio.suspend(); this._releaseWake(); }
       else { this.hidden = false; this.audio.resume(); this.last = performance.now(); if (this.net || this.mode === 'game') this._requestWake(); }
     });
+    // 背景化だけでは実行停止と決めつけない。停止通知のある区間だけを別計測する。
+    document.addEventListener('freeze', () => {
+      const loss = this._loss;
+      if (!loss || loss.freeze) return;
+      loss.freeze = { ms: performance.now(), wall: Date.now() };
+      clearTimeout(this._ctxT);
+    });
+    document.addEventListener('resume', () => {
+      const loss = this._loss;
+      if (!loss?.freeze) return;
+      const { ms, wall } = loss.freeze;
+      const pausedMs = performance.now() - ms, wallMs = Date.now() - wall;
+      loss.pausedMs += pausedMs;
+      loss.freeze = null;
+      this.diagnostics.record('webgl-suspension', { fromMs: ms, pausedMs, wallMs });
+      if (loss.requestMs == null) this._scheduleRestore(loss);
+    });
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      const ms = performance.now();
+      this._loss = { ms, pausedMs: 0, requestMs: null };
+      this.diagnostics.restoredAt = null;
       this.ctxLost = true; this.ctxEl.textContent = '画面を準備し直しています…'; this.ctxEl.classList.add('on');
-      this.lossTimes.push(performance.now());
-      this.diagnostics.record('webgl-lost', { event: e.type, message: (e.statusMessage || '').slice(0, 200) });
+      this.lossTimes.push(ms);
+      this.diagnostics.record('webgl-lost', { ms, event: e.type, message: (e.statusMessage || '').slice(0, 200) });
       this.diagnostics.interrupt();
+      this._scheduleRestore(this._loss);
       if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame();
-      // 12-11 10:42「出撃したら画面真っ暗」: iPhone では戻す知らせ（restored）が来ないことがある。3 秒たっても戻らなければこちらから戻すよう頼む
-      clearTimeout(this._ctxT);
-      this._ctxT = setTimeout(() => { if (!this.ctxLost) return; try { const x = this.renderer && this.renderer.gl && this.renderer.gl.getExtension('WEBGL_lose_context'); if (x) x.restoreContext(); } catch (er) { /* なし */ } }, 3000);
     });
-    this.canvas.addEventListener('webglcontextrestored', () => this._rebuildGL());
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      const ms = performance.now(), loss = this._loss;
+      clearTimeout(this._ctxT);
+      this._loss = null;
+      this.diagnostics.record('webgl-restored', { ms, lostMs: loss?.ms, requestMs: loss?.requestMs, pausedMs: loss?.pausedMs });
+      this.diagnostics.restoredAt = ms;
+      this._rebuildGL(true);
+    });
   }
+
+  _scheduleRestore(loss) {
+    clearTimeout(this._ctxT);
+    const due = loss.ms + loss.pausedMs + 3000;
+    this._ctxT = setTimeout(() => {
+      if (this._loss !== loss || loss.freeze || !this.renderer.gl.isContextLost()) return;
+      const ms = performance.now();
+      const timing = { ms, lostMs: loss.ms, pausedMs: loss.pausedMs, activeMs: ms - loss.ms - loss.pausedMs, lateMs: ms - due };
+      if (!this._loseContext) {
+        this.diagnostics.record('webgl-restore-unavailable', timing);
+        return;
+      }
+      loss.requestMs = ms;
+      try {
+        this._loseContext.restoreContext();
+        this.diagnostics.record('webgl-restore-request', timing);
+      } catch (e) {
+        this.diagnostics.record('webgl-restore-error', { ...timing, message: String(e).slice(0, 200) });
+      }
+    }, Math.max(0, due - performance.now()));
+  }
+
   // 画面が落ちたら作り直す。続けて落ちたら画質を1段下げる
-  _rebuildGL() {
+  _rebuildGL(restored = false) {
     const now = performance.now();
     this.lossTimes = this.lossTimes.filter(t => now - t < 120000);
     if (this.lossTimes.length >= 2) {
@@ -154,12 +203,15 @@ class App {
     }
     try {
       this.renderer = new Renderer(this.canvas, { gfx: gfxOf(this.settings) });
+      // 喪失中は getExtension が null を返す。使える間に確保しておく。
+      this._loseContext = this.renderer.gl.getExtension('WEBGL_lose_context');
       this._resize();
-      if (this.game) this.game.rebind(this.renderer);
+      if (this.game) this.game.rebind(this.renderer, restored);
+      if (restored && this.titleScene) this.titleScene.av = this.titleScene.fx = null;
       if (this.titleScene) this.titleScene.entered = false;
       this.ctxLost = false; this.ctxEl.classList.remove('on');
       if (this.game) this.game.redraw();
-    } catch (e) { console.error(e); }
+    } catch (e) { this.diagnostics.exception(e, 'render'); console.error(e); }
   }
 
   loop = (now) => {
@@ -182,16 +234,32 @@ class App {
       else if (this.mode === 'title' || this.mode === 'menu') this.titleScene.frame(dt, this.mode === 'menu');
       // 1こまの計算の時間（描く命令を出すまで。画面の右上の fps の表示に出す）
       const cpu = performance.now() - tf; this.cpuMs = this.cpuMs ? this.cpuMs + (cpu - this.cpuMs) * 0.1 : cpu;
-      if (this._errN >= 90 && !this.ctxLost) this.ctxEl.classList.remove('on');
-      this._errN = 0;
+      // メニューなどで描画を間引いたこまを、描画例外からの回復と誤認しない。
+      if (!this._failure?.render || this.diagnostics.drawnAt >= tf) {
+        if (this._failure?.guided && !this.ctxLost) this.ctxEl.classList.remove('on');
+        this._failure = null;
+        this._errN = 0;
+      }
       this.diagnostics.finish();
     } catch (e) {
+      const ms = performance.now();
       console.error(e); this._lastErr = String(e && e.stack || e);
-      // 毎こま例外が出て描けない（真っ暗・止まったまま）: 1 秒続いたら描き手を作り直し、それでも 3 秒続いたら理由を出して再読み込みを勧める
       this.diagnostics.exception(e);
       this._errN = (this._errN || 0) + 1;
-      if (this._errN === 30) this._rebuildGL();
-      else if (this._errN === 90) { this.ctxEl.textContent = '表示が止まりました。画面を再読み込みしてください（' + String(e && e.message || e).slice(0, 80) + '）'; this.ctxEl.classList.add('on'); }
+      // 最初の失敗を起点に、各期限に達した最初の描画機会で一度だけ処理する。
+      const f = this._failure || (this._failure = { start: ms, render: this.diagnostics.phase === 'render' });
+      const elapsedMs = ms - f.start;
+      if (!f.rebuilt && elapsedMs >= 1000) {
+        f.rebuilt = true;
+        this.diagnostics.record('render-rebuild', { ms, elapsedMs, startMs: f.start });
+        this._rebuildGL();
+      }
+      if (!f.guided && elapsedMs >= 3000) {
+        f.guided = true;
+        this.ctxEl.textContent = '表示が止まりました。画面を再読み込みしてください（' + String(e && e.message || e).slice(0, 80) + '）';
+        this.ctxEl.classList.add('on');
+        this.diagnostics.record('render-guide', { ms, elapsedMs, startMs: f.start, shownMs: performance.now() });
+      }
     }
     if (this.settings.showFps) {
       this.fpsN++; this.fpsT += raw;

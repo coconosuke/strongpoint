@@ -155,7 +155,12 @@ export class Match {
     } else this.r.setMap(this.w, this.def, this.S);
   }
   destroy() { if (this.app.input.onDragMenu) this.app.input.onDragMenu = null; if (this.wf) { this.wf.dispose(); this.wf = null; } if (this.wv) { this.wv.dispose(); this.wv = null; } if (this.wair) { this.wair.dispose(); this.wair = null; } if (this.wghost) { this.wghost.dispose(); this.wghost = null; } this.place = null; if (this.hud.placeUI) this.hud.placeUI(null); if (this.wfall) { this.wfall.dispose(); this.wfall = null; } if (this.au.vehStopAll) this.au.vehStopAll(); this.hud.warMarks(null); this.hud.deploy(null); this.r.clearMap(); this.fx.clear(); this.av.dispose(); this.fx.dispose(); this.vm.dispose(); this.au.occluder = null; this.au.ambience(false); this.au.stopMusic(1.5); this.au.loop('heart', false, { fade: 0.3 }); this.au.setHurt(0); }
-  rebind(r) {
+  rebind(r, restored = false) {
+    // 喪失で旧リソースは無効。旧 renderer 専用のフックごと参照を放し、新しい GL で delete しない。
+    if (restored) {
+      this.av = this.fx = this.vm = null;
+      this.wf = this.wv = this.wair = this.wghost = this.wfall = null;
+    }
     if (r) { if (this.av) { this.av.dispose(); this.fx.dispose(); this.vm.dispose(); } this.r = r; this.av = new ActorView(r); this.fx = new FX(r); this.vm = new ViewModel(r, this.av); this.fx.blood = this.app.settings.blood !== false; { const g = gfxOf(this.app.settings); this.fx.amount = { low: 0.5, normal: 1, high: 1.5 }[g.fx] || 1; this.fx.shells = g.shells !== false; } this.av.hidden.add(this.p.id); this.vm.setColors(this.av.look(this.p).pal.slice(3, 6), [0.02, 0.02, 0.025]); this.fx.onClink = (x, y, z) => this.au.sfx('shell', [x, y, z], { vol: 0.35 }); }
     this._setWorld();
   }
@@ -2234,7 +2239,7 @@ export class Match {
       vm: fp ? { fov: (st.vmFov || 54) * DEG, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
-    if (this.app.diagnostics) this.app.diagnostics.drawnAt = performance.now();
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
   }
   // 撃ち合いの熱（0..1）: 近くの銃声・かすめた弾・当たった・爆発で上がり、14秒ほどで冷める
   _heatUp(k) { this.heat = Math.min(1, (this.heat || 0) + k); }
@@ -2848,6 +2853,7 @@ export class Match {
     const f = { dt, cam, rect: R, bg: [0.008, 0.01, 0.012], lights, ambMin: gunTab ? 0.5 : 0.32, fogMul: 0, post: { vig: 0.45, exposure: gunTab ? 1.25 : 1.05 } };
     f.draw = () => draw(f);
     r.renderStudio(f);
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
     return true;
   }
   // レンジファインダー: 構えている間、狙った所（地面・建物・物）までの距離（m）。1 秒に 6 回はかる
