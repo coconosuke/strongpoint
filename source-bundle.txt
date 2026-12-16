@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2026-12-16T04:15:45.277Z）
+STRONGPOINT ソース一式（2026-12-16T12:17:16.523Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 289362
+@@@@ FILE DESIGN.md text 290940
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -20,6 +20,10 @@ STRONGPOINT ソース一式（2026-12-16T04:15:45.277Z）
 - T02（0.1.112、wip）: T01 で廃止した速度補正の旧設定 `fineAim` を端末の設定と引き継ぎコードから除く。旧設定の読み込み時はこの項目がある場合だけ保存し直し、ほかの項目は保持する。書き込めない場合も補正は無効のまま。
 - T07（0.1.113、wip、COMPAT 9）: 運転用の矢印に複数の指が重なった場合、最後の指が離れるまでその方向の入力と押下表示を保つ。反対方向を同時に押すと相殺。ADS「両方」は押す前の構えを覚え、短押しで切替、長押し解除・ボタン外への移動で解除、OS取消で押す前の状態に戻す。試験は `tests/README.md` のT07を参照。
 - T09（0.1.114、wip、COMPAT 9）: 大規模戦の乗車中は全席でエイムアシストなし。乗車した最初の視点更新から歩兵の減速を持ち越さず、画面中央に敵がいても補助設定によって感度を変えない。車両の倍率別感度・ジャイロ・運転操作は従来どおり。
+- T10（0.1.115、wip、COMPAT 9）: 暗転の診断記録（ソース一式の tests/t10.md）。直近の障害16件、背景移行8件、定期観測1件をページ内メモリに保持する。再読み込み前に「設定 → その他 → 診断記録」で取得。保存キー・復帰処理は変更しない。模擬障害の記録成功と過去の暗転の原因判定は分ける。
+- T11（0.1.116、wip、COMPAT 9）では連続例外の初回から1秒・3秒に達した最初の描画機会に、それぞれ再構築・再読み込み案内を行う。WebGL喪失は実行可能な3秒（±250 ms）で復帰要求し、通知後5秒以内に再描画する。要求・ブラウザ通知・描画正常終了・通知された実行停止をT10の診断に分けて残す。[試験方法](tests/README.md#t11-描画復帰)。
+- T12（0.1.116、wip、COMPAT 9）の性能比較はG12で本人のiPhone 17 Proだけを対象に決定。公開検討時に再検討する。[基準走行と計測条件](tests/t12.md)を改善前に固定。試験用の計測ページは配布物から分離し、実機値と自動環境の結果を区別する。目標達成判定はT13/T14。
+- T15・T16（0.1.117、wip、COMPAT 9）では再出撃時に前の命の泳ぎ・潜水・酸欠・濡れを解消する。岸と橋面の高低差は、接地した歩兵の足が橋の出入口に掛かる範囲だけでつなぐ。橋下・車両の判定と通常の段差上限は維持する。[水と地形の検証経路](tests/README.md#t15t16水と地形)を参照。
 - 今の作戦・対戦・訓練は大規模戦に一本化（ここまでの物は前段階のノウハウ。使える物は使い、要らない物は削る）。人数は3通りとも（小・中・大）。最初から全部入れたいが、段階に分けるかは任せる。名前は「大規模戦」（ユーザーの案。iPhone の「Warbits」や Steam の「WarBit」と近いことは伝えた。いつでも変えられるよう名前は version.js の1か所）。
 - 守ること: 参考にするのは遊びの仕組みだけ。
 - 段階: 1 歩兵の大規模戦（M1 世界と歩く・撃つ ✔ → M2 コンクエスト（拠点・チケット）とボット・展開の板 ✔ → メニューとモードの入れ替え ✔（0.1.15: タイトルは 大規模戦 だけ。PLAY＝コンクエスト・ドミネーション・TDM、SHOOTING RANGE、出撃の画面と兵科6つ） → M3 兵科の道具と分隊（分隊長・ラリーポイント・衛生の蘇生と医療キット・弾薬箱・RPG・双眼鏡の印） → M4 ボットの建物の中・3つの人数と重さの調整）、2 乗り物（軽車両・トラック・装甲車 → 戦車・ヘリ。入ったら歩兵だけのコンクエストを足す）、3 破壊（建物の壁・物を爆発物で壊す・崩れる・土のうを積む）、4 大人数向けのオンライン（人どうし＋足りない人数はボット）。ボットを M2 に前倒しした（相手がいないと拠点の奪い合いが遊べないため）。
@@ -1010,7 +1014,148 @@ export async function getAssetURL(name, type) {
   return URL.createObjectURL(new Blob([buf], { type }));
 }
 
-@@@@ FILE src/app/game.js text 280723
+@@@@ FILE src/app/diagnostics.js text 4996
+// T10: ページ内だけで保持する。タイマー、保存領域、通信、画面の復帰処理は使わない。
+import { VERSION, COMPAT } from '../engine/data/version.js';
+
+const GAP_MS = 2500;
+const INPUT_MS = 1500;
+function append(list, value, limit) {
+  if (list.length >= limit) list.shift();
+  list.push(value);
+}
+
+export class Diagnostics {
+  constructor(app) {
+    this.app = app;
+    this.build = { version: VERSION, compat: COMPAT, hash: globalThis.__BUILD?.hash ?? null };
+    this.records = [];
+    this.visibility = [];
+    this.phase = 'boot';
+    this.resetScene();
+  }
+
+  resetScene() {
+    this.updatedAt = this.drawnAt = this.sample = this.lastError = null;
+    this.lastPress = this.lastTake = null;
+    this.interrupt();
+  }
+
+  interrupt() {
+    this.pending = null;
+    this.previous = this.fpsStart = this.fps = null;
+    this.frames = 0;
+  }
+
+  visibilityChanged() {
+    append(this.visibility, { state: document.visibilityState, ms: performance.now(), utc: new Date().toISOString() }, 8);
+    this.interrupt();
+  }
+
+  // 受信 → ゲームのハンドラー → take の完了を区別。無操作時間は測らない。
+  press(e) {
+    if (!e.isTrusted || this.app.mode !== 'game' || !this.app.input.enabled) return;
+    this.lastPress = performance.now();
+    if (!this.pending) this.pending = { id: e.pointerId, at: this.lastPress, accepted: false, updates: 0 };
+  }
+
+  accepted(e) {
+    if (this.pending?.id === e.pointerId) this.pending.accepted = true;
+  }
+
+  consumed(now) {
+    this.lastTake = now;
+    if (this.pending?.accepted) this.pending = null;
+  }
+
+  begin(now) {
+    const a = this.app;
+    this.phase = 'frame';
+    if (a.mode !== 'game' || a.paused || a.hidden || a.ctxLost) {
+      this.interrupt();
+      return;
+    }
+    if (this.previous != null && now - this.previous >= GAP_MS) {
+      this.record('loop-gap', { fromMs: this.previous, gapMs: now - this.previous });
+    }
+    this.previous = now;
+    if (this.fpsStart == null) this.fpsStart = now;
+    else this.frames++;
+    if (now - this.fpsStart >= 1000) {
+      this.fps = Math.round(10000 * this.frames / (now - this.fpsStart)) / 10;
+      this.fpsStart = now;
+      this.frames = 0;
+    }
+  }
+
+  updated(now) {
+    this.updatedAt = now;
+    const p = this.pending;
+    if (!p || p.reported) return;
+    p.updates++;
+    if (p.updates >= 3 && now - p.at >= INPUT_MS) {
+      p.reported = true;
+      this.record('input-stall', { waitMs: now - p.at });
+    }
+  }
+
+  // 描画関数の正常終了を待つ。通知や Renderer の生成だけでは再描画としない。
+  drawn(ms) {
+    this.drawnAt = ms;
+    if (this.restoredAt == null) return;
+    const restoredMs = this.restoredAt;
+    this.restoredAt = null;
+    this.record('webgl-redrawn', { ms, restoredMs, delayMs: ms - restoredMs });
+  }
+
+  finish() {
+    this.phase = 'idle';
+    this.lastError = null;
+    if (this.previous != null && (!this.sample || this.previous - this.sample.ms >= 1000)) {
+      this.sample = this.snapshot();
+    }
+  }
+
+  exception(error, phase = this.phase) {
+    const message = String(error?.message ?? error).slice(0, 200);
+    const type = phase === 'render' ? 'render-error' : 'frame-error';
+    if (this.lastError === type + message) return;
+    this.lastError = type + message;
+    this.record(type, { phase, message, stack: String(error?.stack ?? '').slice(0, 800) });
+  }
+
+  snapshot() {
+    const a = this.app, g = a.game, i = a.input, h = a.hud, gl = a.renderer?.gl;
+    const p = this.pending;
+    let contextLost = null;
+    try { contextLost = gl?.isContextLost() ?? null; } catch { /* 復旧中の状態は不明 */ }
+    return {
+      utc: new Date().toISOString(), ms: performance.now(), mode: a.mode, screen: a.screens?.cur ?? null,
+      scene: g?.S?.m?.mode ?? g?.o?.mode ?? null, phase: this.phase, step: g?.S?.t ?? null,
+      paused: a.paused, hidden: a.hidden, alive: g?.p?.alive ?? null, intro: g?.intro ?? null,
+      updatedAt: this.updatedAt, drawnAt: this.drawnAt, fps: this.fps, fpsLimit: a.settings.fps,
+      canvas: [a.canvas.width, a.canvas.height], stage: [a.stage.w, a.stage.h],
+      webgl: { lost: a.ctxLost, contextLost },
+      input: { enabled: i.enabled, pointers: i.ptr.size, held: i.hold.size, queue: i.edges.length,
+        lastPress: this.lastPress, lastTake: this.lastTake, diag: { ...i.diag },
+        pending: p ? { at: p.at, accepted: p.accepted, updates: p.updates } : null },
+      hud: { visible: !!h.on, deploy: !!h.deployOn, fade: Number(a.fadeEl.style.opacity || 0) },
+      audio: { state: a.audio.ctx?.state ?? 'uninitialized', suspended: !!a.audio.suspended },
+    };
+  }
+
+  record(type, detail) {
+    append(this.records, { ...this.build, type, detail, before: this.sample, state: this.snapshot(),
+      visibility: this.visibility.slice() }, 16);
+  }
+
+  report() {
+    return { ...this.build, current: this.snapshot(), sample: this.sample,
+      visibility: this.visibility.slice(), records: this.records.slice() };
+  }
+}
+
+@@@@ FILE src/app/game.js text 281382
 // 1回の試合: エンジンを進め、入力を命令にし、出来事を音・効果・HUDへ。カメラ（一人称）と描画。
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
@@ -1168,13 +1313,18 @@ export class Match {
     } else this.r.setMap(this.w, this.def, this.S);
   }
   destroy() { if (this.app.input.onDragMenu) this.app.input.onDragMenu = null; if (this.wf) { this.wf.dispose(); this.wf = null; } if (this.wv) { this.wv.dispose(); this.wv = null; } if (this.wair) { this.wair.dispose(); this.wair = null; } if (this.wghost) { this.wghost.dispose(); this.wghost = null; } this.place = null; if (this.hud.placeUI) this.hud.placeUI(null); if (this.wfall) { this.wfall.dispose(); this.wfall = null; } if (this.au.vehStopAll) this.au.vehStopAll(); this.hud.warMarks(null); this.hud.deploy(null); this.r.clearMap(); this.fx.clear(); this.av.dispose(); this.fx.dispose(); this.vm.dispose(); this.au.occluder = null; this.au.ambience(false); this.au.stopMusic(1.5); this.au.loop('heart', false, { fade: 0.3 }); this.au.setHurt(0); }
-  rebind(r) {
+  rebind(r, restored = false) {
+    // 喪失で旧リソースは無効。旧 renderer 専用のフックごと参照を放し、新しい GL で delete しない。
+    if (restored) {
+      this.av = this.fx = this.vm = null;
+      this.wf = this.wv = this.wair = this.wghost = this.wfall = null;
+    }
     if (r) { if (this.av) { this.av.dispose(); this.fx.dispose(); this.vm.dispose(); } this.r = r; this.av = new ActorView(r); this.fx = new FX(r); this.vm = new ViewModel(r, this.av); this.fx.blood = this.app.settings.blood !== false; { const g = gfxOf(this.app.settings); this.fx.amount = { low: 0.5, normal: 1, high: 1.5 }[g.fx] || 1; this.fx.shells = g.shells !== false; } this.av.hidden.add(this.p.id); this.vm.setColors(this.av.look(this.p).pal.slice(3, 6), [0.02, 0.02, 0.025]); this.fx.onClink = (x, y, z) => this.au.sfx('shell', [x, y, z], { vol: 0.35 }); }
     this._setWorld();
   }
   applySettings() { this.fx.blood = this.app.settings.blood !== false; }
   // 止まっている間の描き直し（画面の大きさが変わったときなど）
-  redraw() { try { this._render(0, { lookDX: 0, lookDY: 0, edges: [] }); } catch (e) { console.warn('redraw', e); } }
+  redraw() { try { this._render(0, { lookDX: 0, lookDY: 0, edges: [] }); } catch (e) { this.app.diagnostics?.exception(e, 'render'); console.warn('redraw', e); } }
 
   // ---- 1こま
   frame(dt, fo = {}) {
@@ -1213,6 +1363,7 @@ export class Match {
     // 車の上に立っている間に車が回った分、見ている向きも回す（12-04 03:40。体は engine が回す）
     if (this.p && this.p.rideTurn) { this.yaw += this.p.rideTurn; this.p.rideTurn = 0; }
     const tE = performance.now();
+    if (n) app.diagnostics?.updated(tE);
     // 描くのは「1ステップ前とこのステップの間」（こまの速さとエンジンの 60 回/秒 がずれても、動きがカクつかない）
     this._alpha = Math.max(0, Math.min(1, this.acc / step0));
     if (hostNet) this.netAfterSteps(ev);
@@ -1236,8 +1387,10 @@ export class Match {
       if (cover === 2) this.intro = 0; else this.intro -= dt;
       this.app.fade(Math.max(0, this.intro / 1.2));
     }
+    if (drawNow && app.diagnostics) app.diagnostics.phase = 'render';
     try { if (drawNow) this._render(dt, inp); } finally { if (keep) { ws.sx = keep[0]; ws.sy = keep[1]; ws.ry = keep[2]; ws.rp = keep[3]; } }
     const tH = performance.now();
+    if (app.diagnostics) app.diagnostics.phase = 'hud';
     this._hud(dt);
     // 1こまの時間の内訳（fps の表示に出す。重い原因を探す）: 動き（エンジン、こまあたり）・回数・出来事（音・効果）・描く・HUD
     { const P = this.prof || (this.prof = { sim: 0, n: 0, ev: 0, rd: 0, hud: 0 }), k = 0.1, tN = performance.now();
@@ -3244,6 +3397,7 @@ export class Match {
       vm: fp ? { fov: (st.vmFov || 54) * DEG, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
   }
   // 撃ち合いの熱（0..1）: 近くの銃声・かすめた弾・当たった・爆発で上がり、14秒ほどで冷める
   _heatUp(k) { this.heat = Math.min(1, (this.heat || 0) + k); }
@@ -3857,6 +4011,7 @@ export class Match {
     const f = { dt, cam, rect: R, bg: [0.008, 0.01, 0.012], lights, ambMin: gunTab ? 0.5 : 0.32, fogMul: 0, post: { vig: 0.45, exposure: gunTab ? 1.25 : 1.05 } };
     f.draw = () => draw(f);
     r.renderStudio(f);
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
     return true;
   }
   // レンジファインダー: 構えている間、狙った所（地面・建物・物）までの距離（m）。1 秒に 6 回はかる
@@ -4097,8 +4252,9 @@ export function glintSize(d, px, k = 1, lens = GLINT.lens, pxB = px) {
   return { core, halo };
 }
 
-@@@@ FILE src/app/main.js text 21485
+@@@@ FILE src/app/main.js text 24881
 // アプリ全体: 起動・画面の切り替え・試合の開始と終了・保存・画面の作り直し（WebGLが落ちたとき）
+import { Diagnostics } from './diagnostics.js';
 import { Stage } from '../ui/stage.js';
 import { Input, tapHooks } from '../ui/input.js';
 import { Hud } from '../ui/hud.js';
@@ -4180,6 +4336,9 @@ class App {
     this.hud.setSettings(this.settings);
     this.input = new Input(this.stage, this.stageEl, this.audio);
     this.input.setSettings(this.settings);
+    this.diagnostics = new Diagnostics(this);
+    this.input.diagnostics = this.diagnostics;
+    this.stageEl.addEventListener('pointerdown', e => this.diagnostics.press(e), { capture: true, passive: true });
     this.input.onStick = (st, dx, dy, spr, lock) => this.hud.stick(st, dx, dy, spr, lock);
     this.input.onRadial = (r) => this.hud.radial(r);
     this.input.onUnderRing = (o) => this.hud.underRing(o);
@@ -4190,6 +4349,8 @@ class App {
     await nextFrame();
     try {
       this.renderer = new Renderer(this.canvas, { gfx: gfxOf(this.settings) });
+      // 喪失中は getExtension が null を返す。使える間に確保しておく。
+      this._loseContext = this.renderer.gl.getExtension('WEBGL_lose_context');
     } catch (e) {
       this.screens.error('この端末は3D表示に対応していません。WebGL2対応のブラウザ（iPhoneはiOS 15以降のSafari）で開いてください。', String(e.message || e));
       return;
@@ -4222,22 +4383,72 @@ class App {
 
   _events() {
     document.addEventListener('visibilitychange', () => {
+      this.diagnostics.visibilityChanged();
       if (document.visibilityState === 'hidden') { this.hidden = true; if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame(); this.audio.suspend(); this._releaseWake(); }
       else { this.hidden = false; this.audio.resume(); this.last = performance.now(); if (this.net || this.mode === 'game') this._requestWake(); }
     });
+    // 背景化だけでは実行停止と決めつけない。停止通知のある区間だけを別計測する。
+    document.addEventListener('freeze', () => {
+      const loss = this._loss;
+      if (!loss || loss.freeze) return;
+      loss.freeze = { ms: performance.now(), wall: Date.now() };
+      clearTimeout(this._ctxT);
+    });
+    document.addEventListener('resume', () => {
+      const loss = this._loss;
+      if (!loss?.freeze) return;
+      const { ms, wall } = loss.freeze;
+      const pausedMs = performance.now() - ms, wallMs = Date.now() - wall;
+      loss.pausedMs += pausedMs;
+      loss.freeze = null;
+      this.diagnostics.record('webgl-suspension', { fromMs: ms, pausedMs, wallMs });
+      if (loss.requestMs == null) this._scheduleRestore(loss);
+    });
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
+      const ms = performance.now();
+      this._loss = { ms, pausedMs: 0, requestMs: null };
+      this.diagnostics.restoredAt = null;
       this.ctxLost = true; this.ctxEl.textContent = '画面を準備し直しています…'; this.ctxEl.classList.add('on');
-      this.lossTimes.push(performance.now());
+      this.lossTimes.push(ms);
+      this.diagnostics.record('webgl-lost', { ms, event: e.type, message: (e.statusMessage || '').slice(0, 200) });
+      this.diagnostics.interrupt();
+      this._scheduleRestore(this._loss);
       if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame();
-      // 12-11 10:42「出撃したら画面真っ暗」: iPhone では戻す知らせ（restored）が来ないことがある。3 秒たっても戻らなければこちらから戻すよう頼む
-      clearTimeout(this._ctxT);
-      this._ctxT = setTimeout(() => { if (!this.ctxLost) return; try { const x = this.renderer && this.renderer.gl && this.renderer.gl.getExtension('WEBGL_lose_context'); if (x) x.restoreContext(); } catch (er) { /* なし */ } }, 3000);
     });
-    this.canvas.addEventListener('webglcontextrestored', () => this._rebuildGL());
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      const ms = performance.now(), loss = this._loss;
+      clearTimeout(this._ctxT);
+      this._loss = null;
+      this.diagnostics.record('webgl-restored', { ms, lostMs: loss?.ms, requestMs: loss?.requestMs, pausedMs: loss?.pausedMs });
+      this.diagnostics.restoredAt = ms;
+      this._rebuildGL(true);
+    });
   }
+
+  _scheduleRestore(loss) {
+    clearTimeout(this._ctxT);
+    const due = loss.ms + loss.pausedMs + 3000;
+    this._ctxT = setTimeout(() => {
+      if (this._loss !== loss || loss.freeze || !this.renderer.gl.isContextLost()) return;
+      const ms = performance.now();
+      const timing = { ms, lostMs: loss.ms, pausedMs: loss.pausedMs, activeMs: ms - loss.ms - loss.pausedMs, lateMs: ms - due };
+      if (!this._loseContext) {
+        this.diagnostics.record('webgl-restore-unavailable', timing);
+        return;
+      }
+      loss.requestMs = ms;
+      try {
+        this._loseContext.restoreContext();
+        this.diagnostics.record('webgl-restore-request', timing);
+      } catch (e) {
+        this.diagnostics.record('webgl-restore-error', { ...timing, message: String(e).slice(0, 200) });
+      }
+    }, Math.max(0, due - performance.now()));
+  }
+
   // 画面が落ちたら作り直す。続けて落ちたら画質を1段下げる
-  _rebuildGL() {
+  _rebuildGL(restored = false) {
     const now = performance.now();
     this.lossTimes = this.lossTimes.filter(t => now - t < 120000);
     if (this.lossTimes.length >= 2) {
@@ -4247,12 +4458,15 @@ class App {
     }
     try {
       this.renderer = new Renderer(this.canvas, { gfx: gfxOf(this.settings) });
+      // 喪失中は getExtension が null を返す。使える間に確保しておく。
+      this._loseContext = this.renderer.gl.getExtension('WEBGL_lose_context');
       this._resize();
-      if (this.game) this.game.rebind(this.renderer);
+      if (this.game) this.game.rebind(this.renderer, restored);
+      if (restored && this.titleScene) this.titleScene.av = this.titleScene.fx = null;
       if (this.titleScene) this.titleScene.entered = false;
       this.ctxLost = false; this.ctxEl.classList.remove('on');
       if (this.game) this.game.redraw();
-    } catch (e) { console.error(e); }
+    } catch (e) { this.diagnostics.exception(e, 'render'); console.error(e); }
   }
 
   loop = (now) => {
@@ -4269,19 +4483,38 @@ class App {
       // オンライン・大規模戦: メニューを開いても試合は止めない（11-26 22:33。手元の操作だけ止める）
       const netRun = this.game && (this.game.net || this._liveMenu()) && !this.game.done && (this.mode === 'game' || this.mode === 'pause');
       const tf = performance.now();
+      this.diagnostics.begin(tf);
       if (netRun) this.game.frame(dt, { input: this.mode === 'game' });
       else if (this.mode === 'game' && this.game && !this.paused) this.game.frame(dt);
       else if (this.mode === 'title' || this.mode === 'menu') this.titleScene.frame(dt, this.mode === 'menu');
       // 1こまの計算の時間（描く命令を出すまで。画面の右上の fps の表示に出す）
       const cpu = performance.now() - tf; this.cpuMs = this.cpuMs ? this.cpuMs + (cpu - this.cpuMs) * 0.1 : cpu;
-      if (this._errN >= 90 && !this.ctxLost) this.ctxEl.classList.remove('on');
-      this._errN = 0;
+      // メニューなどで描画を間引いたこまを、描画例外からの回復と誤認しない。
+      if (!this._failure?.render || this.diagnostics.drawnAt >= tf) {
+        if (this._failure?.guided && !this.ctxLost) this.ctxEl.classList.remove('on');
+        this._failure = null;
+        this._errN = 0;
+      }
+      this.diagnostics.finish();
     } catch (e) {
+      const ms = performance.now();
       console.error(e); this._lastErr = String(e && e.stack || e);
-      // 毎こま例外が出て描けない（真っ暗・止まったまま）: 1 秒続いたら描き手を作り直し、それでも 3 秒続いたら理由を出して再読み込みを勧める
+      this.diagnostics.exception(e);
       this._errN = (this._errN || 0) + 1;
-      if (this._errN === 30) this._rebuildGL();
-      else if (this._errN === 90) { this.ctxEl.textContent = '表示が止まりました。画面を再読み込みしてください（' + String(e && e.message || e).slice(0, 80) + '）'; this.ctxEl.classList.add('on'); }
+      // 最初の失敗を起点に、各期限に達した最初の描画機会で一度だけ処理する。
+      const f = this._failure || (this._failure = { start: ms, render: this.diagnostics.phase === 'render' });
+      const elapsedMs = ms - f.start;
+      if (!f.rebuilt && elapsedMs >= 1000) {
+        f.rebuilt = true;
+        this.diagnostics.record('render-rebuild', { ms, elapsedMs, startMs: f.start });
+        this._rebuildGL();
+      }
+      if (!f.guided && elapsedMs >= 3000) {
+        f.guided = true;
+        this.ctxEl.textContent = '表示が止まりました。画面を再読み込みしてください（' + String(e && e.message || e).slice(0, 80) + '）';
+        this.ctxEl.classList.add('on');
+        this.diagnostics.record('render-guide', { ms, elapsedMs, startMs: f.start, shownMs: performance.now() });
+      }
     }
     if (this.settings.showFps) {
       this.fpsN++; this.fpsT += raw;
@@ -4389,6 +4622,7 @@ class App {
     this.mode = 'game'; this.paused = false;
     this.screens.hide();
     this.hud.show(true);
+    this.diagnostics.interrupt();
     this.input.reset(); this.input.enabled = true;
     this.last = performance.now();
     this._requestWake();
@@ -4448,6 +4682,7 @@ class App {
     this.screens.reset('title');
   }
   destroyGame() {
+    this.diagnostics.resetScene();
     if (this.game) { try { this.game.destroy(); } catch (e) { /* なし */ } this.game = null; }
     this.audio.stopAll();
     if (this.titleScene) this.titleScene.entered = false;
@@ -4720,7 +4955,7 @@ export function netMixin(App) {
   };
 }
 
-@@@@ FILE src/app/netgame.js text 9813
+@@@@ FILE src/app/netgame.js text 9984
 // オンラインの試合の動かし方（Match に混ぜる）。
 //  ホスト: エンジンを動かし、ゲストの入力と動作をエンジンへ渡し、写しを配る。ゲストが切れたら止めて待つ。
 //  ゲスト: エンジンは動かさず、ホストの写しを補間して表示する。自分の移動と銃（反動・弾の見た目）だけは手元で先に動かし、ホストの位置へなめらかに寄せる。
@@ -4857,6 +5092,7 @@ export function netMixin(Match) {
       if (me.melee) { me.melee.t += S.dt; if (me.melee.t >= 0.6) me.melee = null; }
       this.acc -= S.dt; n++;
     }
+    if (n) app.diagnostics?.updated(performance.now());
     if (n === 4) this.acc = 0;
     this._alpha = Math.max(0, Math.min(1, this.acc / S.dt));
     // 出来事: 手元の分＋ホストの分（自分の銃の音などは手元の分を使う）
@@ -4864,7 +5100,9 @@ export function netMixin(Match) {
     this._events(ev.filter(e => LOCAL_EV.has(e.e)).concat(hostEv));
     // 始まりの暗転（ホストの frame と同じ。描く処理の外で進める。出撃の画面ではすぐ明ける）
     if (this.intro > 0) { if (S.war && this.hud.deployOn) this.intro = 0; else this.intro -= dt; this.app.fade(Math.max(0, this.intro / 1.2)); }
+    if (app.diagnostics) app.diagnostics.phase = 'render';
     this._render(dt, inp);
+    if (app.diagnostics) app.diagnostics.phase = 'hud';
     this._hud(dt);
   };
 }
@@ -4933,7 +5171,7 @@ export function importCode(code) {
   } catch (e) { return false; }
 }
 
-@@@@ FILE src/app/scenes.js text 6256
+@@@@ FILE src/app/scenes.js text 6402
 // タイトルとメニューの背景: 射撃場の谷の草地に立つ分隊（分隊長・突撃・衛生・援護）を、ゆっくり回るカメラで写す。
 // 世界は射撃場（小さく、すぐ作れる。射撃場を選んだときにもそのまま使う）
 import { createGame, step } from '../engine/engine.js';
@@ -5031,7 +5269,9 @@ export class TitleScene {
     this.fx.update(dt);
     this.fx.lights([], () => []);
     const r = this.app.renderer;
+    if (this.app.diagnostics) this.app.diagnostics.phase = 'render';
     r.render({ cam, doors: [], lights: [], dt, post: { exposure: (r.sky ? r.sky.exposure : 1) * (this.app.settings.bright || 1), vig: dim ? 0.62 : 0.38, grade: WAR_GRADE, sat: (this.app.settings.sat ?? 1.08) * WAR_GRADE.sat }, shadows: this.app.settings.quality !== 'low' });
+    if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
   }
 }
 
@@ -10361,7 +10601,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.114';
+export const VERSION = '0.1.117';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -15945,7 +16185,7 @@ export function placeActors(S, w, def) {
   for (let i = 0; i < Math.min(2, civ.length); i++) { const [x, z] = civ[(i + S.m.resets) % civ.length]; spawnCivilian(S, w, x, z, 0, i ? 'adult' : 'staff'); }
 }
 
-@@@@ FILE src/engine/modes/war.js text 44975
+@@@@ FILE src/engine/modes/war.js text 45210
 // 大規模戦のモード。足りない人数はボット（src/war/ai.js）
 // - CONQUEST: 拠点を奪い合い、相手のチケットを 0 にする。人数で範囲が変わる（16・32・64 対）。チケットは出撃のたびに1減り、
 //   拠点を過半数持つ側が相手を（拠点の差×0.3）/秒 減らす
@@ -16201,6 +16441,9 @@ function redeploy(S, w, a, at, ev) {
   const C = CLASSES[a.warCls] || CLASSES.assault;
   Object.assign(a, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, dead: false, down: false, dbno: 0, dbnoCount: 0, hp: C.hp, maxHp: C.hp, oob: 0,
     stun: 0, flash: 0, gas: 0, tased: 0, deaf: 0, supp: 0, bleed: 0, flinch: 0, act: null, st: 0, stance: 0, vault: null, air: false, airTop: null, lean: 0, ads: 0, low: 0, adsOn: false, lowOn: false, sprint: false, sprT: 0, fat: 0, peek: null, melee: null, gest: null, spot: 0,
+    // 再出撃で前の命の潜水・酸欠・濡れを引き継がない。
+    swim: 0, dive: false, swimWl: null, swimPh: 0, wet: 0, wetH: 0, wetT: null,
+    o2: 1, underT: 0, surfT: null, drownT: 0, _drownAcc: 0, _downUnder: 0,
     inj: { arm: 0, leg: 0, head: 0 }, spawnProt: 2, stateT: 0, dmgBy: {}, lastHit: null, deployAt: null, deployed: true, drag: null, dragBy: null, dragOff: null, veh: null, seatK: 0 });
   // 向き: 敵の本陣の方（仲間の上に出た時は仲間と同じ向き）
   const eh = m.hq[1 - a.team]; a.yaw = onMate ? p.yaw : Math.atan2(eh[0] - a.x, eh[1] - a.z);
@@ -16585,7 +16828,7 @@ export default {
   },
 };
 
-@@@@ FILE src/engine/move.js text 51331
+@@@@ FILE src/engine/move.js text 51437
 import { MELEE_W, MELEE_SLOT } from './data/melee.js';
 import { groundAt, standAt, ceilAt, pushOut, raycast, STEP, CS, LH, BH, NB, levelOfY, cellType, C, leafEnd, inMap, isWallish } from './world.js';
 import { hurt, pvpDamage, breakGlass } from './combat.js';
@@ -16596,7 +16839,7 @@ import { curW, bodyHeight, curWeapon } from './actor.js';
 import { attMods, canAim } from './weapon.js';
 import { PLATE, LONG } from './data/equipment.js';
 import { FLOORS, F as FF } from './data/materials.js';
-import { heightAt, raycast as wRaycast } from '../war/world.js';
+import { bridgeFooting, heightAt, raycast as wRaycast } from '../war/world.js';
 import { shatterNear } from '../war/destruct.js';
 import { DEP, wireAt, stepWire } from './deploy.js';
 import { DRAG } from './drag.js';
@@ -16616,7 +16859,8 @@ function rideVeh(S, w, a) {
 }
 // 足もと（大規模戦は車の上も）。VT.v に乗っている車
 function floorY(S, w, a, x, z, y) {
-  const g = standAt(w, x, z, y);
+  let g = standAt(w, x, z, y);
+  if (w.bridges && a.ground && !a.air && g > -100) g = bridgeFooting(w, x, z, y, g, RADIUS);
   if (!S.war || !S.veh || !S.veh.length) { VT.v = null; return g; }
   const gv = vehTopAt(S, x, z, y, 0.05);
   if (gv > g) return gv;
@@ -33264,7 +33508,7 @@ const GAD_ICON = {
 };
 export function gearIcon(v) { return svg('0 0 24 24', GAD_ICON[v] || fill(R(6, 6, 12, 12))); }
 
-@@@@ FILE src/ui/input.js text 37229
+@@@@ FILE src/ui/input.js text 37303
 // 入力: タッチ（スティック・視点・ボタン、2本指以上の同時操作）、長押し、円形メニュー、ジャイロ、キーボードとマウス
 // タップは pointerup で判定し、続く click は捨てる（iPhoneは2本目の指に click が来ない）
 import { sprintZone } from './stick.js';
@@ -33389,6 +33633,7 @@ export class Input {
     const unlock = () => this.audio && this.audio.unlock();
     a.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
+      this.diagnostics?.accepted(e);
       if (e.pointerType === 'touch') this.touchUsed = true;
       const [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
       try { a.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
@@ -33739,6 +33984,7 @@ export class Input {
       // 長押しは「押したのを受け取ってから」の時間で（受け取りが遅れたぶんで長押しにしない）
       if (now - (p.tp ?? p.t0) >= LONG) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
     }
+    this.diagnostics?.consumed(now);
     return out;
   }
 }
@@ -34058,7 +34304,7 @@ export class LookResampler {
   pending() { return [this.cx - this.ox, this.cy - this.oy]; }
 }
 
-@@@@ FILE src/ui/screens.js text 68112
+@@@@ FILE src/ui/screens.js text 68695
 // 画面: 読み込み・タイトル・PLAY（モードと人数）・一時停止・地図（タブレット）・結果・設定。
 // 旧 HARD ENTRY の画面（作戦・対戦・訓練・ロビー・資料室）はメニューから外した（11-13 03:10・03:15 の要望）。中身は後で消す
 import { onTap } from './input.js';
@@ -34763,12 +35009,19 @@ export class Screens {
       R.push(`<div class="row"><div class="rl"><b>コールサイン</b><small>分隊の欄と結果に表示</small></div><div class="rc"><span class="nmv">${esc(a.profile.name)}</span><button class="btn small" data-a="rename">変更</button></div></div>`);
       R.push('<div class="row"><div class="rl"><b>引き継ぎコード</b><small>設定・コールサイン・装備・記録を移す</small></div><div class="rc"><button class="btn small" data-a="exp">書き出し</button><button class="btn small" data-a="imp">読み込み</button></div></div>');
       R.push('<div class="row"><div class="rl"><b>記録の消去</b></div><div class="rc"><button class="btn small danger" data-a="clr">消去</button></div></div>');
+      R.push('<div class="row"><div class="rl"><b>診断記録</b><small>再読み込みで消えます</small></div><div class="rc"><button class="btn small" data-a="diagnostics">表示・コピー</button></div></div>');
       note(`版: 互換${COMPAT} · v${VERSION}`);
     }
     body.innerHTML = R.join('');
     for (const f of binds) f();
     if (this._restoreScroll) this._restoreScroll();
     this._acts(body, {
+      diagnostics: async () => {
+        const value = JSON.stringify(a.diagnostics.report());
+        const ok = await copyText(value);
+        await textModal({ title: '診断記録', note: ok ? 'コピーしました' : '下の記録を選択してコピーしてください',
+          value, readonly: true, multiline: true, ok: '閉じる' });
+      },
       gyroPerm: async () => { const ok = await a.input.requestGyro(); this.flash(ok ? 'ジャイロ有効' : '許可されませんでした'); },
       editHud: () => a.editHud(() => this._settings('hud')),
       rename: async () => { const v = await textModal({ title: 'コールサイン', value: a.profile.name, maxLength: 12, validate: (t) => t.trim() ? '' : '入力してください' }); if (v) { a.profile.name = v.trim().slice(0, 12); a.saveProfile(); this._settings('etc'); } },
@@ -43574,7 +43827,7 @@ export function vehAmmo(S, a, ev) {
   return true;
 }
 
-@@@@ FILE src/war/world.js text 27773
+@@@@ FILE src/war/world.js text 28658
 // 大規模戦 の世界: 地形（hs m ごとの高さの格子）＋箱（壁・床・屋根・塀・岩など。材質と耐久つき）＋坂の板（階段）＋円柱（木・柱）。
 // G m の格子（引き出し）で引く。弾・視線（raycast）・足もと（groundAt）・天井（ceilAt）・体の押し出し（pushOut）はみなここ。
 // 0.5m のマスの建物（engine/world.js）とは別物。engine/world.js の関数は w.war のときここへ回す。
@@ -43755,6 +44008,25 @@ function cellOfXZ(ww, x, z) {
   const i = Math.floor(x / G), j = Math.floor(z / G);
   if (i < 0 || j < 0 || i >= ww.GW || j >= ww.GD) return -1;
   return j * ww.GW + i;
+}
+
+// 岸の横勾配で橋の端が浮く所では、足が橋に掛かった分だけ岸から橋面へつなぐ。
+// 橋の長手方向の外側だけを扱い、橋下・側面からは橋面を拾わない。
+export function bridgeFooting(ww, x, z, y, ground, radius) {
+  for (const b of ww.bridges) {
+    if (z < b.z0 || z > b.z1 || (x >= b.x0 && x <= b.x1)) continue;
+    const edge = x < b.x0 ? b.x0 : b.x1;
+    const distance = Math.abs(x - edge);
+    if (distance >= radius) continue;
+    for (const id of ww.cellRamp[cellOfXZ(ww, edge, z)]) {
+      const r = ww.ramps[id];
+      if (r.dead || r.kind !== 'bridge' || z < r.z0 || z > r.z1 || (edge !== r.x0 && edge !== r.x1)) continue;
+      const deck = rampH(r, edge, z);
+      const h = ground + (deck - ground) * (1 - distance / radius);
+      if (h > ground && h <= y + STEP + 0.02) return h;
+    }
+  }
+  return ground;
 }
 
 // 足もとの高さ: y（足の高さ）から STEP 以内で上にある、いちばん高い面（地形・箱の上面・坂）。なければ -100
@@ -44055,7 +44327,7 @@ export function los(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 15893
+@@@@ FILE tests/README.md text 24933
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -44198,6 +44470,976 @@ node tests/t09-touch.mjs
 
 既存の矢印の交差・取消は `node tests/t07.mjs` のT07-15〜26、実際の走行・席移動・降車は標準試験SP-079で確認する。旧2,200 ms条件の別集計も残す。
 
+## T10 暗転記録
+
+[診断の設計・取得方法と4種類の模擬障害](t10.md)を参照。ビルド後に `node tests/t10.mjs` と `node tests/t10-normal.mjs` を実行する。標準115件のSP-071・SP-112も従来どおり実行する。
+
+## T11 描画復帰
+
+`node tools/build.mjs` の後に `node tests/t11.mjs` を実行する。標準115件の外で、通常描画のChromium、844×390横、シード7の射撃場を使う。結果は毎回 `test-results/T11/run-*/results.json` に保存する。失敗時も、その時点の診断を残す。SP-071とSP-112は標準コマンドで別途実行する。
+
+| ケース | 判定 |
+|---|---|
+| 連続例外（30、15 fps設定） | 最初の例外から1,000 ms・3,000 msに達した最初の描画機会で再構築・案内。各試行時刻と直前のこま、実際の再構築呼び出し、描画器の交換、案内の文面・表示と正常描画後の消去を照合する |
+| WebGL自動復帰 | 試験側から復帰を要求せず、喪失通知から2,750〜3,250 msでアプリが1回だけ要求。ブラウザの復帰通知から5,000 ms以内に描画関数が正常終了 |
+| WebGL停止併用 | `freeze` と `resume` の通知を模擬し、その間はCDPのデバッガでページのJavaScriptを3.5秒停止。停止時間を別記し、実行可能時間・再描画は自動復帰と同じ判定 |
+| WebGL早期復帰 | 喪失通知の400 ms後に試験側から復帰を促す。通知後5,000 ms以内に再描画し、通常の要求期限を過ぎてもアプリから重複要求がない |
+
+- [T10の取得方法](t10.md#取得)で取得する。時刻はページ内の単調時計（ms）。記録にはUTCとステップも含む。`render-rebuild` と `render-guide` の `startMs` は初回失敗、`ms` はその回の失敗検知、`shownMs` は案内を表示した時刻。再構築中の描き直しは次の描画機会に数えない。
+- `webgl-lost` → `webgl-restore-request` → `webgl-restored` → `webgl-redrawn` の順に各記録の `detail.ms` を読む。要求は実際の拡張API呼び出しと、復帰通知はブラウザイベントと、再描画は描画関数の正常終了と照合する。早期復帰では要求がない。拡張がなければ `webgl-restore-unavailable`、呼び出し例外は `webgl-restore-error` として区別する。
+- `webgl-suspension` の `pausedMs` は停止通知から再開通知までの単調時計の差、`wallMs` は端末時計の差。要求時の `activeMs` は喪失からの経過時間から通知された停止区間を除いた値。`lateMs` は要求予定時刻との差。背景化やタイマー遅延だけでOS停止時間を推定しない。通知のない端末停止と実際の画面表示は実機で録画・時刻と照合する。
+- 各ケースでGLエラーなし、WebGL関連の警告0件を確認する。注入した例外以外の警告・エラーも失敗とする。OSによる実際の喪失や過去の暗転原因は、この模擬試験だけでは判定できない。
+
+## T12 性能計測
+
+[登録条件・実機手順・記録項目](t12.md)と[実機記録票](t12-phone.txt)を参照。ビルド後に `node tests/t12-clock.mjs` と `node tests/t12.mjs` を実行する。既存115件とは別集計。ゲーム本体の処理時間は従来どおり標準試験のSP-022／023を使う。
+
+## T13・T14　人数別の処理時間
+
+[標準環境](#新しい環境)を用意して、リポジトリのルートで `node tests/t13-t14.mjs` を単独で実行する。標準115件とは別に、T13の64人を3回、続いてT14の128人を3回、毎回新しいNode.jsプロセスで直列に測る。全体試験や他のベンチマークは同時に実行しない。
+
+- SP-022／023と同じRIVERBEND、コンクエスト、全員ボット、シード3。描画なし。各回、最初の7,200ステップ（ゲーム内2分）を予熱し、直後の3,600ステップ（ゲーム内1分）にかかった実時間を計測する。エンジンの刻みは1/60秒。試合生成と予熱は判定時間に含めない。
+- T13は各回6 ms未満、T14は各回12 ms未満。丸め前の値で判定するため、総時間をそれぞれ21,600 ms、43,200 msと比較し、等しい場合も不合格にする。各人数で3回すべての合格が必要。3回平均は比較用で、全体試験のSP-022／023は3回に含めない。
+- 実行ごとに `test-results/T13-T14/run-*/results.json` を作成し、各回の終了時に追記内容を保存する。`complete` は全6回の完走、`automaticPass` は処理時間の判定。環境差は `differences`、T12との差は `deltaMs` と `deltaPercent`、最遅回の余裕は `minMargin`（ms/ステップ）。[T12の基準値](baselines/T12-0.1.116.json)は総時間から丸めずに換算する。
+- G12の対象は本人のiPhone 17 Proのみ。[T12の実機手順](t12.md)に沿って両人数で各30分のFPS、発熱、電池を別途記録する。自動計測で§3の合否は判定できない。
+
+[0.1.116の独立6回の結果](baselines/T13-T14-0.1.116.json)はT12直後のゲーム本体での実測。将来の試行でも上書きせず、別の実行記録と比較する。
+
+## T15・T16水と地形
+
+標準115件のID・判定を維持し、次の3本を順番に実行する。1本目は追加経路、2本目は物理変更時の性能回帰、3本目は既存移動試験を含む全体試験。単体だけを確認するときは `node tests/unit/run.mjs` を使う。
+
+```sh
+node tests/t15-t16.mjs
+node tests/t13-t14.mjs
+node tests/run_all.mjs
+```
+
+追加経路はRIVERBENDのコンクエストで1ケースごとに新規試合を作成し、開始位置から1/60秒ずつ入力を再生する。地形は共通。水の基本80件は各群で試合シード1〜20。車上は味方に運転入力を与え、他の行動は止める。結果は `test-results/T15-T16/run-*/results.json` に別々に保存する。`ms` は試合準備後の実行時間、`steps` は進んだステップ数。完走は `complete`、各経路は `ok`、各不一致の最初の状態は `issues` で確認する。1件でも不一致なら終了コード1。
+
+### T15の経路
+
+| 区分 | 回数 | 経路と確認点 |
+|---|---:|---|
+| 浅瀬 | 20 | z=410・575・850・1170の各中央と±1、±2 m。東西交互に両岸を渡り、濡れ・接地・泳ぎへの誤移行・HP・酸素を確認 |
+| 深水 | 20 | 川中心のz=645〜654、755〜764から水面移動、潜水、浮上、再潜水で酸欠死。本陣に再出撃した瞬間と1秒後の状態まで追う |
+| 橋上 | 20 | z=700・1000の各中央と±1、±2 mを両方向。橋の3 m手前から対岸3 m先まで。接地、高さ変化、入水の有無を検査 |
+| 橋下 | 20 | 両橋の川中心と左右0.5、1 mを南北両方向。中央の9 m手前から9 m先へ、中央で潜水を解除。無傷で通過し酸素回復 |
+| 連続潜水 | 20 | 同じ水路を潜り続ける。水面下で酸素が尽きてからの溺水、通過後の浮上・回復まで確認 |
+| 橋脚 | 2 | 両橋の中心から東の橋脚へ潜水。手前0.30±0.02 mで止まり、後退で1 m超離脱 |
+| 橋上追加 | 8＋12 | z=1000の±3、±4 mを両方向に歩き、±2、±3、±4 mを両方向に走る |
+
+全ステップでHP0以下の生存、座標・酸素・生死状態の不整合を検査。横断は進行方向に毎秒0.1 m超の変位と規定ステップ内の終点到達を両方要求。深水は水面を3秒間で2.5 m超移動すること。橋脚は衝突すべき実体で、開いた水路と分ける。車両は既存の [war_swim](unit/war_swim.test.mjs) と [war_vehicles](unit/war_vehicles.test.mjs) で渡渉限界・浮航・濡れ・橋の通過などを確認する。
+
+### T16の経路
+
+| 区分 | 対象と判定 |
+|---|---|
+| 階段・屋上 | [war_stairs](unit/war_stairs.test.mjs) のシード3・7。全階段棟を1階から最上階まで往復し、共同住宅・事務所は屋上の階段室を出て戻る。高さ、到達、急な位置変化、強制的なかがみも検査 |
+| 勾配屋根 | [war_roof](unit/war_roof.test.mjs) の棟越え・姿勢に加え、住宅4のx=759、z=691.65から北へ伏せ移動。棟z=687、軒先z=681.55まで接地を追い、軒を越えたら落下と着地を検査 |
+| 斜面 | [war_jump](unit/war_jump.test.mjs) の上り跳躍に加え、東岸z=420、x≒779.04から東へ8 m上り、停止後3秒間の滑りが1 cm未満、同じ経路を下る間も接地 |
+| 窓 | [vault](unit/vault.test.mjs) の通過・阻止に加え、住宅4のガラス140の南0.85 mから北へ乗り越え、破損・室内着地・静止を検査 |
+| 車上 | 既存の車上移動に加え、味方の軽車両前方から乗り上げ、直進後に左右それぞれ旋回。移動6 m超・回転0.1 rad超・車体に対するずれ0.4 m未満・向きの差0.01 rad未満を検査 |
+
+@@@@ FILE tests/baselines/T12-0.1.116.json text 15575
+{
+  "base": "ecdbbffc05a44c4e9d456089ae1ed438e02272b2",
+  "version": "0.1.116",
+  "compat": 9,
+  "build": "3d36e772fe",
+  "target": {
+    "device": "本人のiPhone 17 Pro",
+    "status": "未計測",
+    "runs": null,
+    "internalMemoryBytes": null,
+    "internalTemperatureC": null,
+    "batteryPercent": null
+  },
+  "node": {
+    "start": "2026-12-16T08:30:43.003Z",
+    "commit": "0cd31a0b12aea8861323016b8fbb751e3b87c285",
+    "command": "node tests/run_all.mjs",
+    "os": "Linux 6.18.64 x64 #1 SMP Fri Nov 20 00:21:14 UTC 2026",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "available": 2,
+    "node": "v24.22.3",
+    "workers": 1,
+    "seed": 3,
+    "warmupSteps": 7200,
+    "values": [
+      {
+        "id": "SP-022",
+        "group": "自動の試合",
+        "name": "コンクエスト 32 vs 32: 1ステップ 6ms 未満（作業環境の Node・撃ち合いの最中）",
+        "ok": true,
+        "detail": "2.37ms・1分のキル22",
+        "timing": {
+          "ms": 8540,
+          "steps": 3600
+        },
+        "msPerStep": 2.3722222222222222
+      },
+      {
+        "id": "SP-023",
+        "group": "自動の試合",
+        "name": "コンクエスト 64 vs 64: 1ステップ 12ms 未満（作業環境の Node・撃ち合いの最中）",
+        "ok": true,
+        "detail": "4.99ms・1分のキル30",
+        "timing": {
+          "ms": 17973,
+          "steps": 3600
+        },
+        "msPerStep": 4.9925
+      }
+    ]
+  },
+  "instrumented": {
+    "machine": {
+      "start": "2026-12-16T08:46:24.549Z",
+      "commit": "dff861d9df8fadba5c968fdc03c10df2490a16a4",
+      "command": "node tests/t12.mjs",
+      "os": "Linux 6.18.64 x64 #1 SMP Fri Nov 20 00:21:14 UTC 2026",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logical": 3,
+      "available": 2,
+      "node": "v24.22.3",
+      "playwright": "1.62.1",
+      "browserPath": "/usr/bin/chromium",
+      "workers": 1,
+      "deviceScaleFactor": 1,
+      "sizes": [
+        {
+          "w": 844,
+          "h": 390
+        }
+      ],
+      "seeds": {
+        "browser": 7
+      },
+      "browser": "156.0.8078.79",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "protocol": {
+      "schema": "T12.1",
+      "map": "riverbend",
+      "wmode": "conquest",
+      "seed": 7,
+      "team": 0,
+      "sizes": {
+        "medium": 64,
+        "large": 128
+      },
+      "minutes": 30
+    },
+    "complete": true,
+    "runs": [
+      {
+        "players": 64,
+        "logs": [],
+        "data": {
+          "config": {
+            "schema": "T12.1",
+            "map": "riverbend",
+            "wmode": "conquest",
+            "seed": 7,
+            "team": 0,
+            "sizes": {
+              "medium": 64,
+              "large": 128
+            },
+            "minutes": 30
+          },
+          "build": {
+            "version": "0.1.116",
+            "compat": 9,
+            "hash": "3d36e772fe",
+            "built": "2026-12-16T08:46:17.797Z"
+          },
+          "session": {
+            "size": "medium",
+            "actors": 64,
+            "seed": 7,
+            "map": "riverbend",
+            "mode": "conquest",
+            "team": 0,
+            "startStep": 40,
+            "startMs": 14061.60000000149,
+            "utc": "2026-12-16T08:46:41.387Z",
+            "viewport": [
+              844,
+              390
+            ],
+            "dpr": 1,
+            "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "quality": "low",
+            "fps": 30,
+            "scale": 1,
+            "autoRes": true,
+            "showFps": false,
+            "internalMemoryBytes": null,
+            "internalTemperatureC": null,
+            "batteryPercent": null
+          },
+          "end": {
+            "reason": "automation",
+            "ms": 50997.39999999851,
+            "utc": "2026-12-16T08:47:32.385Z"
+          },
+          "events": [],
+          "pendingPresses": 0,
+          "buckets": [
+            {
+              "fromMs": 0,
+              "toMs": 50997.300000000745,
+              "steps": 184,
+              "draws": 48,
+              "deployFrames": 0,
+              "vehicleFrames": 0,
+              "spawns": 1,
+              "damageCalls": 0,
+              "changed": 0,
+              "resolution": {
+                "844x390@0": 48
+              },
+              "samples": {
+                "drawGapMs": {
+                  "n": 47,
+                  "mean": 1083.6851063829629,
+                  "p50": 1090,
+                  "p95": 1948.800000000745,
+                  "p99": 2159.400000002235,
+                  "max": 2159.400000002235
+                },
+                "frameCpuMs": {
+                  "n": 48,
+                  "mean": 37.94583333345751,
+                  "p50": 28.200000002980232,
+                  "p95": 89.5,
+                  "p99": 156.69999999925494,
+                  "max": 156.69999999925494
+                },
+                "simMs": {
+                  "n": 48,
+                  "mean": 14.845833333131546,
+                  "p50": 7.700000002980232,
+                  "p95": 53.899999998509884,
+                  "p99": 141.89999999850988,
+                  "max": 141.89999999850988
+                },
+                "aiMs": {
+                  "n": 48,
+                  "mean": 6.8666666662320495,
+                  "p50": 2.600000001490116,
+                  "p95": 26.399999998509884,
+                  "p99": 87.79999999701977,
+                  "max": 87.79999999701977
+                },
+                "movementMs": {
+                  "n": 48,
+                  "mean": 5.083333333488554,
+                  "p50": 2.099999997764826,
+                  "p95": 11.799999997019768,
+                  "p99": 52.20000001043081,
+                  "max": 52.20000001043081
+                },
+                "renderMs": {
+                  "n": 48,
+                  "mean": 15.168750000419095,
+                  "p50": 8.5,
+                  "p95": 46.400000002235174,
+                  "p99": 67.70000000298023,
+                  "max": 67.70000000298023
+                },
+                "damageCallMs": {
+                  "n": 0,
+                  "mean": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "max": null
+                },
+                "pressToTakeMs": {
+                  "n": 4,
+                  "mean": 877.6749999998137,
+                  "p50": 991.7000000029802,
+                  "p95": 1315.8999999985099,
+                  "p99": 1315.8999999985099,
+                  "max": 1315.8999999985099
+                }
+              },
+              "objects": {
+                "actors": 64,
+                "boxes": 33560,
+                "items": 0
+              },
+              "ms": 50997.300000000745,
+              "drawFps": 0.94122630021588,
+              "over50": 44
+            }
+          ]
+        },
+        "exportChecked": true
+      },
+      {
+        "players": 128,
+        "logs": [],
+        "data": {
+          "config": {
+            "schema": "T12.1",
+            "map": "riverbend",
+            "wmode": "conquest",
+            "seed": 7,
+            "team": 0,
+            "sizes": {
+              "medium": 64,
+              "large": 128
+            },
+            "minutes": 30
+          },
+          "build": {
+            "version": "0.1.116",
+            "compat": 9,
+            "hash": "3d36e772fe",
+            "built": "2026-12-16T08:46:17.797Z"
+          },
+          "session": {
+            "size": "large",
+            "actors": 128,
+            "seed": 7,
+            "map": "riverbend",
+            "mode": "conquest",
+            "team": 0,
+            "startStep": 46,
+            "startMs": 9785.699999999255,
+            "utc": "2026-12-16T08:47:48.043Z",
+            "viewport": [
+              844,
+              390
+            ],
+            "dpr": 1,
+            "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+            "quality": "low",
+            "fps": 30,
+            "scale": 1,
+            "autoRes": true,
+            "showFps": false,
+            "internalMemoryBytes": null,
+            "internalTemperatureC": null,
+            "batteryPercent": null
+          },
+          "end": {
+            "reason": "automation",
+            "ms": 45032.900000002235,
+            "utc": "2026-12-16T08:48:33.076Z"
+          },
+          "events": [],
+          "pendingPresses": 0,
+          "buckets": [
+            {
+              "fromMs": 0,
+              "toMs": 45032.70000000298,
+              "steps": 190,
+              "draws": 48,
+              "deployFrames": 0,
+              "vehicleFrames": 0,
+              "spawns": 1,
+              "damageCalls": 0,
+              "changed": 0,
+              "resolution": {
+                "844x390@0": 48
+              },
+              "samples": {
+                "drawGapMs": {
+                  "n": 47,
+                  "mean": 956.155319148952,
+                  "p50": 977,
+                  "p95": 1216.199999999255,
+                  "p99": 1665.6000000014901,
+                  "max": 1665.6000000014901
+                },
+                "frameCpuMs": {
+                  "n": 48,
+                  "mean": 46.949999999798216,
+                  "p50": 42.600000001490116,
+                  "p95": 93.10000000149012,
+                  "p99": 110.19999999925494,
+                  "max": 110.19999999925494
+                },
+                "simMs": {
+                  "n": 48,
+                  "mean": 20.6333333333799,
+                  "p50": 14.599999997764826,
+                  "p95": 51.400000002235174,
+                  "p99": 70.69999999925494,
+                  "max": 70.69999999925494
+                },
+                "aiMs": {
+                  "n": 48,
+                  "mean": 8.195833333069459,
+                  "p50": 5.5,
+                  "p95": 33.50000000372529,
+                  "p99": 51.100000005215406,
+                  "max": 51.100000005215406
+                },
+                "movementMs": {
+                  "n": 48,
+                  "mean": 8.572916667365158,
+                  "p50": 5.800000000745058,
+                  "p95": 33.29999998956919,
+                  "p99": 41.80000000447035,
+                  "max": 41.80000000447035
+                },
+                "renderMs": {
+                  "n": 48,
+                  "mean": 13.949999999875823,
+                  "p50": 7.899999998509884,
+                  "p95": 43.79999999701977,
+                  "p99": 54.79999999701977,
+                  "max": 54.79999999701977
+                },
+                "damageCallMs": {
+                  "n": 0,
+                  "mean": null,
+                  "p50": null,
+                  "p95": null,
+                  "p99": null,
+                  "max": null
+                },
+                "pressToTakeMs": {
+                  "n": 4,
+                  "mean": 927.1500000003725,
+                  "p50": 919,
+                  "p95": 980,
+                  "p99": 980,
+                  "max": 980
+                }
+              },
+              "objects": {
+                "actors": 128,
+                "boxes": 33560,
+                "items": 0
+              },
+              "ms": 45032.70000000298,
+              "drawFps": 1.0658921183938965,
+              "over50": 45
+            }
+          ]
+        },
+        "exportChecked": true
+      }
+    ],
+    "destruction": [
+      {
+        "id": 2,
+        "kind": "shop",
+        "warmup": true,
+        "ms": 6.189554000000044,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 4,
+        "kind": "house",
+        "warmup": false,
+        "ms": 5.660807000000204,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 6,
+        "kind": "house",
+        "warmup": false,
+        "ms": 5.497947000000295,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 7,
+        "kind": "shop",
+        "warmup": false,
+        "ms": 4.226846999999907,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 8,
+        "kind": "house",
+        "warmup": false,
+        "ms": 3.4610109999998713,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 9,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.9288470000001325,
+        "step": 0,
+        "chunks": 2,
+        "down": true
+      },
+      {
+        "id": 10,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.4339890000001105,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 15,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.3486840000000484,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 16,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.172074000000066,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 19,
+        "kind": "shop",
+        "warmup": false,
+        "ms": 1.5212480000000141,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 23,
+        "kind": "chapel",
+        "warmup": false,
+        "ms": 1.604229999999916,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 25,
+        "kind": "shop",
+        "warmup": false,
+        "ms": 1.6457309999996141,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 28,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.6299479999997857,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 29,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.8043240000001788,
+        "step": 0,
+        "chunks": 2,
+        "down": true
+      },
+      {
+        "id": 30,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.7267799999999625,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 31,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.9148769999997057,
+        "step": 0,
+        "chunks": 2,
+        "down": true
+      },
+      {
+        "id": 33,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.7932479999999487,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 34,
+        "kind": "bungalow",
+        "warmup": false,
+        "ms": 1.8905509999999595,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 38,
+        "kind": "shop",
+        "warmup": false,
+        "ms": 1.863611000000219,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      },
+      {
+        "id": 40,
+        "kind": "house",
+        "warmup": false,
+        "ms": 1.680391000000327,
+        "step": 0,
+        "chunks": 2,
+        "down": true
+      },
+      {
+        "id": 41,
+        "kind": "bungalow",
+        "warmup": false,
+        "ms": 1.6418749999998,
+        "step": 0,
+        "chunks": 1,
+        "down": true
+      }
+    ],
+    "collapseMs": {
+      "n": 20,
+      "mean": 2.272351000000003,
+      "p95": 5.497947000000295,
+      "max": 5.660807000000204
+    }
+  }
+}
+
+@@@@ FILE tests/baselines/T13-T14-0.1.116.json text 3766
+{
+  "machine": {
+    "start": "2026-12-16T09:14:04.810Z",
+    "commit": "360f8dadf7d44f222c1b4161a52b3135149b53d1",
+    "command": "node tests/t13-t14.mjs",
+    "os": "Linux 6.18.64 x64 #1 SMP Fri Nov 20 00:21:14 UTC 2026",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical": 3,
+    "available": 2,
+    "node": "v24.22.3",
+    "playwright": "1.62.1",
+    "browserPath": "/usr/bin/chromium",
+    "workers": 1,
+    "deviceScaleFactor": 1,
+    "sizes": [],
+    "seeds": {
+      "performance": 3
+    }
+  },
+  "differences": [],
+  "version": "0.1.116",
+  "compat": 9,
+  "options": {
+    "mode": "war",
+    "map": "riverbend",
+    "wmode": "conquest",
+    "seed": 3,
+    "roster": []
+  },
+  "warmup": 7200,
+  "steps": 3600,
+  "repeats": 3,
+  "device": {
+    "name": "本人のiPhone 17 Pro",
+    "section3": "未計測"
+  },
+  "tasks": [
+    {
+      "task": "T13",
+      "reference": "SP-022",
+      "size": "medium",
+      "players": 64,
+      "limit": 6,
+      "t12": 2.3722222222222222,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 14008,
+          "start": "2026-12-16T09:14:04.947Z",
+          "warmupMs": 10421,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8443,
+          "kills": 22,
+          "msPerStep": 2.3452777777777776,
+          "ok": true,
+          "deltaMs": -0.02694444444444466
+        },
+        {
+          "trial": 2,
+          "pid": 14029,
+          "start": "2026-12-16T09:14:25.617Z",
+          "warmupMs": 11708,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8934,
+          "kills": 22,
+          "msPerStep": 2.4816666666666665,
+          "ok": true,
+          "deltaMs": 0.10944444444444423
+        },
+        {
+          "trial": 3,
+          "pid": 14036,
+          "start": "2026-12-16T09:14:47.936Z",
+          "warmupMs": 10541,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8658,
+          "kills": 22,
+          "msPerStep": 2.405,
+          "ok": true,
+          "deltaMs": 0.03277777777777757
+        }
+      ],
+      "passed": 3,
+      "mean": 2.410648148148148,
+      "deltaPercent": 1.6198282591725288,
+      "spread": 0.1363888888888889,
+      "minMargin": 3.5183333333333335
+    },
+    {
+      "task": "T14",
+      "reference": "SP-023",
+      "size": "large",
+      "players": 128,
+      "limit": 12,
+      "t12": 4.9925,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 14056,
+          "start": "2026-12-16T09:15:08.827Z",
+          "warmupMs": 12443,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16465,
+          "kills": 30,
+          "msPerStep": 4.573611111111111,
+          "ok": true,
+          "deltaMs": -0.41888888888888864
+        },
+        {
+          "trial": 2,
+          "pid": 14088,
+          "start": "2026-12-16T09:15:39.396Z",
+          "warmupMs": 12792,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 17389,
+          "kills": 30,
+          "msPerStep": 4.830277777777778,
+          "ok": true,
+          "deltaMs": -0.16222222222222182
+        },
+        {
+          "trial": 3,
+          "pid": 14095,
+          "start": "2026-12-16T09:16:11.452Z",
+          "warmupMs": 12208,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 15979,
+          "kills": 30,
+          "msPerStep": 4.438611111111111,
+          "ok": true,
+          "deltaMs": -0.5538888888888884
+        }
+      ],
+      "passed": 3,
+      "mean": 4.614166666666667,
+      "deltaPercent": -7.578033717242527,
+      "spread": 0.3916666666666666,
+      "minMargin": 7.169722222222222
+    }
+  ],
+  "complete": true,
+  "automaticPass": true
+}
+@@@@ FILE tests/baselines/T13-T14-0.1.117.json text 3769
+{
+  "machine": {
+    "start": "2026-12-16T11:52:10.651Z",
+    "commit": "1afcf6d53386135aa5ab6c06361570ccdbdad072",
+    "command": "node tests/t13-t14.mjs",
+    "os": "Linux 6.18.64 x64 #1 SMP Fri Nov 20 00:21:14 UTC 2026",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical": 3,
+    "available": 2,
+    "node": "v24.22.3",
+    "playwright": "1.62.1",
+    "browserPath": "/usr/bin/chromium",
+    "workers": 1,
+    "deviceScaleFactor": 1,
+    "sizes": [],
+    "seeds": {
+      "performance": 3
+    }
+  },
+  "differences": [],
+  "version": "0.1.117",
+  "compat": 9,
+  "options": {
+    "mode": "war",
+    "map": "riverbend",
+    "wmode": "conquest",
+    "seed": 3,
+    "roster": []
+  },
+  "warmup": 7200,
+  "steps": 3600,
+  "repeats": 3,
+  "device": {
+    "name": "本人のiPhone 17 Pro",
+    "section3": "未計測"
+  },
+  "tasks": [
+    {
+      "task": "T13",
+      "reference": "SP-022",
+      "size": "medium",
+      "players": 64,
+      "limit": 6,
+      "t12": 2.3722222222222222,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 16311,
+          "start": "2026-12-16T11:52:10.790Z",
+          "warmupMs": 10896,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8835,
+          "kills": 22,
+          "msPerStep": 2.4541666666666666,
+          "ok": true,
+          "deltaMs": 0.08194444444444438
+        },
+        {
+          "trial": 2,
+          "pid": 16362,
+          "start": "2026-12-16T11:52:32.415Z",
+          "warmupMs": 10759,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8793,
+          "kills": 22,
+          "msPerStep": 2.4425,
+          "ok": true,
+          "deltaMs": 0.07027777777777766
+        },
+        {
+          "trial": 3,
+          "pid": 16395,
+          "start": "2026-12-16T11:52:53.646Z",
+          "warmupMs": 10959,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8659,
+          "kills": 22,
+          "msPerStep": 2.4052777777777776,
+          "ok": true,
+          "deltaMs": 0.033055555555555394
+        }
+      ],
+      "passed": 3,
+      "mean": 2.4339814814814815,
+      "deltaPercent": 2.6034348165495658,
+      "spread": 0.04888888888888898,
+      "minMargin": 3.5458333333333334
+    },
+    {
+      "task": "T14",
+      "reference": "SP-023",
+      "size": "large",
+      "players": 128,
+      "limit": 12,
+      "t12": 4.9925,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 16411,
+          "start": "2026-12-16T11:53:14.903Z",
+          "warmupMs": 13566,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16945,
+          "kills": 30,
+          "msPerStep": 4.706944444444445,
+          "ok": true,
+          "deltaMs": -0.2855555555555549
+        },
+        {
+          "trial": 2,
+          "pid": 16432,
+          "start": "2026-12-16T11:53:47.116Z",
+          "warmupMs": 11702,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16466,
+          "kills": 30,
+          "msPerStep": 4.573888888888889,
+          "ok": true,
+          "deltaMs": -0.4186111111111108
+        },
+        {
+          "trial": 3,
+          "pid": 16486,
+          "start": "2026-12-16T11:54:16.915Z",
+          "warmupMs": 11760,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16800,
+          "kills": 30,
+          "msPerStep": 4.666666666666667,
+          "ok": true,
+          "deltaMs": -0.32583333333333275
+        }
+      ],
+      "passed": 3,
+      "mean": 4.649166666666667,
+      "deltaPercent": -6.876982139876475,
+      "spread": 0.13305555555555593,
+      "minMargin": 7.293055555555555
+    }
+  ],
+  "complete": true,
+  "automaticPass": true
+}
 @@@@ FILE tests/cases.md text 16504
 # 既存115件とT03の対応表
 
@@ -48290,6 +49532,1417 @@ const result = { machine, VERSION, COMPAT, types: Object.keys(VEH).length, seats
 console.log(result.VERSION, result.types, seats, groups, result.ms.toFixed(1), 'ms / 0 ステップ');
 fs.writeFileSync(new URL('vehicle.json', out), JSON.stringify({ ...result, rows }));
 if (result.failed || result.types !== 9 || seats !== 48) process.exitCode = 1;
+
+@@@@ FILE tests/t10-normal.mjs text 3928
+// 実際の描画性能とは別に、記録処理のみの負荷と境界条件を固定時計で確認する。
+import assert from 'node:assert/strict';
+import { performance as clock } from 'node:perf_hooks';
+import { Diagnostics } from '../src/app/diagnostics.js';
+
+const app = {
+  mode: 'game', paused: false, hidden: false, ctxLost: false,
+  game: { S: { t: 1, m: { mode: 'range' } }, p: { alive: true } },
+  settings: { fps: 60 }, stage: { w: 844, h: 390 }, canvas: { width: 844, height: 390 },
+  input: { enabled: true, ptr: new Map(), hold: new Set(), edges: [], diag: {} },
+  hud: { on: true }, fadeEl: { style: { opacity: '0' } }, audio: {},
+  renderer: { gl: { isContextLost: () => false } },
+};
+const before = structuredClone({ ...app, renderer: null });
+let now = 0;
+globalThis.performance = { now: () => now };
+globalThis.document = { visibilityState: 'visible' };
+const event = { pointerId: 1, isTrusted: true };
+function frame(d, elapsed, consume = true) {
+  now += elapsed;
+  d.begin(now);
+  if (consume) d.consumed(now);
+  d.updated(now);
+  d.phase = 'render';
+  d.drawnAt = performance.now();
+  d.phase = 'hud';
+  d.finish();
+}
+const start = clock.now();
+const d = new Diagnostics(app);
+// 60秒無操作、60秒押したまま、60秒継続して押下と取り出し。
+for (let n = 0; n < 10800; n++) {
+  if (n === 3600 || n >= 7200) { d.press(event); d.accepted(event); }
+  frame(d, 1000 / 60);
+}
+assert.equal(d.records.length, 0);
+assert.deepEqual({ ...app, renderer: null }, before);
+assert.equal(d.report().current.fps, 60);
+assert.equal(d.report().current.input.pending, null);
+// 取り出しが止まっても、押下がなければ入力停止ではない。
+for (let n = 0; n < 180; n++) frame(d, 1000 / 60, false);
+assert.equal(d.records.length, 0);
+d.press(event);
+d.accepted(event);
+frame(d, 1499, false);
+frame(d, 1, false);
+assert.equal(d.records.length, 0);
+frame(d, 1, false);
+assert.equal(d.records[0].type, 'input-stall');
+frame(d, 2000, false);
+assert.equal(d.records.length, 1);
+frame(d, 1);
+frame(d, 2499);
+assert.equal(d.records.length, 1);
+frame(d, 2500);
+assert.equal(d.records[1].type, 'loop-gap');
+// 背景中の長い空白・背景へ移る直前の押下を、ゲームの停止と混同しない。
+for (let i = 0; i < 6; i++) {
+  d.press(event);
+  document.visibilityState = 'hidden';
+  d.visibilityChanged();
+  now += 30000;
+  document.visibilityState = 'visible';
+  d.visibilityChanged();
+  frame(d, 16);
+}
+assert.equal(d.records.length, 2);
+assert.equal(d.visibility.length, 8);
+assert.equal(d.visibility[0].state, 'hidden');
+assert.equal(d.visibility.at(-1).state, 'visible');
+for (let i = 0; i < 24; i++) {
+  d.exception(Error('failure-' + i));
+  d.exception(Error('failure-' + i));
+}
+assert.equal(d.records.length, 16);
+assert.deepEqual(d.records.map(r => r.detail.message), Array.from({ length: 16 }, (_, i) => 'failure-' + (8 + i)));
+assert.equal(d.records[0].visibility.length, 8);
+console.log('OK 無操作・長押し・通常入力・閾値・背景・保持上限・重複抑制', (clock.now() - start).toFixed(2), 'ms / 0 ステップ');
+
+// 60 Hz相当の時刻列を与える。1秒ごとの定期観測も含む。Nodeの参考値で、合否の性能閾値ではない。
+const count = 120000;
+function measure() {
+  const observer = new Diagnostics(app);
+  let samples = 0;
+  const t = clock.now();
+  for (let i = 0; i < count; i++) {
+    const last = observer.sample;
+    frame(observer, 1000 / 60);
+    if (observer.sample !== last) samples++;
+  }
+  const ms = clock.now() - t;
+  assert.ok(samples > 1900 && samples <= 2000);
+  assert.equal(observer.records.length, 0);
+  return { ms, samples };
+}
+measure();
+const runs = Array.from({ length: 7 }, measure);
+const median = runs.map(r => r.ms).sort((a, b) => a - b)[3];
+console.log(JSON.stringify({ node: process.version, count, runs, medianMs: median, usPerFrame: median * 1000 / count, steps: 0 }));
+
+@@@@ FILE tests/t10.md text 5286
+# T10 暗転記録
+
+0.1.115、COMPAT 9。対象は暗転の切り分けに必要な観測。復帰方法・時間、処理性能やゲーム進行の判定を変えない。過去の暗転と同じ原因かは未確認。
+
+## 記録設計
+
+- ページ内メモリに障害の直近16件、前景・背景の遷移8件、直近の定期観測1件を保持し、古いものから破棄する。定期観測はプレイ中に最大1回/秒。各障害には直前の定期観測と発生時の状態を添える。同じ例外の連続発生は最初の1件を残す。
+- 版・互換番号・ビルド、UTC、ページ開始からのms、場面・モード・状態、ゲーム内ステップ、最終正常更新・描画のms、暗転幕、WebGL、入力・HUD・音、直近の処理FPS、描画解像度・論理サイズ、例外、背景履歴を記録する。描画成功は描画関数が正常に戻ったことを表す。実際の表示色やGPUでの表示完了は判定しない。
+- 例外は発生区間と先頭のエラー情報を保存する。WebGL喪失は既存のイベントで一時停止前に記録する。出撃画面で意図的に3Dを描かない間もゲームの更新時刻は進む。
+- 前景のプレイ中にループの実行間隔が2,500 ms以上空いたら再開時に記録する。背景・一時停止・既知のWebGL喪失は除外。低速処理なども含み得るので原因は断定しない。完全停止中に同じスレッドからは記録できない。模擬では停止前の記録、再開時の差、別プロセスからの応答待ちを照合する。
+- ゲーム画面で実際に届いた押下から入力の取り出しまでを追う。1,500 ms以上未処理かつ更新が3回以上継続した場合のみ入力停止を記録する。無操作、押し続けているだけの指、ボタン操作を受けない画面は対象外。端末からイベント自体が届かない場合は判定できない。いずれの時間も診断のための値で、復帰処理のタイマーや試験の合格基準には使わない。
+
+## 取得
+
+再読み込みや終了の前に「設定 → その他 → 診断記録」からJSONを表示・コピーする。クリップボードが使えない場合は表示されたテキストを選択してコピーする。開発者用には `window.__app.diagnostics.report()` で同じ形式を取得できる。自動送信なし。保存領域・引き継ぎコードには含めず、再読み込み、タブの破棄、OSによるプロセス終了で消える。完全に停止したまま戻らない場合は発生時刻と録画を残す。
+
+## 自動試験
+
+リポジトリのルートで[試験環境](README.md#新しい環境)を準備し、次の順で実行する。
+
+```sh
+node tools/build.mjs
+node tests/t10.mjs
+node tests/t10-normal.mjs
+node tests/run_all.mjs
+```
+
+独立試験を標準115件・単体381件には加算しない。障害を起こす処理は試験ページだけに注入する。通常描画の射撃場、シード7、844×390横、30 fps設定。実行ごとに `test-results/T10/run-*/` を新しく作り、途中結果も残す。
+
+| 記録種別 | 模擬方法 | 判定 |
+|---|---|---|
+| `render-error` | 描画関数内で1回だけ例外 | 例外とスタック、描画区間、直前の正常描画時刻、先に進んだ更新時刻が残る |
+| `loop-gap` | 前景のメインスレッドを3秒間ブロック | 停止前の観測と再開時の間隔が残り、停止区間のステップ差0。Node側の応答待ちも確認 |
+| `input-stall` | CDPのタッチを送り、入力の取り出しだけを止める | 押下を受理してキューが残り、取り出し時刻が進まず、ゲーム更新だけが続く |
+| `webgl-lost` | `WEBGL_lose_context` で実際に喪失イベントを発生 | 一時停止前のイベント、WebGL喪失フラグ、実コンテキストの喪失状態が残る |
+
+- `results.json` は試験側の記録。各障害について操作前の読取から検知までの時間・ステップ差を記録する。完全停止区間だけの時間と開始・終了ステップは `observation.block` に分ける。観測開始から実際の停止開始まではゲームが進むことがある。
+- `diagnostics.json` は設定画面の読み取り専用欄から取得した記録。各障害のオブジェクト全体を厳密比較する。コピー拒否時の手動取得と自動取得の内容も比較する。診断表示の前後でlocalStorageとsessionStorageが変化しないこと、再開後に無操作で誤検知しないことを検査する。
+- 負荷の参考値はChromiumで別の診断インスタンスに6万回×7回、60回に1回の定期観測を含めて計測する。実時計とWebGL状態の読み取りを含み、3D描画・物理更新・障害発生時の費用を含まない。実機のFPSを推定する値には使わない。
+- `t10-normal.mjs` は別プロセスの固定時計で、無操作・押し続け・連続入力、停止判定の境界、背景移行、保持上限、連続例外の抑制、ゲーム側の状態に書き込まないことを検証する。既存SP-071・SP-112は標準試験で確認する。
+
+@@@@ FILE tests/t10.mjs text 10296
+// 障害を起こすコードはこの試験ページだけで実行する。製品の診断APIへ記録を書き込まない。
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { ROOT, INIT, launch, openPage, waitTitle, touchControls } from './lib/browser.mjs';
+import { environment } from './lib/report.mjs';
+
+const size = { w: 844, h: 390 }, seeds = { browser: 7 };
+const dir = path.join(ROOT, 'test-results', 'T10');
+fs.mkdirSync(dir, { recursive: true });
+const out = fs.mkdtempSync(path.join(dir, 'run-'));
+console.log(out);
+const machine = { ...environment(ROOT, [size], seeds), command: 'node tests/t10.mjs' };
+const results = { machine, faults: [], complete: false };
+const save = () => fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
+save();
+const env = await launch();
+try {
+  const { page, logs } = await openPage(env, 'dist/claude/preview.html', { ...size, mobile: true, touch: true, init: INIT });
+  const { tapAt, center } = await touchControls(page);
+  await waitTitle(page, 240000);
+  machine.browser = env.browser.version();
+  machine.build = await page.evaluate(seed => {
+    window.__app._seed = () => seed;
+    window.__app.startWar({ wmode: 'range' });
+    return window.__BUILD;
+  }, seeds.browser);
+  await page.waitForFunction(() => {
+    const a = window.__app, s = a.diagnostics.sample;
+    return s?.scene === 'range' && s.alive && s.drawnAt && s.updatedAt && s.fps > 0 && !s.hud.fade;
+  }, null, { timeout: 180000 });
+  machine.renderer = await page.evaluate(() => {
+    const gl = window.__app.renderer.gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  });
+  const read = () => page.evaluate(() => window.__app.diagnostics.report());
+  const storage = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  const original = await storage();
+  async function fault(type, inject, verify) {
+    const before = await read();
+    const start = performance.now();
+    const observation = await inject();
+    await page.waitForFunction(({ type, since }) => window.__app.diagnostics.records.some(r =>
+      r.type === type && r.state.ms >= since), { type, since: before.current.ms }, { timeout: 30000 });
+    const after = await read();
+    const records = after.records.filter(r => r.type === type && r.state.ms >= before.current.ms);
+    assert.equal(records.length, 1, type);
+    const record = records[0], s = record.state;
+    const row = { type, ms: performance.now() - start, steps: s.step - before.current.step, observation, record };
+    results.faults.push(row);
+    save();
+    assert.equal(record.version, machine.build.version);
+    assert.equal(record.hash, machine.build.hash);
+    assert.equal(record.compat, 9);
+    assert.ok(Number.isFinite(Date.parse(s.utc)) && s.step > 0 && s.scene === 'range' && s.mode === 'game');
+    assert.ok(record.before?.ms <= s.ms && s.drawnAt > 0 && s.drawnAt <= s.ms && s.updatedAt > 0 && s.updatedAt <= s.ms);
+    assert.ok(s.fps > 0 && s.canvas.every(n => n > 0) && s.stage.every(n => n > 0));
+    assert.ok(s.hud.visible && s.hud.fade === 0 && s.input.enabled && s.audio.state && Array.isArray(record.visibility));
+    assert.equal(s.webgl.lost, type === 'webgl-lost');
+    verify(record, observation);
+    row.ok = true;
+    console.log('OK', type, row.ms.toFixed(1), 'ms /', row.steps, 'ステップ');
+    save();
+  }
+
+  await fault('render-error', () => page.evaluate(() => {
+    const g = window.__app.game, render = g.r.render;
+    g.r.render = function () {
+      this.render = render;
+      throw new Error('T10 simulated render failure');
+    };
+    return window.__app.diagnostics.drawnAt;
+  }), (r, lastDraw) => {
+    assert.match(r.detail.message, /T10 simulated render failure/);
+    assert.ok(r.detail.stack && r.state.phase === 'render' && r.state.drawnAt === lastDraw);
+    assert.ok(r.state.updatedAt > lastDraw);
+  });
+  await page.waitForFunction(() => !window.__app._errN);
+
+  await fault('loop-gap', async () => {
+    // 停止前を別プロセスへ退避し、メインスレッドを完全に塞いだ間に応答を要求。
+    const pre = await read();
+    const blocking = page.evaluate(() => {
+      const a = window.__app, t = performance.now(), step = a.game.S.t;
+      while (performance.now() - t < 3000) { /* 試験専用 */ }
+      return { from: t, to: performance.now(), step, endStep: a.game.S.t };
+    });
+    await delay(150);
+    const request = performance.now();
+    const ping = await page.evaluate(() => performance.now());
+    const waitMs = performance.now() - request;
+    return { pre: pre.sample, block: await blocking, ping, waitMs };
+  }, (r, o) => {
+    assert.ok(o.pre.ms <= o.block.from && r.before.ms <= o.block.from);
+    assert.ok(o.block.step === o.block.endStep && o.ping >= o.block.to && o.waitMs >= 2500);
+    assert.ok(r.detail.fromMs <= o.block.from && r.detail.gapMs >= 3000 && r.state.ms >= o.block.to);
+  });
+
+  await page.waitForFunction(() => window.__app.diagnostics.sample.ms > window.__app.diagnostics.records.at(-1).state.ms);
+  try {
+    await fault('input-stall', async () => {
+      const start = await page.evaluate(() => {
+        const { input, game } = window.__app;
+        // ブラウザーとゲームの更新は動かしたまま、入力バッファの取り出しだけを停止。
+        window.__take = input.take;
+        const neutral = input.take();
+        input.take = () => neutral;
+        return { step: game.S.t, lastTake: input._lastTake };
+      });
+      await tapAt(await center('#hud [data-btn="ads"]'), 72);
+      return start;
+    }, (r, o) => {
+      const i = r.state.input;
+      assert.ok(i.pending.accepted && i.pending.updates >= 3 && i.queue >= 2);
+      assert.ok(i.lastTake === o.lastTake && i.lastPress > o.lastTake);
+      assert.ok(r.state.step > o.step && r.detail.waitMs >= 1500);
+    });
+  } finally {
+    await page.evaluate(() => { window.__app.input.take = window.__take; delete window.__take; });
+  }
+  await page.waitForFunction(() => !window.__app.diagnostics.pending);
+
+  await fault('webgl-lost', () => page.evaluate(() => {
+    const gl = window.__app.renderer.gl;
+    window.__loss = gl.getExtension('WEBGL_lose_context');
+    window.__loss.loseContext();
+  }), r => {
+    assert.equal(r.detail.event, 'webglcontextlost');
+    assert.equal(r.state.webgl.contextLost, true);
+    assert.equal(r.state.paused, false);
+  });
+  await page.evaluate(() => { if (window.__app.ctxLost) window.__loss.restoreContext(); });
+  await page.waitForFunction(() => !window.__app.ctxLost && window.__app.mode === 'pause', null, { timeout: 30000 });
+
+  // 実際の設定画面からJSONを取得し、故障時点の記録が変化していないことを確認。
+  const start = performance.now();
+  for (const sel of ['[data-a="settings"]', '[data-tab="etc"]', '[data-a="diagnostics"]']) {
+    await page.locator('.screen.on ' + sel).press('Enter');
+  }
+  const box = page.locator('.tmodal textarea[readonly]');
+  const report = JSON.parse(await box.inputValue());
+  fs.writeFileSync(path.join(out, 'diagnostics.json'), JSON.stringify(report, null, 2));
+  for (const { record } of results.faults) assert.deepEqual(report.records.find(r =>
+    r.type === record.type && r.state.ms === record.state.ms), record);
+  assert.equal(await storage(), original);
+  results.export = { note: await page.locator('.tmodal .tm-note').textContent(), ms: performance.now() - start, steps: 0 };
+  await page.locator('.tmodal .tm-ok').press('Enter');
+  console.log('設定画面から取得', results.export);
+
+  // コピー不可でも手動取得できる。テスト用のブラウザーだけで書き込みを拒否する。
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: null }); });
+  await page.locator('.screen.on [data-a="diagnostics"]').press('Enter');
+  const manual = JSON.parse(await box.inputValue());
+  assert.deepEqual(manual.records, report.records);
+  results.manual = await page.locator('.tmodal .tm-note').textContent();
+  assert.match(results.manual, /選択してコピー/);
+  await page.locator('.tmodal .tm-ok').press('Enter');
+  await page.evaluate(() => {
+    delete navigator.clipboard;
+    window.__app.resumeGame();
+  });
+  await page.waitForFunction(() => window.__app.diagnostics.fps > 0);
+  const idle = await read();
+  await delay(3200);
+  const end = await read();
+  results.idle = { ms: end.current.ms - idle.current.ms, steps: end.current.step - idle.current.step,
+    records: end.records.filter(r => r.state.ms >= idle.current.ms) };
+  assert.ok(results.idle.steps > 0 && !results.idle.records.length && !end.current.input.pending);
+  assert.equal(await storage(), original);
+  // 同一ページで観測処理だけを分けて計測。実際の時計とWebGL状態を読み、描画・物理は呼ばない。
+  results.cost = await page.evaluate(() => {
+    const a = window.__app, count = 60000;
+    const measure = () => {
+      const d = new a.diagnostics.constructor(a);
+      const start = performance.now();
+      for (let i = 0; i < count; i++) {
+        // 60回に1回の定期観測を含める。試合本体の記録と時計には触れない。
+        if (i % 60 === 0) d.sample = null;
+        const t = performance.now();
+        d.begin(t);
+        d.consumed(t);
+        d.updated(t);
+        d.phase = 'render';
+        d.drawnAt = performance.now();
+        d.phase = 'hud';
+        d.finish();
+      }
+      return performance.now() - start;
+    };
+    measure();
+    const runs = Array.from({ length: 7 }, measure);
+    return { count, runs, medianMs: [...runs].sort((a, b) => a - b)[3], steps: 0 };
+  });
+  console.log('観測処理のみ', results.cost);
+  results.errors = logs.filter(l => l.startsWith('pageerror:'));
+  assert.deepEqual(results.errors, []);
+  results.complete = results.faults.length === 4 && results.faults.every(f => f.ok);
+  console.log('4/4、無操作', results.idle);
+} catch (e) {
+  results.error = String(e.stack || e);
+  throw e;
+} finally {
+  save();
+  await env.close();
+}
+
+@@@@ FILE tests/t11.mjs text 9605
+// T11 は標準115件の外で実行する。故障の注入と時計の照合はこのページ内だけで行う。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { ROOT, INIT, launch, openPage, waitTitle } from './lib/browser.mjs';
+import { environment } from './lib/report.mjs';
+
+const size = { w: 844, h: 390 }, seeds = { browser: 7 };
+const dir = path.join(ROOT, 'test-results', 'T11');
+fs.mkdirSync(dir, { recursive: true });
+const out = fs.mkdtempSync(path.join(dir, 'run-'));
+console.log(out);
+const machine = { ...environment(ROOT, [size], seeds), command: 'node tests/t11.mjs' };
+const result = { machine, cases: [], complete: false };
+const save = () => fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(result, null, 2));
+const env = await launch();
+let page;
+try {
+  const opened = await openPage(env, 'dist/claude/preview.html', { ...size, mobile: true, touch: true, init: INIT });
+  page = opened.page;
+  const cdp = await page.context().newCDPSession(page);
+  await waitTitle(page, 240000);
+  machine.browser = env.browser.version();
+  machine.build = await page.evaluate(seed => {
+    window.__app._seed = () => seed;
+    window.__app.startWar({ wmode: 'range' });
+    return window.__BUILD;
+  }, seeds.browser);
+  await page.waitForFunction(() => {
+    const s = window.__app.diagnostics.sample;
+    return s?.scene === 'range' && s.alive && s.drawnAt && !s.hud.fade;
+  }, null, { timeout: 180000 });
+  const logs = result.logs = opened.logs;
+  const read = () => page.evaluate(() => window.__app.diagnostics.report());
+  const start = async name => {
+    const before = (await read()).current;
+    const row = { name, before };
+    result.cases.push(row);
+    save();
+    return row;
+  };
+  async function measure(row) {
+    const report = await read();
+    row.after = report.current;
+    row.ms = row.after.ms - row.before.ms;
+    row.steps = row.after.step - row.before.step;
+    row.records = report.records.filter(r => r.state.ms >= row.before.ms);
+    row.glError = await page.evaluate(() => window.__app.renderer.gl.getError());
+    save();
+    assert.equal(row.glError, 0);
+    return type => {
+      const matches = row.records.filter(r => r.type === type);
+      assert.equal(matches.length, 1, type);
+      return matches[0];
+    };
+  }
+
+  for (const fps of [30, 15]) {
+    const row = await start('連続例外 ' + fps + ' fps');
+    await page.evaluate(fps => {
+      const a = window.__app, g = a.game;
+      a.settings.fps = fps;
+      const probe = window.probe = { attempts: [], rebuild: [], old: a.renderer, render: g._render };
+      const rebuild = a._rebuildGL;
+      a._rebuildGL = function (...args) {
+        probe.rebuild.push({ ms: performance.now(), n: probe.attempts.length });
+        return rebuild.apply(this, args);
+      };
+      g._render = function (dt) {
+        if (dt > 0) probe.attempts.push(performance.now()); // 再構築内の redraw(0) は別のこまではない
+        throw new Error('T11 simulated render failure');
+      };
+    }, fps);
+    await page.waitForFunction(() => window.__app.ctxEl.classList.contains('on'), null, { timeout: 20000 });
+    row.probe = await page.evaluate(() => {
+      const a = window.__app, p = window.probe;
+      a.game._render = p.render;
+      delete a._rebuildGL;
+      return { attempts: p.attempts, rebuild: p.rebuild, replaced: p.old !== a.renderer,
+        visible: a.ctxEl.getBoundingClientRect().width > 0, text: a.ctxEl.textContent };
+    });
+    await page.waitForFunction(() => {
+      const a = window.__app;
+      return !a.ctxEl.classList.contains('on') && a.diagnostics.drawnAt > window.probe.attempts.at(-1);
+    }, null, { timeout: 30000 });
+    const one = await measure(row);
+    const error = one('render-error'), rebuild = one('render-rebuild'), guide = one('render-guide');
+    assert.match(error.detail.message, /T11 simulated/);
+    assert.ok(row.probe.replaced && row.probe.visible);
+    assert.match(row.probe.text, /再読み込み/);
+    assert.equal(row.probe.rebuild.length, 1);
+    // 実際に失敗したこまを列挙し、期限をまたいだ次の描画機会を飛ばしていないか確認する。
+    for (const [r, limit] of [[rebuild, 1000], [guide, 3000]]) {
+      const { ms, startMs, elapsedMs } = r.detail;
+      const attempts = row.probe.attempts;
+      const i = attempts.findLastIndex(t => t <= ms);
+      assert.equal(startMs, rebuild.detail.startMs);
+      assert.ok(startMs >= attempts[0] && startMs <= error.state.ms);
+      assert.ok(i > 0 && attempts[i - 1] - startMs < limit && ms - startMs >= limit);
+      assert.equal(elapsedMs, ms - startMs);
+      if (r === rebuild) assert.equal(row.probe.rebuild[0].n, i + 1);
+      else assert.ok(r.detail.shownMs >= ms && !(attempts[i + 1] < r.detail.shownMs));
+    }
+    row.ok = true;
+    console.log(row.name, '再構築', row.probe.rebuild[0].ms - rebuild.detail.startMs,
+      '案内', guide.detail.shownMs - guide.detail.startMs, 'ms', row.steps, 'ステップ');
+    save();
+  }
+
+  for (const mode of ['auto', 'freeze', 'early']) {
+    const row = await start('WebGL ' + mode);
+    await page.evaluate(mode => {
+      const a = window.__app, gl = a.renderer.gl, ext = gl.getExtension('WEBGL_lose_context');
+      a.settings.fps = 30;
+      const p = window.probe = { calls: [], drawn: [] };
+      const restore = ext.restoreContext.bind(ext);
+      ext.restoreContext = () => { p.calls.push(performance.now()); restore(); };
+      const proto = Object.getPrototypeOf(a.renderer), render = proto.render;
+      proto.render = function (...args) {
+        const v = render.apply(this, args);
+        p.drawn.push(performance.now());
+        return v;
+      };
+      a.canvas.addEventListener('webglcontextlost', () => {
+        p.lost = performance.now();
+        if (mode === 'early') setTimeout(restore, 400);
+      }, { once: true, capture: true });
+      a.canvas.addEventListener('webglcontextrestored', () => {
+        p.restored = performance.now();
+        delete ext.restoreContext;
+      }, { once: true, capture: true });
+      p.cleanup = () => { proto.render = render; };
+      ext.loseContext();
+    }, mode);
+    await page.waitForFunction(() => window.__app.ctxLost, null, { timeout: 20000 });
+    if (mode === 'freeze') {
+      // 可視タブで Page.setWebLifecycleState が無効な環境でも、通知と実行停止を別々に検証。
+      await cdp.send('Debugger.enable');
+      const paused = once(cdp, 'Debugger.paused', { signal: AbortSignal.timeout(10000) });
+      const task = page.evaluate(() => {
+        document.dispatchEvent(new Event('freeze'));
+        debugger;
+        document.dispatchEvent(new Event('resume'));
+      });
+      await paused;
+      const t = performance.now();
+      await delay(3500);
+      await cdp.send('Debugger.resume');
+      row.externalFreezeMs = performance.now() - t;
+      await task;
+      await cdp.send('Debugger.disable');
+    }
+    await page.waitForFunction(() => window.probe.restored && window.probe.drawn.length, null, { timeout: 20000 });
+    if (mode === 'early') await delay(3100);
+    row.probe = await page.evaluate(() => {
+      const p = window.probe;
+      p.cleanup();
+      return { lost: p.lost, calls: p.calls, restored: p.restored, drawn: p.drawn };
+    });
+    const one = await measure(row);
+    const lost = one('webgl-lost'), back = one('webgl-restored'), draw = one('webgl-redrawn');
+    const p = row.probe;
+    assert.ok(lost.state.webgl.contextLost && !draw.state.webgl.contextLost && !draw.state.webgl.lost);
+    assert.ok(p.lost <= lost.detail.ms && p.restored <= back.detail.ms);
+    assert.equal(back.detail.lostMs, lost.detail.ms);
+    assert.equal(draw.detail.restoredMs, back.detail.ms);
+    assert.equal(draw.state.drawnAt, draw.detail.ms);
+    assert.ok(p.drawn.some(t => t >= p.restored && t <= draw.detail.ms));
+    assert.ok(draw.detail.ms - p.restored <= 5000 && draw.detail.delayMs <= 5000);
+    if (mode === 'early') {
+      assert.equal(back.detail.requestMs, null);
+      assert.equal(p.calls.length, 0);
+      assert.ok(!row.records.some(r => r.type.startsWith('webgl-restore-')));
+    } else {
+      const req = one('webgl-restore-request').detail;
+      assert.equal(p.calls.length, 1);
+      assert.equal(back.detail.requestMs, req.ms);
+      assert.ok(req.ms <= p.calls[0] && p.calls[0] <= p.restored);
+      if (mode === 'freeze') {
+        const stop = one('webgl-suspension').detail;
+        assert.ok(stop.wallMs >= 3000);
+        assert.equal(req.pausedMs, stop.pausedMs);
+      } else assert.equal(req.pausedMs, 0);
+      assert.ok(Math.abs(req.activeMs - 3000) <= 250);
+      assert.ok(Math.abs(p.calls[0] - p.lost - req.pausedMs - 3000) <= 250);
+    }
+    row.ok = true;
+    console.log(row.name, '要求', back.detail.requestMs, '通知', back.detail.ms, '停止', back.detail.pausedMs,
+      '再描画まで', draw.detail.delayMs, 'ms', row.steps, 'ステップ');
+    save();
+  }
+  result.warnings = logs.filter(l => /WebGL|INVALID_|GL Driver|CONTEXT_LOST/i.test(l));
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(logs.filter(l => !l.includes('T11 simulated render failure')), []);
+  result.complete = true;
+  console.log('T11 合格、WebGL警告0件');
+} catch (e) {
+  result.error = String(e.stack || e);
+  if (page) result.diagnostics = await page.evaluate(() => window.__app.diagnostics.report()).catch(() => null);
+  throw e;
+} finally {
+  save();
+  await env.close();
+}
+
+@@@@ FILE tests/t12-clock.mjs text 2856
+// 記録の境界だけを仮想時計で検査。ゲームや実機の性能値には一切使用しない。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { device, makePage } from './t12-page.mjs';
+
+makePage();
+const page = fs.readFileSync(device + '/index.html', 'utf8');
+const collector = page.match(/<script>\(function install\(config\)[\s\S]+?<\/script>/)[0].slice(8, -9);
+function fixture() {
+  let time = 0;
+  const buttons = [], events = {};
+  const app = { screens: { cur: 'title' }, settings: {}, diagnostics: {}, canvas: { width: 844, height: 390 },
+    dyn: { i: 0 }, startWar(opts) { assert.equal(this._seed(), 7); assert.equal(opts.size, 'medium'); } };
+  const dom = { body: { append() {} }, addEventListener(type, listener) { events[type] = listener; },
+    createElement() { return { style: {}, dataset: {}, append(b) { buttons.push(b); }, replaceChildren() {} }; } };
+  const scope = { document: dom, performance: { now: () => time }, navigator: {}, __app: app,
+    innerWidth: 844, innerHeight: 390, devicePixelRatio: 1 };
+  scope.window = scope;
+  vm.runInNewContext(collector, scope);
+  buttons[0].onclick();
+  const m = scope.__t12;
+  const g = { app, p: { alive: true }, hud: {}, w: { boxes: [] }, S: { actors: [], m: {}, items: [], t: 0 } };
+  function tick(ms) {
+    m.begin(g);
+    const t = time;
+    time += ms;
+    g.S.t++;
+    m.take(time);
+    if (!g.hud.deployOn) { app.diagnostics.drawnAt = time; m.drawn(time); }
+    m.frame(g, t, 0, 0);
+  }
+  return { m, g, dom, events, tick };
+}
+
+{
+  const { m, g, tick } = fixture();
+  g.hud.deployOn = true;
+  tick(1000);
+  assert.equal(m.report().session, undefined);
+  g.hud.deployOn = false;
+  tick(1000);
+  m.press();
+  tick(1000);
+  assert.equal(m.report().buckets[0].samples.pressToTakeMs.n, 1);
+  for (let i = 2; i < 1800; ++i) tick(1000);
+  const r = m.report();
+  assert.equal(r.end.reason, 'duration');
+  assert.equal(r.buckets.length, 30);
+  assert.ok(r.buckets.every(b => b.ms === 60000 && b.steps === 60 && b.draws === 60));
+  assert.equal(r.buckets.reduce((n, b) => n + b.samples.drawGapMs.n, 0), 1799);
+  assert.equal(r.buckets[0].samples.damageCallMs.mean, null);
+  assert.equal(r.session.internalMemoryBytes, null);
+  tick(500);
+  assert.deepEqual(m.report(), r);
+}
+{
+  const { m, g, dom, events, tick } = fixture();
+  tick(100);
+  dom.visibilityState = 'hidden';
+  events.visibilitychange();
+  g.hud.deployOn = true;
+  tick(100);
+  m.stop('match-end');
+  const r = m.report();
+  assert.equal(r.events[0].state, 'hidden');
+  assert.equal(r.end.reason, 'match-end');
+  assert.equal(r.buckets[0].deployFrames, 1);
+  assert.equal(r.buckets[0].draws, 1);
+  assert.equal(r.buckets[0].ms, 200);
+}
+console.log('T12 仮想時計で30区間の集計・途中終了・背景化を確認。性能計測の対象外。');
+
+@@@@ FILE tests/t12-page.mjs text 9058
+// 配布物は読み取り専用。手元の計測ページと自動走行に同じ観測点を使う。
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const root = path.resolve(import.meta.dirname, '..');
+export const device = path.join(root, 'test-results/T12/device');
+export const protocol = { schema: 'T12.1', map: 'riverbend', wmode: 'conquest', seed: 7, team: 0,
+  sizes: { medium: 64, large: 128 }, minutes: 30 };
+
+function install(config) {
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;top:max(3px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9999;white-space:nowrap;background:#10202e;color:white;border-radius:6px;font:13px system-ui';
+  document.body.append(bar);
+  function button(label, action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText = 'font:600 13px system-ui;background:#10394b;color:white;padding:7px 12px;border:1px solid #64cfcd;border-radius:6px';
+    b.textContent = label;
+    b.onclick = action;
+    bar.append(b);
+    return b;
+  }
+  const now = () => performance.now();
+  const buckets = [], events = [], presses = [];
+  let wasAlive = false;
+  let selected, session, status, end, lastDraw, oldStep, oldTime, bin, current, draws = 0;
+  function stats(values) {
+    const n = values.length;
+    if (!n) return { n, mean: null, p50: null, p95: null, p99: null, max: null };
+    const sorted = [...values].sort((a, b) => a - b);
+    const at = p => sorted[Math.ceil(n * p) - 1];
+    return { n, mean: values.reduce((a, b) => a + b, 0) / n, p50: at(.50), p95: at(.95), p99: at(.99), max: at(1) };
+  }
+  function summary(b) {
+    const ms = b.toMs - b.fromMs;
+    return { ...b, ms, drawFps: ms > 0 ? 1000 * b.draws / ms : null,
+      over50: b.samples.drawGapMs.filter(t => t > 50).length,
+      samples: Object.fromEntries(Object.entries(b.samples).map(([k, v]) => [k, stats(v)])) };
+  }
+  function startBin() {
+    return { fromMs: oldTime, toMs: oldTime, steps: 0, draws: 0, deployFrames: 0, vehicleFrames: 0,
+      spawns: 0, damageCalls: 0, changed: 0, resolution: {}, samples: { drawGapMs: [], frameCpuMs: [], simMs: [],
+        aiMs: [], movementMs: [], renderMs: [], damageCallMs: [], pressToTakeMs: [] } };
+  }
+  function report() {
+    return { config, build: window.__BUILD, session, end, events, pendingPresses: presses.length,
+      buckets: bin ? [...buckets, summary(bin)] : buckets };
+  }
+  function save() {
+    if (!session) return;
+    const link = document.createElement('a');
+    link.download = 'T12-' + selected + '-' + Date.now() + '.json';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(report(), null, 2)], { type: 'application/json' }));
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+  function stop(reason) {
+    if (!session || end) return;
+    end = { reason, ms: now() - session.startMs, utc: new Date().toISOString() };
+    status.textContent = 'T12 ' + (reason === 'duration' ? '30分' : '中断') + '・JSON保存';
+  }
+  for (const [size, n] of Object.entries(config.sizes)) {
+    const b = button('T12・' + n + '人', () => {
+      const a = window.__app;
+      if (selected || a?.screens?.cur !== 'title') return;
+      selected = size;
+      bar.replaceChildren();
+      status = button('本陣から出撃', save);
+      const getSeed = a._seed;
+      a._seed = () => config.seed;
+      try { a.startWar({ map: config.map, wmode: config.wmode, team: config.team, size }); } finally { a._seed = getSeed; }
+    });
+    b.dataset.size = size;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (session && !end) events.push({ ms: now() - session.startMs, state: document.visibilityState });
+  });
+  window.__t12 = {
+    report, save, get draws() { return draws; },
+    begin(g) {
+      current = null;
+      if (!selected || end) return;
+      if (!session) {
+        if (!g.p.alive || g.hud.deployOn) return;
+        const a = g.app, s = a.settings;
+        oldStep = g.S.t;
+        oldTime = 0;
+        session = { size: selected, actors: g.S.actors.length, seed: g.S.seed, map: g.S.map, mode: g.S.m.mode,
+          team: g.p.team, startStep: oldStep, startMs: now(), utc: new Date().toISOString(),
+          viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, ua: navigator.userAgent,
+          quality: s.quality, fps: s.fps, scale: s.scale, autoRes: s.autoRes, showFps: s.showFps,
+          internalMemoryBytes: null, internalTemperatureC: null, batteryPercent: null };
+        bin = startBin();
+      }
+      current = { aiMs: 0, movementMs: 0, damage: [], changed: 0 };
+    },
+    add(key, ms, changed) {
+      if (!current) return;
+      if (key === 'damage') {
+        current.damage.push(ms);
+        if (changed) current.changed++;
+      } else current[key] += ms;
+    },
+    drawn(ms) { if (current) current.drawn = ms; },
+    press() { if (session && !end) presses.push(now()); },
+    take(t) { while (presses.length) bin.samples.pressToTakeMs.push(t - presses.shift()); },
+    frame(g, tf, sim, render) {
+      if (!current) return;
+      const t = now(), a = g.app, s = bin.samples;
+      bin.toMs = t - session.startMs;
+      bin.steps += g.S.t - oldStep;
+      oldStep = g.S.t;
+      if (g.hud.deployOn) bin.deployFrames++;
+      if (g.p.veh) bin.vehicleFrames++;
+      if (g.p.alive && !wasAlive) bin.spawns++;
+      wasAlive = g.p.alive;
+      s.frameCpuMs.push(t - tf);
+      s.simMs.push(sim);
+      s.aiMs.push(current.aiMs);
+      s.movementMs.push(current.movementMs);
+      bin.damageCalls += current.damage.length;
+      bin.changed += current.changed;
+      s.damageCallMs.push(...current.damage);
+      const drawn = current.drawn;
+      if (drawn != null) {
+        if (lastDraw != null) s.drawGapMs.push(drawn - lastDraw);
+        lastDraw = drawn;
+        bin.draws++;
+        draws++;
+        s.renderMs.push(render);
+        const key = a.canvas.width + 'x' + a.canvas.height + '@' + a.dyn.i;
+        bin.resolution[key] = (bin.resolution[key] || 0) + 1;
+      }
+      // 件数はメモリ使用量ではない。区間末尾の状態を比較用に残す。
+      bin.objects = { actors: g.S.actors.length, boxes: g.w.boxes.length, items: g.S.items.length };
+      oldTime = bin.toMs;
+      if (Math.floor(oldTime / 60000) > Math.floor(bin.fromMs / 60000) || g.done) {
+        const { x, z } = g.p;
+        bin.endpoint = { x, z, nearby50m: g.S.actors.filter(p => p !== g.p && p.alive &&
+          Math.hypot(p.x - x, p.z - z) <= 50).length };
+        buckets.push(summary(bin));
+        if (oldTime >= config.minutes * 60000 || g.done) {
+          bin = null;
+          stop(g.done ? 'match-end' : 'duration');
+        } else bin = startBin();
+      }
+      if (!end) {
+        const label = 'T12 ' + Math.floor(oldTime / 60000) + '分・JSON保存';
+        if (label !== status.textContent) status.textContent = label;
+      }
+      current = null;
+    },
+    stop,
+  };
+}
+
+export function makePage() {
+  let html = fs.readFileSync(path.join(root, 'dist/claude/preview.html'), 'utf8');
+  function splice(marker, replacement) {
+    if (html.split(marker).length !== 2) throw new Error('計測箇所を一意に特定できません ' + marker);
+    html = html.replace(marker, () => replacement);
+  }
+  splice('<script>window.__BUILD=', '<script>(' + install + ')(' + JSON.stringify(protocol) + ')</script><script>window.__BUILD=');
+  const frame = '    this.time += dt;\n    const app = this.app, st = app.settings;';
+  splice(frame, '    const t12Start = performance.now(); __t12.begin(this);\n' + frame);
+  const ai = 'const aiIn = S.war ? (mod.think ? mod.think(S, w, dt, ev) : {}) : thinkAll(S, w, dt, ev);';
+  splice(ai, 'const aiStart = performance.now(); ' + ai + " __t12.add('aiMs', performance.now() - aiStart);");
+  for (const name of ['moveActor', 'separateActors', 'stepVehicles', 'carve', 'collapseBld', 'knockBox', 'breakPane']) {
+    const key = ['moveActor', 'separateActors', 'stepVehicles'].includes(name) ? 'movementMs' : 'damage';
+    const decl = 'function ' + name + '(';
+    splice(decl, decl + '...args) { const t = performance.now(); const value = t12_' + name +
+      '(...args); __t12.add("' + key + '", performance.now() - t, value?.length); return value; } function t12_' + name + '(');
+  }
+  splice('this.drawnAt = ms;', 'this.drawnAt = ms; __t12.drawn(ms);');
+  splice('this.diagnostics?.accepted(e);', 'this.diagnostics?.accepted(e); __t12.press();');
+  splice('this.diagnostics?.consumed(now);', 'this.diagnostics?.consumed(now); __t12.take(now);');
+  const prof = 'P.hud += (tN - tH - P.hud) * k;';
+  splice(prof, prof + ' __t12.frame(this, t12Start, tE - tS, tH - tR);');
+  splice('this.diagnostics.finish();', "this.diagnostics.finish(); if (this.game?.done || !this.game) __t12.stop('match-end');");
+  fs.mkdirSync(device, { recursive: true });
+  fs.writeFileSync(path.join(device, 'index.html'), html);
+}
+if (process.argv[1] === import.meta.filename) makePage();
+
+@@@@ FILE tests/t12-phone.txt text 1694
+STRONGPOINT　T12　iPhone 17 Pro 実機記録票
+64人と128人で1枚ずつ複製。空欄は「未計測」または「取得不能」と書く。
+
+日付・時刻・タイムゾーン
+iOS版／Safari版
+ゲーム版／ビルド／計測方式
+人数　　64人・128人
+画質／上限fps／解像度／自動調整
+画面の明るさ・自動調節／低電力モード
+通信環境／充電の有無／ケース／画面収録の有無
+開始時の室温（測れれば）／端末の状態
+開始時の電池残量（%）
+開始時の表面温度（測れれば、測定器と位置を記録）
+開始時刻（本陣から出撃）
+走行中の変化を、後で時刻または経過分と一緒に記入
+
+ 0〜 5分　本陣・移動、視点、短い入力の反応
+ 5〜10分　D 町の広場、建物と道路
+10〜15分　C 橋、混雑の有無と実際に到達した場所
+15〜20分　橋の水際、破壊を見た場面・時刻（発生なしも記録）
+20〜25分　乗車・走行・降車（乗車できなければその旨）
+25〜30分　REDEPLOYからの再出撃、成功回数と待ち時間
+
+終了時刻／中断時刻と理由
+終了時の電池残量（%）／開始からの差（ポイント）
+終了時の表面温度（測れれば開始時と同じ位置）
+触った印象（変化なし・温かい・熱いなど）／画面の減光／温度警告と時刻
+背景移行・着信・通知・アプリ終了・録画中断
+入力の引っかかり／暗転と発生時刻
+基準走行から外れた点・未到達区間
+保存したJSONのファイル名
+端末内部温度・内部メモリ使用量　未確認（計測ページから取得不能）
+
+@@@@ FILE tests/t12.md text 9943
+# T12　性能改善前の基準走行
+
+G12で指定された対象は本人の **iPhone 17 Pro 1台のみ**。公開検討時に対象を再検討する。端末購入、有料サービス、公開先の変更は行わない。対象機での30分走行は未計測。ここでは条件と取得方法を固定し、達成判定はT13/T14に残す。
+
+対象のゲームは wip `ecdbbff` の0.1.116、COMPAT 9、ビルド `3d36e772fe`。計測用HTMLは通常版のプレビューを複製し、タイマーと保存ボタンだけを試験用コピーに追加する。計測スクリプトは配布版に入らない。地図、人数の定義、進行、AI、物理、性能基準は共通。公開中のmainを測っても同版との比較には使えない。
+
+## 本人が行う30分走行
+
+### 開く
+
+1. 提出した実機用ZIPを展開する。既存のPCから同じ信頼できるWi-Fiの端末へ配信する場合は、展開先の `device` フォルダだけを静的サーバーのルートにする。例えばそのフォルダで `python3 -m http.server 8765 --bind <PCのLAN内IP>` を実行し、iPhoneのSafariで `http://<PCのLAN内IP>:8765/` を開く。山括弧を含む部分を実際のアドレスに置き換える。終了後はCtrl+Cで止める。リポジトリ全体を配信しない。インターネットへの公開は不要。
+2. タイトルの上に「T12・64人」「T12・128人」があることを確認。事前に一度だけ出撃して画面上の「JSON保存」をタップし、「ファイル」のダウンロード先で開けるか試す。再読み込みすると記録は消える。保存できない場合は30分走行を始めず、環境と症状を記録する。
+3. [記録票](t12-phone.txt)を人数ごとに複製する。通知・着信を避け、横向き、充電なし、低電力モードオフ、画面の明るさを同じ位置に固定。ケース・室温・音量・回線・収録の有無を揃える。熱が残っている場合は自然に冷めてから始める。端末が熱い場合や警告が出た場合は中止し、中断記録を残す。
+
+### 走る
+
+- 事前確認後にページを読み直す。「設定 → 画質」で **中、解像度100%、自動調整オン、上限60 fps、FPS表示オフ** を確認し、タイトルに戻る。他設定は同じままにする。開始時の電池残量、端末の状態、iOS版と時刻を記録する。
+- RIVERBEND、コンクエスト、チーム0、シード7。本陣から出撃し、まず64人（32対32）、別走行で128人（64対64）を各30分測る。上の人数ボタンで開始し、通常の出撃画面で本陣を選ぶ。初めて生存状態で出撃画面を抜けた時点が0分。測定は手動操作で、入力を自動再生しない。
+- 次の区間は目安。到達できなかった、混雑していなかった、破壊がなかった、車両がなかった、途中で試合が終わった場合もそのまま残す。別の試合とつないで30分扱いにしない。
+
+| 経過 | 共通ルート | 併記する観察 |
+|---|---|---|
+| 0〜5分 | 本陣周辺で移動・視点変更。移動中に短押しを4回 | 引っかかりと発生時刻 |
+| 5〜10分 | 市街地のD「町の広場」周辺の道路と建物 | 実際の場所、到達時刻 |
+| 10〜15分 | 集中地点の候補はC「橋」。橋の両端を見渡す | 人の集中の有無。固定地点と混雑は別に扱う |
+| 15〜20分 | Cの水際を移動し、周囲で破壊が起きた場面を観察 | 発生時刻・場所・見えた変化。破壊は全区間で記録 |
+| 20〜25分 | 乗車・走行・停止・降車 | 車種、乗車時刻、操作の遅れ |
+| 25〜30分 | 一時停止画面のREDEPLOYから本陣へ再出撃を3回試行 | 完了回数、待ち、暗転。残りは移動を続ける |
+
+### 保存する
+
+- 画面上の「T12 30分・JSON保存」で保存。30分に届く前でも同じボタンで途中経過を保存できる。「中断」も保存する。端末を切り替えず、終了時刻・電池残量・発熱の変化を直後に記録する。JSONと記録票を一組にする。測定結果の自動送信はない。
+- 電池は開始%から終了%を引いた**残量ポイント差**。消費電力量や電力には換算しない。外部温度計が既にある場合のみ同じ位置で表面温度を測る。触った感覚、減光、警告とその時刻は別欄。内部温度と内部メモリ使用量は取得不能で未確認。録画は任意。録画の有無が違う走行は同じ条件として比較しない。
+- 背景化や中断の時間を取り除いて成績を良く見せない。画面が完全停止して保存できない場合は発生時刻と最後に見えた状態を残す。試行は成功・失敗とも保存する。実機で保存まで行えるかは未確認。
+
+## 取得項目と比較単位
+
+計測専用ページのJSONは `config`、元の `build`、`session`、`buckets`、`events`、終了時の `end` を含む。各区間は開始からの単調時計が次の1分境界を過ぎた最初のフレームまで。長い停止が境界をまたいだ場合は区間を水増ししない。終了理由は `duration`、`match-end` または自動試験用の `automation`。途中保存では終了情報がない。時間統計は件数、平均、昇順の上側順位（ceil）によるP50／P95／P99、最大。標本なしは件数0、統計値はnull。
+
+| 項目 | 取得方法・限界 |
+|---|---|
+| フレーム・進行 | `ms` と `steps`、T10の正常描画回数 `draws`、毎秒回数 `drawFps`、描画間隔 `drawGapMs`、50 ms超の間隔数。画面への物理的な提示回数やGPU完了時間は未確認 |
+| 更新・描画 | `frameCpuMs` はゲームのフレーム処理開始からHUD処理後までの経過時間。`simMs` は既存の固定ステップ処理区間、`renderMs` は3D描画を行ったフレームの描画処理区間。待ちも含み、純粋なCPU使用時間ではない |
+| AI・物理 | `aiMs` はAIの入力生成、`movementMs` は人物移動・人物間の分離・車両更新の合計。物理の一部。両方ともフレーム単位で更新内の処理。区間は重複し得るため合算しない |
+| 破壊 | 壁・床の開口、建物崩壊、箱・窓の破壊の呼出時間 `damageCallMs`、呼出数と変更を返した回数 `changed`。描画の更新負荷は別。独立した崩壊処理試験とも分ける |
+| 解像度 | 論理幅・高さ、端末ピクセル比、設定、`resolution` にキャンバス実寸と動的調整段階ごとの描画回数。表示パネルの物理解像度とは異なる |
+| 入力 | `pressToTakeMs` はゲームが押下を受理してから次の入力取り出しまで。複数の押下も個別に数える。未回収件数も保存。指が触れてから画面に見えるまでの総遅延は未確認 |
+| 場面と補助指標 | 乗車・出撃画面のフレーム数、初回を含む生存への遷移数、完了区間末尾の位置・50 m内の他の生存者数、背景移行。人物・箱・アイテムの件数はオブジェクト数で、内部メモリの実測値や推定バイト数には使わない |
+| 温度・電池 | 記録票で別採取。JSONの自動取得欄はnull。未取得を0として扱わない |
+
+走行全体の毎秒描画回数は全描画回数×1000÷合計msで求める。区間のP95同士を平均して全体P95としない。計測自体の時刻取得や集計の負荷、ブラウザ時計の分解能、入力順・混雑の違いがある。同じ計測方式・端末・人数・区間・設定で比較する。
+
+## 自動環境で再計測する
+
+[試験環境](README.md#新しい環境)を準備し、リポジトリのルートで次を直列実行する。
+
+```sh
+node tools/build.mjs
+node tests/t12-clock.mjs
+node tests/t12.mjs
+node tests/run_all.mjs
+```
+
+- `node tests/t12-page.mjs` だけでもビルド済みのプレビューから実機用 `test-results/T12/device/index.html` を生成できる。通常版と区別するため、ページは専用の場所で開く。計測ポイントが一意に見つからない場合は生成を中止する。
+- 時計検査は仮想時刻を使って集計だけを確認し、30分走行には数えない。独立試験の各回は `test-results/T12/run-*/results.json` と人数別JSONに保存する。出力検査と測定値の良し悪しは独立。標準試験の結果は次の実行前に保存する。
+- 標準版の処理時間は既存SP-022／023。シード3、本陣を含む通常ルールで全員ボット。7,200ステップを進めた後、3,600ステップの実時間を測る。標準コマンドのゲーム側にT12の計測コードはない。
+- 計測ページでは新規ブラウザ環境ごとに844×390、DPR 1、画質低、30 fps上限、解像度100%、自動調整オン、シード7、チーム0。本陣で移動せず5・15・25・35回目の描画を待ってADSを各1回タップし、48回目まで計測する。短い区間の比較用で、30分の走行や端末のFPSを代表しない。各回の開始ステップと入力時刻にばらつきがある。
+- 独立した破壊処理は新規の64人用試合で、崩壊可能な建物をID順に選び、既存の `collapseBld` を各1回実行する。先頭1棟の予熱も保存し、次の20棟を集計する。ゲーム内ステップの進行は0。マップ生成、描画、実際のプレイ中の連続破壊を含まない。計測終了後にその試合を破棄する。
+
+[改善前に固定した結果JSON](baselines/T12-0.1.116.json)に環境、シード、コミット、実測値、対象機の未計測状態を収録。次の走行で上書きせず、新しい結果と比較する。
+
+@@@@ FILE tests/t12.mjs text 5005
+// 標準115件とは別集計。測定値の優劣では終了コードを変えない。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createGame } from '../src/engine/engine.js';
+import { collapseBld, STRUCT } from '../src/war/destruct.js';
+import { INIT, launch, openPage, touchControls, waitTitle } from './lib/browser.mjs';
+import { environment } from './lib/report.mjs';
+import { root, makePage, protocol } from './t12-page.mjs';
+
+const size = { w: 844, h: 390 };
+const outDir = path.join(root, 'test-results/T12');
+fs.mkdirSync(outDir, { recursive: true });
+const dir = fs.mkdtempSync(path.join(outDir, 'run-'));
+console.log(dir);
+const machine = { ...environment(root, [size], { browser: protocol.seed }), command: 'node tests/t12.mjs' };
+const result = { machine, protocol, complete: false, runs: [], destruction: [] };
+const save = () => fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(result, null, 2));
+save();
+
+// 使い捨ての試合内で既存の崩壊処理だけを測る。描画・マップ生成は含まない。
+function destruction() {
+  const { w, S } = createGame({ map: protocol.map, mode: 'war', wmode: protocol.wmode, size: 'medium',
+    seed: protocol.seed, roster: [] });
+  const targets = w.blds.filter(b => STRUCT[b.kind] && !b.down).sort((a, b) => a.id - b.id).slice(0, 21);
+  for (const b of targets) {
+    const t = performance.now();
+    const chunks = collapseBld(w, b);
+    const ms = performance.now() - t;
+    result.destruction.push({ id: b.id, kind: b.kind, warmup: result.destruction.length === 0,
+      ms, step: S.t, chunks: chunks.length, down: b.down });
+    assert.ok(b.down && chunks.length);
+  }
+  assert.equal(targets.length, 21);
+  const v = result.destruction.slice(1).map(b => b.ms).sort((a, b) => a - b);
+  result.collapseMs = { n: v.length, mean: v.reduce((a, b) => a + b) / v.length, p95: v[18], max: v[19] };
+  console.log('崩壊処理 ms / 0ステップ', result.collapseMs);
+}
+
+async function drive(env, key, n) {
+  const { page, logs, ctx } = await openPage(env, 'test-results/T12/device/index.html',
+    { ...size, mobile: true, touch: true, init: INIT });
+  const row = { players: n, logs };
+  result.runs.push(row);
+  save();
+  try {
+    const { center, tapAt } = await touchControls(page);
+    await waitTitle(page, 120000);
+    machine.renderer = await page.evaluate(() => {
+      const gl = window.__app.renderer.gl, ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    });
+    await page.locator('button[data-size="' + key + '"]').tap();
+    await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 120000 });
+    await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
+    await tapAt(await center('#hud .dps-go'), 76);
+    for (const i of [5, 15, 25, 35]) {
+      await page.waitForFunction(i => window.__t12.draws >= i, i, { timeout: 90000 });
+      await tapAt(await center('#hud [data-btn="ads"]'), 100 + i);
+    }
+    await page.waitForFunction(() => {
+      if (window.__t12.draws < 48) return false;
+      window.__t12.stop('automation');
+      return true;
+    }, null, { timeout: 90000 });
+    row.data = await page.evaluate(() => window.__t12.report());
+    save();
+    // 実機の保存ボタンを経由したJSONも確認する。
+    const downloaded = page.waitForEvent('download', { timeout: 15000 });
+    await page.getByRole('button', { name: /T12 .*JSON保存/ }).tap();
+    const file = path.join(dir, key + '.json');
+    await (await downloaded).saveAs(file);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), row.data);
+    const { session, buckets } = row.data;
+    assert.equal(session.actors, n);
+    assert.equal(session.seed, protocol.seed);
+    assert.equal(session.team, protocol.team);
+    assert.equal(session.map, protocol.map);
+    assert.equal(session.mode, protocol.wmode);
+    assert.equal(row.data.end.reason, 'automation');
+    assert.equal(buckets.reduce((s, b) => s + b.draws, 0), 48);
+    assert.equal(buckets.reduce((s, b) => s + b.samples.pressToTakeMs.n, 0), 4);
+    assert.ok(buckets.some(b => b.steps > 0 && b.samples.aiMs.max > 0 && b.samples.movementMs.max > 0));
+    assert.deepEqual(logs.filter(l => l.startsWith('pageerror:')), []);
+    for (const b of buckets) console.log(n, '人', b.ms, 'ms /', b.steps, 'ステップ', b.drawFps, 'fps', b.resolution);
+    row.exportChecked = true;
+  } finally {
+    if (!row.data) row.data = await page.evaluate(() => window.__t12?.report()).catch(() => null);
+    save();
+    await ctx.close();
+  }
+}
+
+let env;
+try {
+  makePage();
+  destruction();
+  save();
+  env = await launch();
+  machine.browser = env.browser.version();
+  for (const [key, n] of Object.entries(protocol.sizes)) await drive(env, key, n);
+  result.complete = true;
+} catch (e) {
+  result.error = String(e.stack || e);
+  throw e;
+} finally {
+  save();
+  if (env) await env.close();
+}
+
+@@@@ FILE tests/t13-t14.mjs text 4432
+// T13/T14。SP-022/023 と同じ区間を毎回新しい Node プロセスで計測する。
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { VERSION, COMPAT } from '../src/engine/data/version.js';
+import { environment } from './lib/report.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+const tasks = [
+  { task: 'T13', reference: 'SP-022', size: 'medium', players: 64, limit: 6 },
+  { task: 'T14', reference: 'SP-023', size: 'large', players: 128, limit: 12 },
+];
+const options = { mode: 'war', map: 'riverbend', wmode: 'conquest', seed: 3, roster: [] };
+const warmup = 7200, steps = 3600, repeats = 3;
+const passes = (ms, limit) => ms < limit * steps;
+
+async function trial({ size, players }) {
+  const { createGame, step } = await import('../src/engine/engine.js');
+  const start = new Date().toISOString();
+  const G = createGame({ ...options, size });
+  const S = G.S;
+  assert.equal(S.dt, 1 / 60);
+  assert.equal(S.t, 0);
+  assert.equal(S.seed, options.seed);
+  assert.equal(S.actors.length, players);
+  for (const team of [0, 1]) assert.equal(S.actors.filter(a => a.team === team).length, players / 2);
+  const before = Date.now();
+  for (let i = 0; i < warmup; i++) step(G, {});
+  const from = S.t;
+  const t = Date.now();
+  let kills = 0;
+  for (let i = 0; i < steps; i++) for (const e of step(G, {})) if (e.e === 'kill') kills++;
+  const ms = Date.now() - t;
+  assert.equal(from, warmup);
+  assert.equal(S.t - from, steps);
+  assert.ok(ms > 0 && !S.m.over);
+  return { pid: process.pid, start, warmupMs: t - before, from, to: S.t, steps, ms, kills, msPerStep: ms / steps };
+}
+
+function run() {
+  const base = JSON.parse(fs.readFileSync(path.join(root, 'tests/baselines/T12-0.1.116.json'), 'utf8'));
+  const machine = environment(root, [], { performance: options.seed });
+  machine.command = 'node tests/t13-t14.mjs';
+  const differences = ['os', 'cpu', 'node', 'available', 'workers'].filter(k => machine[k] !== base.node[k]);
+  const result = { machine, differences, version: VERSION, compat: COMPAT, options, warmup, steps, repeats,
+    device: { name: base.target.device, section3: '未計測' }, tasks: [], complete: false };
+  const parent = path.join(root, 'test-results/T13-T14');
+  fs.mkdirSync(parent, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(parent, 'run-'));
+  const save = () => fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(result, null, 2));
+  console.log(dir);
+  save();
+  try {
+    assert.equal(base.node.seed, options.seed);
+    assert.equal(base.node.warmupSteps, warmup);
+    for (const task of tasks) {
+      const { limit, reference } = task;
+      // 閾値と同値は不合格。判定前に小数を丸めない。
+      assert.ok(passes(limit * steps - 1, limit));
+      assert.ok(!passes(limit * steps, limit) && !passes(limit * steps + 1, limit));
+      const baseline = base.node.values.find(v => v.id === reference);
+      assert.equal(baseline.timing.steps, steps);
+      const t12 = baseline.timing.ms / steps;
+      const row = { ...task, t12, runs: [] };
+      result.tasks.push(row);
+      for (let i = 1; i <= repeats; i++) {
+        const out = execFileSync(process.execPath, [import.meta.filename, '--trial', task.task], { encoding: 'utf8' });
+        const r = JSON.parse(out);
+        const ok = passes(r.ms, limit);
+        row.runs.push({ trial: i, ...r, ok, deltaMs: r.msPerStep - t12 });
+        save();
+        console.log(task.task, i, r.ms, 'ms /', r.steps, 'ステップ', r.msPerStep.toFixed(4), 'ms', ok ? '合格' : '不合格');
+      }
+      const values = row.runs.map(r => r.msPerStep);
+      row.passed = row.runs.filter(r => r.ok).length;
+      row.mean = row.runs.reduce((sum, r) => sum + r.ms, 0) / (steps * repeats);
+      row.deltaPercent = 100 * (row.mean / t12 - 1);
+      row.spread = Math.max(...values) - Math.min(...values);
+      row.minMargin = limit - Math.max(...values);
+      save();
+    }
+    result.complete = true;
+    result.automaticPass = result.tasks.every(r => r.passed === repeats);
+    if (!result.automaticPass) process.exitCode = 1;
+  } catch (e) {
+    result.error = String(e.stack || e);
+    throw e;
+  } finally {
+    save();
+  }
+}
+
+if (process.argv[2] === '--trial') {
+  console.log(JSON.stringify(await trial(tasks.find(t => t.task === process.argv[3]))));
+} else run();
+
+@@@@ FILE tests/t15-t16.mjs text 12962
+// RIVERBEND の実地形で固定入力を再生。各ケースは独立した試合で、移動中に位置を補正しない。
+import fs from 'node:fs';
+import path from 'node:path';
+import { createGame, step, idle } from '../src/engine/engine.js';
+import { VERSION, COMPAT } from '../src/engine/data/version.js';
+import { eyeUnder } from '../src/engine/swim.js';
+import { heightAt, groundAt } from '../src/war/world.js';
+import { VEH, vehToWorld } from '../src/war/vehicles.js';
+
+const parent = path.resolve(import.meta.dirname, '../test-results/T15-T16');
+fs.mkdirSync(parent, { recursive: true });
+const dir = fs.mkdtempSync(path.join(parent, 'run-'));
+console.log(dir);
+const result = { version: VERSION, compat: COMPAT, start: new Date().toISOString(), node: process.version,
+  map: 'riverbend', mode: 'conquest', cases: [], complete: false };
+const save = () => fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(result, null, 2));
+const pos = a => [a.x, a.y, a.z];
+const yawX = Math.PI / 2;
+
+function trial(group, route, seed, test, crew = false) {
+  const G = createGame({ map: result.map, mode: 'war', wmode: result.mode, size: crew ? 'medium' : 'large',
+    seed, bots: crew, per: 3 });
+  step(G, {});
+  const { S, w } = G, a = S.actors[0];
+  if (crew) S.actors.forEach((b, i) => { b.ai = null; b.pid ??= 100 + i; });
+  const start = S.t, t = performance.now();
+  const row = { group, route, seed, issues: {} };
+  const check = (ok, key) => {
+    if (!ok && !row.issues[key]) row.issues[key] = { step: S.t - start, pos: pos(a), hp: a.hp,
+      alive: a.alive, down: a.down, swim: !!a.swim, dive: !!a.dive, o2: a.o2 };
+  };
+  const put = (x, z, yaw, y = heightAt(w, x, z)) => {
+    Object.assign(a, { x, y, z, yaw, pitch: 0, vx: 0, vy: 0, vz: 0 });
+    row.start = pos(a);
+  };
+  const tick = (input = {}, others = {}) => {
+    const ev = step(G, { ...others, [a.id]: { ...idle(a), stance: 0, pitch: 0, ...input } });
+    check(!(a.hp <= 0 && a.alive), 'HP0生存');
+    check(pos(a).every(Number.isFinite) && a.o2 >= 0 && a.o2 <= 1 && a.alive !== a.dead, '状態不整合');
+    return ev;
+  };
+  const run = (n, input) => { for (let i = 0; i < n; i++) tick(input); };
+  // 進行方向の1秒ごとの実変位と終点を両方検査。橋脚との意図した接触は別経路。
+  const cross = (axis, sign, target, limit, input, verify) => {
+    let prev = a[axis], min = Infinity;
+    for (let i = 1; i <= limit && sign * (target - a[axis]) > 0; i++) {
+      const ev = tick(typeof input === 'function' ? input() : input);
+      verify(ev);
+      if (i % 60 === 0) {
+        min = Math.min(min, sign * (a[axis] - prev));
+        prev = a[axis];
+      }
+    }
+    row.minProgress = min;
+    row.target = target;
+    check(min > 0.1 && sign * (a[axis] - target) >= 0, '経路停止');
+  };
+  try {
+    test({ S, a, w, row, put, tick, run, check, cross });
+  } catch (e) { row.issues.exception = String(e.stack || e); }
+  row.end = pos(a);
+  row.ms = performance.now() - t;
+  row.steps = S.t - start;
+  row.ok = !Object.keys(row.issues).length;
+  result.cases.push(row);
+  if (!row.ok) console.log('NG', group, route, Object.keys(row.issues).join('/'));
+  save();
+}
+
+function water(i) {
+  const dirX = i % 2 ? -1 : 1, yaw = dirX * yawX;
+  const zFord = [410, 575, 850, 1170][Math.floor(i / 5)] + (i % 5 - 2);
+  const seed = i + 1;
+  trial('浅瀬', { z: zFord, dirX }, seed, ({ a, w, put, cross, check, row }) => {
+    const x = w.riverX(zFord), d = w.riverS(zFord) * 14;
+    put(x - dirX * d, zFord, yaw);
+    row.maxWet = 0;
+    cross('x', dirX, x + dirX * d, 1200, { mz: 1 }, () => {
+      row.maxWet = Math.max(row.maxWet, a.wet);
+      check(!a.swim && !a.dive && !eyeUnder(a) && a.o2 === 1 && a.hp === a.maxHp, '誤水没');
+    });
+    check(row.maxWet > 0.3 && row.maxWet < 1.25 && a.ground && a.alive, '渡渉');
+  });
+
+  const zDeep = (i < 10 ? 650 : 760) + i % 10 - 5;
+  trial('深水', { z: zDeep }, seed, ({ a, w, put, run, tick, check, row }) => {
+    put(w.riverX(zDeep), zDeep, 0, w.waterLevel(zDeep) - 0.6);
+    run(180);
+    const start = a.z;
+    for (let j = 0; j < 180; j++) {
+      tick({ mz: 1 });
+      check(a.swim && !a.dive && !eyeUnder(a) && a.o2 === 1, '誤水没');
+    }
+    row.surfaceM = a.z - start;
+    check(row.surfaceM > 2.5, '経路停止');
+    run(120, { stance: 1, mz: 1, pitch: -0.8 });
+    row.diveO2 = a.o2;
+    check(a.swim && a.dive && eyeUnder(a) && a.o2 < 1 && a.o2 > 0, '潜水');
+    run(600);
+    check(a.swim && !a.dive && !eyeUnder(a) && a.o2 === 1 && a.hp === a.maxHp, '浮上回復');
+    // 実際に酸素を使い切り、ダウンを経ずに死亡。本陣からの再出撃まで追跡する。
+    let damage = 0;
+    for (let j = 1; j <= 2100 && a.alive; j++) {
+      const ev = tick({ stance: 1, mz: 0.5, pitch: -1.4 });
+      if (a.o2 === 0) row.emptyAt ??= j;
+      if (ev.some(e => e.e === 'drown' && e.id === a.id)) damage++;
+      check(!a.down && (!damage || a.o2 === 0), '溺水判定');
+    }
+    row.damage = damage;
+    check(damage > 0 && a.dead && !a.alive && !a.down, '溺水死亡');
+    if (!a.dead) return;
+    tick({ act: [{ a: 'warDeploy', at: 'hq' }] });
+    for (let j = 0; j < 1200 && !a.alive; j++) tick();
+    check(a.alive && !a.dead && a.hp === a.maxHp && !w.waterAt(a.x, a.z), '本陣再出撃');
+    check(!a.swim && !a.dive && !eyeUnder(a) && !a.drownT && a.o2 === 1, '再出撃時の水中状態');
+    run(60);
+    row.o2After1s = a.o2;
+    check(!a.swim && !a.dive && !a.drownT && a.o2 === 1, '再出撃後の酸素');
+  });
+
+  const z = i < 10 ? 700 : 1000, lane = Math.floor(i % 10 / 2) - 2;
+  bridge(i, z, lane);
+  for (const long of [false, true]) underBridge(i, z, lane, long);
+}
+
+function bridge(i, z, lane, sprint = false) {
+  const dirX = i % 2 ? -1 : 1, yaw = dirX * yawX, seed = i + 1;
+  trial(sprint ? '橋上走行' : i < 20 ? '橋上' : '橋上外側', { z, lane, dirX }, seed, ({ a, w, put, cross, check, row }) => {
+    const b = w.bridges.find(b => b.z0 < z && b.z1 > z);
+    put(dirX > 0 ? b.x0 - 3 : b.x1 + 3, z + lane, yaw);
+    let prevY = a.y;
+    row.maxStep = 0;
+    cross('x', dirX, dirX > 0 ? b.x1 + 3 : b.x0 - 3, 1500, { mz: 1, sprint }, () => {
+      row.maxStep = Math.max(row.maxStep, Math.abs(a.y - prevY));
+      prevY = a.y;
+      check(row.maxStep <= 0.38 && a.ground, '岸との接続');
+      check(!a.swim && !a.dive && !eyeUnder(a) && a.wet === 0 && a.o2 === 1 && a.hp === a.maxHp, '誤水没');
+      if (a.x > b.x0 && a.x < b.x1) check(a.y > w.waterLevel(a.z) + 2 && a.ground, '橋面接地');
+    });
+  });
+}
+
+function underBridge(i, z, lane, long) {
+  const dirZ = i % 2 ? -1 : 1, seed = i + 1;
+  trial(long ? '橋下連続潜水' : '橋下', { z, lane, dirZ }, seed, ({ a, w, put, run, cross, check, row }) => {
+    const from = z - dirZ * 9, x = w.riverX(z) + lane * 0.5;
+    put(x, from, dirZ > 0 ? 0 : Math.PI, w.waterLevel(from) - 0.6);
+    run(180);
+    run(90, { stance: 1, mz: 1, pitch: -1.2 });
+    const o2 = a.o2;
+    let inside = 0, under = 0, damage = 0;
+    // 18m全て潜ると正常でも酸素が尽きる。浮上を挟む走行と、酸欠を伴う連続潜水の両方を測る。
+    const command = () => ({ stance: long || dirZ * (a.z - z) < 0 ? 1 : 0, mz: 1 });
+    cross('z', dirZ, z + dirZ * 9, 1500, command, ev => {
+      const hurt = ev.some(e => e.e === 'drown' && e.id === a.id);
+      if (hurt) damage++;
+      if (Math.abs(a.z - z) < 4) { inside++; if (eyeUnder(a)) under++; }
+      check(a.swim && a.alive && (long ? a.dive && eyeUnder(a) : a.hp === a.maxHp && a.o2 > 0), '水中移動');
+      check(!hurt || (long && a.o2 === 0 && eyeUnder(a)), '酸欠前のダメージ');
+      check(a.y < w.waterLevel(a.z) && !a.ground, '橋面への吸着');
+    });
+    Object.assign(row, { inside, under, damage, o2: a.o2 });
+    check(inside > 0 && under > 0 && (long ? damage > 0 && a.o2 === 0 : !damage && !eyeUnder(a)), '橋下通過');
+    check(o2 < 1 && o2 > 0, '潜水酸素');
+    run(180);
+    const hp = a.hp;
+    run(420);
+    check(a.alive && !eyeUnder(a) && !a.dive && a.o2 === 1 && a.hp >= hp && (long || hp === a.maxHp), '誤水没');
+  });
+}
+
+for (let i = 0; i < 20; i++) water(i);
+for (const lane of [-4, -3, 3, 4]) for (const i of [20, 21]) bridge(i, 1000, lane);
+for (const lane of [-4, -3, -2, 2, 3, 4]) for (const i of [20, 21]) bridge(i, 1000, lane, true);
+for (const z of [700, 1000]) trial('橋脚', { z }, 3, ({ a, w, put, tick, run, check, row }) => {
+  const x = w.riverX(z);
+  const pier = w.boxes.find(b => b.kind === 'pier' && b.x0 > x && b.x0 < x + 10 && b.z0 < z && b.z1 > z);
+  put(x, z, yawX, w.waterLevel(z) - 0.6);
+  run(180);
+  run(60, { stance: 1, mz: 1, pitch: -1 });
+  for (let i = 0; i < 600; i++) {
+    tick({ stance: 1, mz: 1 });
+    check(a.x < pier.x0 && a.swim && eyeUnder(a), '橋脚すり抜け');
+  }
+  row.gap = pier.x0 - a.x;
+  check(Math.abs(row.gap - 0.3) < 0.02, '橋脚接触');
+  const before = a.x;
+  run(180, { stance: 1, mz: -1 });
+  check(a.x < before - 1, '橋脚離脱');
+});
+
+// T16。階段全棟・屋上と既存の車上経路は既存単体でも確認する。
+trial('斜面', { z: 420 }, 3, ({ a, w, put, run, cross, check, row }) => {
+  const z = 420, x = w.riverX(z) + 16 * w.riverS(z);
+  put(x, z, yawX);
+  run(20);
+  const contact = () => check(a.ground && Math.abs(a.y - heightAt(w, a.x, a.z)) < 0.05, '接地');
+  cross('x', 1, x + 8, 240, { mz: 1 }, contact);
+  run(30);
+  const at = pos(a);
+  run(180);
+  row.slide = Math.hypot(a.x - at[0], a.z - at[2]);
+  check(row.slide < 0.01 && a.y > row.start[1] + 3, '斜面静止');
+  cross('x', -1, x, 240, { yaw: -yawX, mz: 1 }, contact);
+});
+
+trial('窓', { building: 4, pane: 140 }, 3, ({ a, w, put, run, tick, check, row }) => {
+  const pane = w.boxes[140], x = (pane.x0 + pane.x1) / 2, z = (pane.z0 + pane.z1) / 2;
+  check(pane.bld === 4 && pane.kind === 'glass' && pane.alive, '窓特定');
+  put(x, z + 0.85, Math.PI);
+  run(15);
+  tick({ mz: 1, act: [{ a: 'vault', over: 1 }] });
+  check(!!a.vault, '乗り越え開始');
+  run(120);
+  row.broken = !pane.alive;
+  check(!pane.alive && a.z < z - 0.3 && a.ground && !a.vault && a.hp === a.maxHp, '窓通過');
+  const at = pos(a);
+  run(60);
+  check(Math.hypot(a.x - at[0], a.z - at[2]) < 0.01, '窓着地後の滑り');
+});
+
+trial('屋根', { building: 4, ridgeZ: 687 }, 3, ({ a, w, put, tick, check, row }) => {
+  const r = w.ramps.find(q => q.kind === 'roof' && q.dir === 'n' && q.bld === 4);
+  const x = (r.x0 + r.x1) / 2, z = r.z1 - 0.8;
+  put(x, z, Math.PI, groundAt(w, x, z, 200));
+  a.st = 2;
+  const far = w.ramps.find(q => q.kind === 'roof' && q.dir === 's' && q.bld === 4);
+  check(r.z0 === far.z1 && r.z0 === row.route.ridgeZ, '棟特定');
+  row.top = a.y;
+  for (let j = 0; j < 900; j++) {
+    tick({ mz: 1, stance: 2 });
+    row.top = Math.max(row.top, a.y);
+    if (a.z >= far.z0) check(a.ground && Math.abs(a.y - groundAt(w, a.x, a.z, 200)) < 0.05, '屋根接地');
+    else if (!a.ground) row.offEdge ??= j + 1;
+  }
+  check(row.offEdge && a.alive && a.ground && a.z < far.z0, '軒先から着地');
+  check(a.z < r.z0 - 0.5 && row.top > r.y1 - 0.15, '棟通過');
+});
+
+for (const turn of [-1, 1]) trial('車上', { turn }, 3, ({ a, S, w, put, run, tick, check, row }) => {
+  const v = S.veh.find(q => q.team === a.team && q.type === 'humvee');
+  const mate = S.actors.find(p => p !== a && p.team === a.team);
+  const d = VEH[v.type].L / 2 + 0.6;
+  put(v.x + Math.sin(v.yaw) * d, v.z + Math.cos(v.yaw) * d, v.yaw + Math.PI);
+  run(10);
+  tick({ act: [{ a: 'vault', jump: 1 }] });
+  run(60);
+  check(a.onVeh === v.id && a.y - v.y > 1.1, '車上接地');
+  mate.x = v.x + Math.cos(v.yaw) * 2.6;
+  mate.z = v.z - Math.sin(v.yaw) * 2.6;
+  mate.y = heightAt(w, mate.x, mate.z);
+  const drive = input => tick({}, { [mate.id]: { ...idle(mate), ...input } });
+  drive({ act: [{ a: 'vehIn', id: v.id }] });
+  const local = [...a.onL], start = pos(v), initialYaw = v.yaw;
+  row.maxDrift = 0;
+  for (let j = 0; j < 150; j++) {
+    drive({ mz: 0.6, mx: j < 70 ? 0 : turn * 0.55 });
+    const [x, y, z] = vehToWorld(v, ...local);
+    row.maxDrift = Math.max(row.maxDrift, Math.hypot(a.x - x, a.y - y, a.z - z));
+    check(a.onVeh === v.id && a.ground && a.hp === a.maxHp, '車上追従');
+  }
+  row.distance = Math.hypot(v.x - start[0], v.z - start[2]);
+  row.angle = Math.atan2(Math.sin(v.yaw - initialYaw), Math.cos(v.yaw - initialYaw));
+  check(row.distance > 6 && Math.abs(row.angle) > 0.1 && row.maxDrift < 0.4, '旋回追従');
+  check(Math.abs((a.rideTurn || 0) - row.angle) < 0.01, '向き追従');
+}, true);
+
+result.complete = true;
+save();
+for (const [group, rows] of Object.entries(Object.groupBy(result.cases, r => r.group))) {
+  console.log(group, rows.filter(r => r.ok).length + '/' + rows.length,
+    rows.reduce((s, r) => s + r.ms, 0).toFixed(1), 'ms /', rows.reduce((s, r) => s + r.steps, 0), 'ステップ');
+}
+if (result.cases.some(r => !r.ok)) process.exitCode = 1;
 
 @@@@ FILE tests/timing.md text 8435
 # T04 時間依存試験の一覧
