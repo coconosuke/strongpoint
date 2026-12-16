@@ -2,6 +2,7 @@
 //  どれもこの作品の形（線と面で組んだ横向きの影絵）。色は currentColor（選んだ物は CSS でカーキに）
 //  銃: 横 64 × 縦 24。銃口が右。長さは実物の全長に合わせる（拳銃は大きめに描く）
 //  付属品・道具: 24 × 24
+import { ICONS } from './hudlayout.js';
 import { WEAPONS } from '../engine/data/weapons.js';
 
 const f = (n) => Math.round(n * 10) / 10;
@@ -204,6 +205,7 @@ const GAD_ICON = {
   none: none,
   c4: fill(R(3, 8, 18, 9)) + '<path d="M8 8v9M16 8v9" stroke="#000" stroke-opacity=".5" stroke-width="1.2"/>' + line('M12 8V4l4-1', 1.3),
   clay: fill('M3 9q9-5 18 0v7q-9-4-18 0z') + line('M7 15v5M17 15v5', 1.6),
+  atmine: line('M2 12l3-4h14l3 4v5H2zM2 12h20M8 8V5h8v3M6 15h2M16 15h2', 1.8),
   apmine: '<ellipse cx="12" cy="14" rx="9" ry="4" fill="currentColor"/>' + fill(R(10, 7, 4, 4)),
   knife: fill(P([3, 14], [8, 14], [8, 11], [21, 12], [8, 15.5], [8, 16])) + fill(R(2, 13, 6, 4)),
   machete: fill('M8 11h12q3 0 3 2t-4 3H8z') + fill(R(2, 12, 6, 4)),
@@ -212,3 +214,25 @@ const GAD_ICON = {
   axe: fill(R(2, 11, 19, 2.6)) + fill('M13 3q5 0 8 3v12q-3 3-8 3q2-9 0-18z'),
 };
 export function gearIcon(v) { return svg('0 0 24 24', GAD_ICON[v] || fill(R(6, 6, 12, 12))); }
+
+// 戦闘用は24角。既存の絵は形を変えず、図形の外接矩形が中央に来るよう原点だけを補正。
+const shift = (body, x, y) => `<g transform="translate(${x} ${y})">${body}</g>`;
+export const ITEM_ICONS = {
+  frag: shift(ICONS.gear, -1, 1),
+  impact: '<circle cx="12" cy="12" r="5" fill="currentColor"/>' + line('M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5', 2),
+  smoke: line('M7 10h10v11H7zM7 14h10M10 7C6 5 14 5 10 3M14 7C10 5 18 5 14 3', 2),
+  flash: fill('M12 1l2.1 7.2L20 4l-4.2 5.9L23 12l-7.2 2.1L20 20l-5.9-4.2L12 23l-2.1-7.2L4 20l4.2-5.9L1 12l7.2-2.1L4 4l5.9 4.2z'),
+  bandage: ICONS.heal,
+  revive: '<circle cx="8" cy="7" r="4" fill="currentColor"/>' + fill('M2 21v-3a6 6 0 0 1 12 0v3z') + line('M18 16V6m-4 4 4-4 4 4', 2.4),
+  ammosmall: shift(ICONS.gad, 0, -0.5),
+  ammobig: line('M2 5h20v14H2zM2 9h20M6 5v14M18 5v14', 1.8) + fill(R(9, 12, 6, 3)),
+  medkit: line('M3 7h18v13H3zM8 7V4h8v3', 2) + fill('M10.5 9.5h3V12H16v3h-2.5v2.5h-3V15H8v-3h2.5z'),
+  repair: shift(fill('M21 7a6 6 0 0 1-7 7L7 21a3 3 0 0 1-4-4l7-7a6 6 0 0 1 7-7l-4 4 4 4z'), 0.0954, -0.0954),
+  binoc: shift(line('M2 15l3-9h5l1 9m2 0 1-9h5l3 9M11 12h2', 2) + '<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="6.5" cy="15" r="4.5"/><circle cx="17.5" cy="15" r="4.5"/></g>', 0, -0.75),
+  hammer: fill('M10 3h12v7H10zM14.5 10l-9 11H2l9-11z'),
+  rpg: fill('M2 10h12l2-2h2l4 4-4 4h-2l-2-2H2zM6 14h3l-1 4H5zM10 10V6h2v4z'),
+  c4: shift(GAD_ICON.c4, 0, 2),
+  clay: shift(GAD_ICON.clay, 0, -1.25),
+  apmine: shift(GAD_ICON.apmine, 0, -0.5),
+  atmine: shift(GAD_ICON.atmine, 0, 1),
+};

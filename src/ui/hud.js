@@ -12,7 +12,7 @@ import { MELEE_W, MELEE_SLOT } from '../engine/data/melee.js';
 import { ammoCount } from '../engine/actor.js';
 import { warPlanImage, drawWarMarks, WAR_PX } from './warplan.js';
 import { DeployScreen } from './deployscreen.js';
-import { weaponIcon } from './icons.js';
+import { ITEM_ICONS, weaponIcon } from './icons.js';
 import { setTeamCols, TC, tcA } from './teamcol.js';
 
 // 移動スティックの既定の場所（左下から。左利きは左右が入れ替わる）
@@ -564,15 +564,22 @@ export class Hud {
       const gtxt = lg ? LONG[lg].name : v.gearSel ? (GEAR[v.gearSel] ? GEAR[v.gearSel].name.replace(/（.*）/, '') : '') : '';
       const gn = lg ? (p.inv.rpg ? p.inv.rpg.in + p.inv.rpg.n : 1) : v.gearSel ? (p.inv.gear.find(x => x.id === v.gearSel) || { n: 0 }).n : 0;
       const gk = gtxt + gn;
-      if (this.cache.gear !== gk) { this.cache.gear = gk; this.btn.gear.querySelector('.lb').textContent = gtxt; this.btn.gear.querySelector('.ct').textContent = v.gearSel ? gn : ''; }
-      // 大規模戦: 投げ物・包帯・道具のボタン（選んでいる物の名前と数。持っていない・0 なら薄く）
+      if (this.cache.gear !== gk) { this.cache.gear = gk; this.btn.gear.querySelector('.lb').textContent = this.mode.war ? '' : gtxt; this.btn.gear.querySelector('.ct').textContent = v.gearSel ? gn : ''; }
+      // 戦闘中は品ごとの絵と残数。名前はHUD編集時にだけ入れる。
       if (this.mode.war && v.slots) {
         for (const [id, o] of Object.entries(v.slots)) {
           const e = this.btn[id]; if (!e) continue;
-          const key = o.lb + '|' + o.n + '|' + (o.dis ? 1 : 0) + '|' + (o.on ? 1 : 0);
+          const icon = o.icon || '';
+          if (e.dataset.item !== icon) {
+            e.dataset.item = icon;
+            e.querySelector('svg').innerHTML = ITEM_ICONS[icon] || ICONS[BTN[id].icon];
+          }
+          const key = icon + '|' + o.n + '|' + (o.dis ? 1 : 0) + '|' + (o.on ? 1 : 0);
           if (this.cache['sl_' + id] === key) continue;
           this.cache['sl_' + id] = key;
-          e.classList.add('hb-item'); e.querySelector('.lb').textContent = o.lb; e.querySelector('.ct').textContent = o.n == null ? '' : o.n;
+          e.classList.add('hb-item');
+          this.cache['editName_' + id] = o.lb;
+          e.querySelector('.ct').textContent = o.n == null ? '' : o.n;
           e.classList.toggle('dis', !!o.dis); e.classList.toggle('on', !!o.on);
         }
       }
@@ -937,6 +944,7 @@ export class Hud {
     // 編集は大規模戦の配置で見せる（タイトルの設定から開いても、作り直す前のモードのボタンを出さない）
     this._modeBak = this.mode; if (!this.mode || !this.mode.war) this.mode = { war: true, edit: true };
     this.root.classList.add('editing');
+    for (const id of ['nade', 'heal', 'gad']) this.btn[id].querySelector('.lb').textContent = this.cache['editName_' + id] || '';
     // 乗り物に乗ったまま開いた時（12-10 15:18「乗り物乗ってる時に hud 設定開くと本来の hud が出ずに乗り物乗ってる時のしか出ない」）:
     //  乗っている間の見せ方（歩兵のボタンを隠す組・のぞき窓・乗り物の札）を外して、選んだ組（始めは歩兵）の HUD を見せる。閉じたら次のこまで戻す
     for (const c of ['inveh', 'tgunveh', 'openveh', 'gunveh', 'tankveh', 'cmdrveh', 'arrowveh', 'sightveh', 'vadsveh']) this.root.classList.remove(c);
@@ -1152,6 +1160,7 @@ export class Hud {
       this.cache.vehRoot = null; this.cache.vehOn = null; this.cache.vehT = null; // 乗っている間の見せ方を次のこまで付け直す
       if (this._modeBak) { this.mode = this._modeBak; this._modeBak = null; }
       this.root.classList.remove('editing');
+      for (const id of ['nade', 'heal', 'gad']) this.btn[id].querySelector('.lb').textContent = '';
       for (const e of this.root.querySelectorAll('.sel')) e.classList.remove('sel');
       this.root.removeEventListener('pointerdown', this._editDown, true);
       this.root.removeEventListener('pointermove', this._editMove, true);

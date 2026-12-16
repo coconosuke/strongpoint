@@ -869,8 +869,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 #stage[data-size="s"] .wlo .wlo-body { grid-template-columns: 30% 1fr; }
 .wlo .lk-row .chips.swatches .chip span { display: none; }
 
-/* ボタンの文字（12-11 14:26「アイコンの下の文字消して。降りるとかはいらない。アイテム名はアイコンの下ではなく中に」）:
-   遊んでいる間はボタンの下の文字を出さない（HUD の設定の間は、どのボタンか分かるように出す）。投げ物・道具・包帯は名前を丸の中の下に */
-#hud:not(.editing) .hb:not(.hb-wpn):not(.hb-item):not([data-btn="zone"]):not([data-btn="team"]) .lb { display: none; }
-#hud .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
-#hud .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }
+/* 戦闘中の品名はDOMに入れない。残数は右上に絶対配置し、絵は他の丸ボタンと同じ中央。 */
+#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]) .lb { display: none; }
+#hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
+#hud.editing .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }

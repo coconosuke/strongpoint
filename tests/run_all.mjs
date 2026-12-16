@@ -5,6 +5,7 @@
 //  7 全サイズの見た目（iPhone各種・iPad・PC、安全領域つき）  9 アプリ版  10 古い保存から上がる
 import { browserRecorder, formatTime, realTimeChecks, realTimeReport } from './lib/timing.mjs';
 import { observeSP068, sampleSP068 } from './lib/sp068.mjs';
+import { ITEM_ICONS } from '../src/ui/icons.js';
 import { runSP079 } from './lib/sp079.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -725,7 +726,13 @@ try {
     await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.warCls === 'engineer', null, { timeout: 30000 }).catch(() => {});
     await page.evaluate(() => { const g = window.__app.game; g.gadSel = '@long'; g.pitch = 0.03; });
     await page.waitForTimeout(400);
-    const glb = await page.evaluate(() => (document.querySelector('#hud [data-btn="gad"] .lb') || {}).textContent || '');
+    const gadget = await page.evaluate(icon => {
+      const e = document.querySelector('#hud [data-btn="gad"]'), svg = e.querySelector('svg');
+      const ref = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      ref.innerHTML = icon;
+      return { icon: e.dataset.item === 'rpg' && svg.checkVisibility() && svg.getBBox().width > 0 && svg.innerHTML === ref.innerHTML,
+        noName: !e.querySelector('.lb').textContent && e.textContent === e.querySelector('.ct').textContent };
+    }, ITEM_ICONS.rpg);
     await tapAt(await btn('gad'), 72);
     const held = await page.waitForFunction(() => { const p = window.__app.game.p; return p.ws.slot === 3 && p.ws.st === 'long'; }, null, { timeout: 30000 }).then(() => true).catch(() => false);
     await holdAt(await btn('fire'), 300, 73);
@@ -733,7 +740,7 @@ try {
     await page.waitForTimeout(300);
     const am = await page.evaluate(() => document.querySelector('#hud .hud-ammo').innerText.replace(/\s+/g, ' '));
     await shot('射撃場-RPG');
-    await rec('射撃場', '工兵の RPG-7: 装備のボタンで構え、射撃のボタンで撃つと弾の欄が 0（装填中）', glb === 'RPG-7' && held && fired && /RPG-7/.test(am) && /\b0\b/.test(am), `ボタン「${glb}」・構え${held ? '○' : '×'}・撃つ${fired ? '○' : '×'}・弾「${am}」`);
+    await rec('射撃場', '工兵の RPG-7: 装備のボタンで構え、射撃のボタンで撃つと弾の欄が 0（装填中）', gadget.icon && gadget.noName && held && fired && /RPG-7/.test(am) && /\b0\b/.test(am), `ボタン固有絵${gadget.icon}・品名なし${gadget.noName}・構え${held ? '○' : '×'}・撃つ${fired ? '○' : '×'}・弾「${am}」`);
     // 投げ物・包帯・道具のボタン（0.1.48。 G・3・4/5）: 前の「投げ物・装備」のボタンは出ない。投げ物のボタンを指でずらすと
     // 離す前に円が出て（長押しを待たない）、下（発煙）へずらして離すと発煙弾を持つ。円の並びは数が変わっても同じ（空きは空き）
     await page.evaluate(() => { const g = window.__app.game; g.acts.push({ a: 'switch', slot: 0 }); });

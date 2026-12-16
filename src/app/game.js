@@ -971,10 +971,10 @@ export class Match {
       const id = kind === 'nade' ? this.nadeSel : this.gadSel;
       const it = id ? this._slotItem(id === '@long' ? 'long' : id) : null;
       const det = !!it && it.id === 'c4' && it.n === 0 && myC4(this.S, p).length > 0; // 残り 0 でも貼った C4 があれば押せる（起爆装置）
-      out[kind] = it ? { lb: it.lb, n: it.n, dis: it.n === 0 && !det, on: held === id } : { lb: '', n: null, dis: true, on: false };
+      out[kind] = it ? { icon: id === '@long' ? p.inv.long : it.id, lb: it.lb, n: it.n, dis: it.n === 0 && !det, on: held === id } : { lb: '', n: null, dis: true, on: false };
     }
     const b = p.inv.gear.find(x => x.id === 'bandage'), rt = b && b.n > 0 ? this._reviveTgt() : null;
-    out.heal = { lb: rt ? '起こす' : '包帯', n: b ? b.n : 0, dis: !b || b.n <= 0, on: held === 'bandage' || !!rt };
+    out.heal = { icon: rt ? 'revive' : 'bandage', lb: rt ? '起こす' : '包帯', n: b ? b.n : 0, dis: !b || b.n <= 0, on: held === 'bandage' || !!rt };
     return out;
   }
   // 拾う・引きずる・離す（大規模戦の「拾う」のボタンとキーボードの V）: 引きずっていれば離す、近くに倒れた味方がいれば引きずる、でなければ弾倉を拾う。
