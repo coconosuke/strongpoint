@@ -28,12 +28,17 @@ export class LookResampler {
       if (from < t && (!last || last.t < from)) P.push({ t: from, x: this.cx, y: this.cy });
     } else if (t > last.t) {
       // 当て直しで入力周期も変わる場合、第2点で初めて実測できる。
-      // 初回を取り出し済みで、次の入力までに描画を挟んだら直ちに合わせる。
-      const gap = t - last.t;
-      if (this.firstTouchMove && gap > this.frameMs + TIMING_MARGIN && gap <= 17 &&
-          last.t < this.prevTime && this.prevTime < t && this.cx === this.ox && this.cy === this.oy) {
+      // 速くなった場合は未反映の時間の割合を新周期に移し、2点目も半分になるのを防ぐ。
+      // 遅くなった場合は、初回を取り出し済みなら直前の描画を補間に使う。
+      const gap = t - last.t, phase = this.prevTime - last.t;
+      const measured = this.firstTouchMove && phase >= 0 && phase < gap && gap <= 17;
+      if (measured && gap + TIMING_MARGIN < this.iv && this.age > phase) {
+        this.age = phase + (this.age - phase) * gap / this.iv;
         this.iv = gap;
-        this.age = this.prevTime - last.t;
+        this.peak = this.prevTime;
+      } else if (measured && gap > this.frameMs + TIMING_MARGIN && this.cx === this.ox && this.cy === this.oy) {
+        this.iv = gap;
+        this.age = phase;
         this.peak = this.prevTime;
       } else this.iv += (gap - this.iv) * 0.2;
       this.firstTouchMove = false;
