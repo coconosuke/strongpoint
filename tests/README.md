@@ -159,3 +159,7 @@ node tests/t09-touch.mjs
 - `webgl-lost` → `webgl-restore-request` → `webgl-restored` → `webgl-redrawn` の順に各記録の `detail.ms` を読む。要求は実際の拡張API呼び出しと、復帰通知はブラウザイベントと、再描画は描画関数の正常終了と照合する。早期復帰では要求がない。拡張がなければ `webgl-restore-unavailable`、呼び出し例外は `webgl-restore-error` として区別する。
 - `webgl-suspension` の `pausedMs` は停止通知から再開通知までの単調時計の差、`wallMs` は端末時計の差。要求時の `activeMs` は喪失からの経過時間から通知された停止区間を除いた値。`lateMs` は要求予定時刻との差。背景化やタイマー遅延だけでOS停止時間を推定しない。通知のない端末停止と実際の画面表示は実機で録画・時刻と照合する。
 - 各ケースでGLエラーなし、WebGL関連の警告0件を確認する。注入した例外以外の警告・エラーも失敗とする。OSによる実際の喪失や過去の暗転原因は、この模擬試験だけでは判定できない。
+
+## T12 性能計測
+
+[登録条件・実機手順・記録項目](t12.md)と[実機記録票](t12-phone.txt)を参照。ビルド後に `node tests/t12-clock.mjs` と `node tests/t12.mjs` を実行する。既存115件とは別集計。ゲーム本体の処理時間は従来どおり標準試験のSP-022／023を使う。

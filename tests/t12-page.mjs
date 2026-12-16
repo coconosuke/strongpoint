@@ -22,6 +22,7 @@ function install(config) {
   }
   const now = () => performance.now();
   const buckets = [], events = [], presses = [];
+  let wasAlive = false;
   let selected, session, status, end, lastDraw, oldStep, oldTime, bin, current, draws = 0;
   function stats(values) {
     const n = values.length;
@@ -38,7 +39,7 @@ function install(config) {
   }
   function startBin() {
     return { fromMs: oldTime, toMs: oldTime, steps: 0, draws: 0, deployFrames: 0, vehicleFrames: 0,
-      damageCalls: 0, changed: 0, resolution: {}, samples: { drawGapMs: [], frameCpuMs: [], simMs: [],
+      spawns: 0, damageCalls: 0, changed: 0, resolution: {}, samples: { drawGapMs: [], frameCpuMs: [], simMs: [],
         aiMs: [], movementMs: [], renderMs: [], damageCallMs: [], pressToTakeMs: [] } };
   }
   function report() {
@@ -102,6 +103,7 @@ function install(config) {
         if (changed) current.changed++;
       } else current[key] += ms;
     },
+    drawn(ms) { if (current) current.drawn = ms; },
     press() { if (session && !end) presses.push(now()); },
     take(t) { while (presses.length) bin.samples.pressToTakeMs.push(t - presses.shift()); },
     frame(g, tf, sim, render) {
@@ -112,6 +114,8 @@ function install(config) {
       oldStep = g.S.t;
       if (g.hud.deployOn) bin.deployFrames++;
       if (g.p.veh) bin.vehicleFrames++;
+      if (g.p.alive && !wasAlive) bin.spawns++;
+      wasAlive = g.p.alive;
       s.frameCpuMs.push(t - tf);
       s.simMs.push(sim);
       s.aiMs.push(current.aiMs);
@@ -119,8 +123,8 @@ function install(config) {
       bin.damageCalls += current.damage.length;
       bin.changed += current.changed;
       s.damageCallMs.push(...current.damage);
-      const drawn = a.diagnostics.drawnAt;
-      if (drawn >= tf) {
+      const drawn = current.drawn;
+      if (drawn != null) {
         if (lastDraw != null) s.drawGapMs.push(drawn - lastDraw);
         lastDraw = drawn;
         bin.draws++;
@@ -133,6 +137,9 @@ function install(config) {
       bin.objects = { actors: g.S.actors.length, boxes: g.w.boxes.length, items: g.S.items.length };
       oldTime = bin.toMs;
       if (Math.floor(oldTime / 60000) > Math.floor(bin.fromMs / 60000) || g.done) {
+        const { x, z } = g.p;
+        bin.endpoint = { x, z, nearby50m: g.S.actors.filter(p => p !== g.p && p.alive &&
+          Math.hypot(p.x - x, p.z - z) <= 50).length };
         buckets.push(summary(bin));
         if (oldTime >= config.minutes * 60000 || g.done) {
           bin = null;
@@ -156,7 +163,8 @@ export function makePage() {
     html = html.replace(marker, () => replacement);
   }
   splice('<script>window.__BUILD=', '<script>(' + install + ')(' + JSON.stringify(protocol) + ')</script><script>window.__BUILD=');
-  splice('    this.time += dt;\n    const app = this.app, st = app.settings;', '    const t12Start = performance.now(); __t12.begin(this);\n    this.time += dt;\n    const app = this.app, st = app.settings;');
+  const frame = '    this.time += dt;\n    const app = this.app, st = app.settings;';
+  splice(frame, '    const t12Start = performance.now(); __t12.begin(this);\n' + frame);
   const ai = 'const aiIn = S.war ? (mod.think ? mod.think(S, w, dt, ev) : {}) : thinkAll(S, w, dt, ev);';
   splice(ai, 'const aiStart = performance.now(); ' + ai + " __t12.add('aiMs', performance.now() - aiStart);");
   for (const name of ['moveActor', 'separateActors', 'stepVehicles', 'carve', 'collapseBld', 'knockBox', 'breakPane']) {
@@ -165,6 +173,7 @@ export function makePage() {
     splice(decl, decl + '...args) { const t = performance.now(); const value = t12_' + name +
       '(...args); __t12.add("' + key + '", performance.now() - t, value?.length); return value; } function t12_' + name + '(');
   }
+  splice('this.drawnAt = ms;', 'this.drawnAt = ms; __t12.drawn(ms);');
   splice('this.diagnostics?.accepted(e);', 'this.diagnostics?.accepted(e); __t12.press();');
   splice('this.diagnostics?.consumed(now);', 'this.diagnostics?.consumed(now); __t12.take(now);');
   const prof = 'P.hud += (tN - tH - P.hud) * k;';
