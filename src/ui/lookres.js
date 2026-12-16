@@ -2,6 +2,7 @@
 // 指の位置を時刻つきで記録し、こまごとに「今より D だけ前」の指の位置を前後の記録から直線で求め、前のこまとの差を出す。
 //  D は指の位置が届く間隔より短く、こまの直前に届く端末では数 ms。遅れは D だけで、指を止めるとぴたりと止まる
 //  （前のやり方: 届いた量を 20〜50ms の「ならし」で少しずつ足していたので、遅れが大きく、止めた後も尾を引いていた）
+const TIMING_MARGIN = 0.25; // ms。こまごとの遅れ調整と周期差の判定に使う幅
 export class LookResampler {
   constructor() { this.pts = []; this.cx = 0; this.cy = 0; this.ox = 0; this.oy = 0; this.iv = 16.7; this.age = 0; this.peak = 0; }
   // 指が動いた（dx, dy は画面の上の画素。t は出来事の時刻 ms）
@@ -12,17 +13,30 @@ export class LookResampler {
     // 累積量と取り出し済みの量はそのまま。前の区間の残りも次の take で一度だけ渡る。
     if (!last || t - last.t > 50 || (start != null && start >= last.t)) {
       this.age = this.peak = 0;
-      // 最初の短い移動中に既に描画を挟んだ場合（60Hz入力・120fps等）は、
-      // そのこままでの時間を使って補間する。長く押した時間は入力周期に数えない。
-      if (start != null && start < this.prevTime && this.prevTime < t && t - start <= 17) {
-        this.iv = t - start;
-        this.age = this.prevTime - start;
-        this.peak = this.prevTime;
+      // 静止を挟んだ接触でも、直前の入力が描画より遅いときは補間を続ける。
+      // 静止までを1周期と数えず、接触前の変位は加えない。
+      this.firstTouchMove = start != null;
+      if (this.firstTouchMove && start < this.prevTime && this.prevTime < t) {
+        const elapsed = t - start;
+        if (elapsed <= 17 || this.iv > this.frameMs + TIMING_MARGIN) {
+          this.iv = Math.min(elapsed <= 17 ? elapsed : this.iv, 1000 / 60);
+          this.age = Math.max(0, this.iv - (t - this.prevTime));
+          this.peak = this.prevTime;
+        }
       }
       const from = Math.max(start ?? -Infinity, t - Math.min(this.iv, 17));
       if (from < t && (!last || last.t < from)) P.push({ t: from, x: this.cx, y: this.cy });
     } else if (t > last.t) {
-      this.iv += ((t - last.t) - this.iv) * 0.2;
+      // 当て直しで入力周期も変わる場合、第2点で初めて実測できる。
+      // 初回を取り出し済みで、次の入力までに描画を挟んだら直ちに合わせる。
+      const gap = t - last.t;
+      if (this.firstTouchMove && gap > this.frameMs + TIMING_MARGIN && gap <= 17 &&
+          last.t < this.prevTime && this.prevTime < t && this.cx === this.ox && this.cy === this.oy) {
+        this.iv = gap;
+        this.age = this.prevTime - last.t;
+        this.peak = this.prevTime;
+      } else this.iv += (gap - this.iv) * 0.2;
+      this.firstTouchMove = false;
     }
     this.cx += dx; this.cy += dy;
     if (last && t === last.t && P.length) { const q = P[P.length - 1]; q.x = this.cx; q.y = this.cy; }
@@ -32,6 +46,7 @@ export class LookResampler {
   // こまの時刻 now（ms）で、前のこまからの動きを取り出す
   take(now) {
     const P = this.pts;
+    this.frameMs = this.prevTime == null ? Infinity : now - this.prevTime;
     this.prevTime = now;
     if (!P.length) return [0, 0];
     const last = P[P.length - 1];
@@ -40,7 +55,7 @@ export class LookResampler {
     const a = now - last.t;
     if (a < this.iv) {
       if (a >= this.age) { this.age = a; this.peak = now; }
-      else if (now - this.peak > 50) this.age = Math.max(a, this.age - 0.25);
+      else if (now - this.peak > 50) this.age = Math.max(a, this.age - TIMING_MARGIN);
     }
     const D = Math.min(22, this.iv, this.age);
     const T = now - D;

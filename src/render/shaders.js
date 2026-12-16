@@ -205,17 +205,28 @@ vec3 fog(vec3 col, vec3 p, float outdoor){
 }
 `;
 
+// 拡大時に大きな地図座標の積を引き算すると、小さな回転で像が逆行し得る。
+// 画面内のXYは先に視点を引いてから投影する。深度と透視除算、照明用の世界座標は従来どおり。
+const CAMERA_CLIP = `
+uniform mat4 uVP;
+uniform vec3 uCam;
+vec4 cameraClip(vec3 pos) {
+  vec2 xy = (uVP * vec4(pos - uCam, 0.0)).xy;
+  return vec4(xy, (uVP * vec4(pos, 1.0)).zw);
+}`;
+
 // ---- 世界（静的なメッシュと、行列で動かす物）
 export const WORLD_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aUV; layout(location=3) in float aLayer;
 layout(location=4) in vec3 aCol; layout(location=5) in float aAO; layout(location=6) in float aRoom; layout(location=7) in float aEmit;
-uniform mat4 uVP; uniform mat4 uModel; uniform float uRoomOverride;
+${CAMERA_CLIP}
+uniform mat4 uModel; uniform float uRoomOverride;
 out vec3 vPos; out vec3 vNrm; out vec2 vUV; flat out float vLayer; out vec3 vCol; out float vAO; flat out float vRoom; flat out float vEmit;
 void main(){
   vec4 wp = uModel * vec4(aPos, 1.0);
   vPos = wp.xyz; vNrm = normalize(mat3(uModel) * aNrm); vUV = aUV; vLayer = aLayer; vCol = aCol; vAO = aAO;
   vRoom = uRoomOverride >= 0.0 ? uRoomOverride : aRoom; vEmit = aEmit;
-  gl_Position = uVP * wp;
+  gl_Position = cameraClip(wp.xyz);
 }`;
 
 export const WORLD_FS = `
@@ -469,14 +480,15 @@ void main(){
 export const SKIN_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aUV; layout(location=3) in float aLayer;
 layout(location=4) in float aPal; layout(location=5) in float aJoint; layout(location=6) in float aAO;
-uniform mat4 uVP; uniform mat4 uBones[17]; uniform vec3 uPal[16];
+${CAMERA_CLIP}
+uniform mat4 uBones[17]; uniform vec3 uPal[16];
 out vec3 vPos; out vec3 vNrm; out vec2 vUV; flat out float vLayer; out vec3 vCol; out float vAO;
 void main(){
   mat4 B = uBones[int(aJoint + 0.5)];
   vec4 wp = B * vec4(aPos, 1.0);
   vPos = wp.xyz; vNrm = normalize(mat3(B) * aNrm); vUV = aUV; vLayer = aLayer; vAO = aAO;
   vCol = uPal[int(aPal + 0.5)];
-  gl_Position = uVP * wp;
+  gl_Position = cameraClip(wp.xyz);
 }`;
 export const SKIN_FS = `
 uniform highp sampler2DArray uTex; uniform float uRoom; uniform vec3 uFlash; uniform vec2 uAlb; uniform vec2 uWet;
@@ -550,9 +562,9 @@ void main(){
 // ---- 粒子・弾痕・曳光（ビルボード）
 export const FX_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aCol; layout(location=2) in vec4 aUV;
-uniform mat4 uVP;
+${CAMERA_CLIP}
 out vec4 vCol; out vec4 vUV; out vec3 vPos;
-void main(){ vCol = aCol; vUV = aUV; vPos = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`;
+void main(){ vCol = aCol; vUV = aUV; vPos = aPos; gl_Position = cameraClip(aPos); }`;
 export const FX_FS = `
 in vec4 vCol; in vec4 vUV; in vec3 vPos;
 layout(location=0) out vec4 oCol;
