@@ -702,12 +702,19 @@ export class Screens {
       R.push(`<div class="row"><div class="rl"><b>コールサイン</b><small>分隊の欄と結果に表示</small></div><div class="rc"><span class="nmv">${esc(a.profile.name)}</span><button class="btn small" data-a="rename">変更</button></div></div>`);
       R.push('<div class="row"><div class="rl"><b>引き継ぎコード</b><small>設定・コールサイン・装備・記録を移す</small></div><div class="rc"><button class="btn small" data-a="exp">書き出し</button><button class="btn small" data-a="imp">読み込み</button></div></div>');
       R.push('<div class="row"><div class="rl"><b>記録の消去</b></div><div class="rc"><button class="btn small danger" data-a="clr">消去</button></div></div>');
+      R.push('<div class="row"><div class="rl"><b>診断記録</b><small>再読み込みで消えます</small></div><div class="rc"><button class="btn small" data-a="diagnostics">表示・コピー</button></div></div>');
       note(`版: 互換${COMPAT} · v${VERSION}`);
     }
     body.innerHTML = R.join('');
     for (const f of binds) f();
     if (this._restoreScroll) this._restoreScroll();
     this._acts(body, {
+      diagnostics: async () => {
+        const value = JSON.stringify(a.diagnostics.report());
+        const ok = await copyText(value);
+        await textModal({ title: '診断記録', note: ok ? 'コピーしました' : '下の記録を選択してコピーしてください',
+          value, readonly: true, multiline: true, ok: '閉じる' });
+      },
       gyroPerm: async () => { const ok = await a.input.requestGyro(); this.flash(ok ? 'ジャイロ有効' : '許可されませんでした'); },
       editHud: () => a.editHud(() => this._settings('hud')),
       rename: async () => { const v = await textModal({ title: 'コールサイン', value: a.profile.name, maxLength: 12, validate: (t) => t.trim() ? '' : '入力してください' }); if (v) { a.profile.name = v.trim().slice(0, 12); a.saveProfile(); this._settings('etc'); } },

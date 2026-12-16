@@ -1,4 +1,5 @@
 // アプリ全体: 起動・画面の切り替え・試合の開始と終了・保存・画面の作り直し（WebGLが落ちたとき）
+import { Diagnostics } from './diagnostics.js';
 import { Stage } from '../ui/stage.js';
 import { Input, tapHooks } from '../ui/input.js';
 import { Hud } from '../ui/hud.js';
@@ -80,6 +81,9 @@ class App {
     this.hud.setSettings(this.settings);
     this.input = new Input(this.stage, this.stageEl, this.audio);
     this.input.setSettings(this.settings);
+    this.diagnostics = new Diagnostics(this);
+    this.input.diagnostics = this.diagnostics;
+    this.stageEl.addEventListener('pointerdown', e => this.diagnostics.press(e), { capture: true, passive: true });
     this.input.onStick = (st, dx, dy, spr, lock) => this.hud.stick(st, dx, dy, spr, lock);
     this.input.onRadial = (r) => this.hud.radial(r);
     this.input.onUnderRing = (o) => this.hud.underRing(o);
@@ -122,6 +126,7 @@ class App {
 
   _events() {
     document.addEventListener('visibilitychange', () => {
+      this.diagnostics.visibilityChanged();
       if (document.visibilityState === 'hidden') { this.hidden = true; if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame(); this.audio.suspend(); this._releaseWake(); }
       else { this.hidden = false; this.audio.resume(); this.last = performance.now(); if (this.net || this.mode === 'game') this._requestWake(); }
     });
@@ -129,6 +134,8 @@ class App {
       e.preventDefault();
       this.ctxLost = true; this.ctxEl.textContent = '画面を準備し直しています…'; this.ctxEl.classList.add('on');
       this.lossTimes.push(performance.now());
+      this.diagnostics.record('webgl-lost', { event: e.type, message: (e.statusMessage || '').slice(0, 200) });
+      this.diagnostics.interrupt();
       if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame();
       // 12-11 10:42「出撃したら画面真っ暗」: iPhone では戻す知らせ（restored）が来ないことがある。3 秒たっても戻らなければこちらから戻すよう頼む
       clearTimeout(this._ctxT);
@@ -169,6 +176,7 @@ class App {
       // オンライン・大規模戦: メニューを開いても試合は止めない（11-26 22:33。手元の操作だけ止める）
       const netRun = this.game && (this.game.net || this._liveMenu()) && !this.game.done && (this.mode === 'game' || this.mode === 'pause');
       const tf = performance.now();
+      this.diagnostics.begin(tf);
       if (netRun) this.game.frame(dt, { input: this.mode === 'game' });
       else if (this.mode === 'game' && this.game && !this.paused) this.game.frame(dt);
       else if (this.mode === 'title' || this.mode === 'menu') this.titleScene.frame(dt, this.mode === 'menu');
@@ -176,9 +184,11 @@ class App {
       const cpu = performance.now() - tf; this.cpuMs = this.cpuMs ? this.cpuMs + (cpu - this.cpuMs) * 0.1 : cpu;
       if (this._errN >= 90 && !this.ctxLost) this.ctxEl.classList.remove('on');
       this._errN = 0;
+      this.diagnostics.finish();
     } catch (e) {
       console.error(e); this._lastErr = String(e && e.stack || e);
       // 毎こま例外が出て描けない（真っ暗・止まったまま）: 1 秒続いたら描き手を作り直し、それでも 3 秒続いたら理由を出して再読み込みを勧める
+      this.diagnostics.exception(e);
       this._errN = (this._errN || 0) + 1;
       if (this._errN === 30) this._rebuildGL();
       else if (this._errN === 90) { this.ctxEl.textContent = '表示が止まりました。画面を再読み込みしてください（' + String(e && e.message || e).slice(0, 80) + '）'; this.ctxEl.classList.add('on'); }
@@ -289,6 +299,7 @@ class App {
     this.mode = 'game'; this.paused = false;
     this.screens.hide();
     this.hud.show(true);
+    this.diagnostics.interrupt();
     this.input.reset(); this.input.enabled = true;
     this.last = performance.now();
     this._requestWake();
@@ -348,6 +359,7 @@ class App {
     this.screens.reset('title');
   }
   destroyGame() {
+    this.diagnostics.resetScene();
     if (this.game) { try { this.game.destroy(); } catch (e) { /* なし */ } this.game = null; }
     this.audio.stopAll();
     if (this.titleScene) this.titleScene.entered = false;

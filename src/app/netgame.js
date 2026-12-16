@@ -134,6 +134,7 @@ export function netMixin(Match) {
       if (me.melee) { me.melee.t += S.dt; if (me.melee.t >= 0.6) me.melee = null; }
       this.acc -= S.dt; n++;
     }
+    if (n) app.diagnostics?.updated(performance.now());
     if (n === 4) this.acc = 0;
     this._alpha = Math.max(0, Math.min(1, this.acc / S.dt));
     // 出来事: 手元の分＋ホストの分（自分の銃の音などは手元の分を使う）
@@ -141,7 +142,9 @@ export function netMixin(Match) {
     this._events(ev.filter(e => LOCAL_EV.has(e.e)).concat(hostEv));
     // 始まりの暗転（ホストの frame と同じ。描く処理の外で進める。出撃の画面ではすぐ明ける）
     if (this.intro > 0) { if (S.war && this.hud.deployOn) this.intro = 0; else this.intro -= dt; this.app.fade(Math.max(0, this.intro / 1.2)); }
+    if (app.diagnostics) app.diagnostics.phase = 'render';
     this._render(dt, inp);
+    if (app.diagnostics) app.diagnostics.phase = 'hud';
     this._hud(dt);
   };
 }

@@ -161,7 +161,7 @@ export class Match {
   }
   applySettings() { this.fx.blood = this.app.settings.blood !== false; }
   // 止まっている間の描き直し（画面の大きさが変わったときなど）
-  redraw() { try { this._render(0, { lookDX: 0, lookDY: 0, edges: [] }); } catch (e) { console.warn('redraw', e); } }
+  redraw() { try { this._render(0, { lookDX: 0, lookDY: 0, edges: [] }); } catch (e) { this.app.diagnostics?.exception(e, 'render'); console.warn('redraw', e); } }
 
   // ---- 1こま
   frame(dt, fo = {}) {
@@ -200,6 +200,7 @@ export class Match {
     // 車の上に立っている間に車が回った分、見ている向きも回す（12-04 03:40。体は engine が回す）
     if (this.p && this.p.rideTurn) { this.yaw += this.p.rideTurn; this.p.rideTurn = 0; }
     const tE = performance.now();
+    if (n) app.diagnostics?.updated(tE);
     // 描くのは「1ステップ前とこのステップの間」（こまの速さとエンジンの 60 回/秒 がずれても、動きがカクつかない）
     this._alpha = Math.max(0, Math.min(1, this.acc / step0));
     if (hostNet) this.netAfterSteps(ev);
@@ -223,8 +224,10 @@ export class Match {
       if (cover === 2) this.intro = 0; else this.intro -= dt;
       this.app.fade(Math.max(0, this.intro / 1.2));
     }
+    if (drawNow && app.diagnostics) app.diagnostics.phase = 'render';
     try { if (drawNow) this._render(dt, inp); } finally { if (keep) { ws.sx = keep[0]; ws.sy = keep[1]; ws.ry = keep[2]; ws.rp = keep[3]; } }
     const tH = performance.now();
+    if (app.diagnostics) app.diagnostics.phase = 'hud';
     this._hud(dt);
     // 1こまの時間の内訳（fps の表示に出す。重い原因を探す）: 動き（エンジン、こまあたり）・回数・出来事（音・効果）・描く・HUD
     { const P = this.prof || (this.prof = { sim: 0, n: 0, ev: 0, rd: 0, hud: 0 }), k = 0.1, tN = performance.now();
@@ -2231,6 +2234,7 @@ export class Match {
       vm: fp ? { fov: (st.vmFov || 54) * DEG, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
+    if (this.app.diagnostics) this.app.diagnostics.drawnAt = performance.now();
   }
   // 撃ち合いの熱（0..1）: 近くの銃声・かすめた弾・当たった・爆発で上がり、14秒ほどで冷める
   _heatUp(k) { this.heat = Math.min(1, (this.heat || 0) + k); }

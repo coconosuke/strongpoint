@@ -122,6 +122,7 @@ export class Input {
     const unlock = () => this.audio && this.audio.unlock();
     a.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
+      this.diagnostics?.accepted(e);
       if (e.pointerType === 'touch') this.touchUsed = true;
       const [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
       try { a.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
@@ -472,6 +473,7 @@ export class Input {
       // 長押しは「押したのを受け取ってから」の時間で（受け取りが遅れたぶんで長押しにしない）
       if (now - (p.tp ?? p.t0) >= LONG) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
     }
+    this.diagnostics?.consumed(now);
     return out;
   }
 }
