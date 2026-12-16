@@ -1,6 +1,13 @@
 # STRONGPOINT 引き継ぎ
 
-設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.119、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.120、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+
+## 0.1.120 公開記録（COMPAT 9）
+
+- 依頼者の承認を受け、wip `2a10aa1396a1ba5ed2c60291ae8f6af1e8d878b2` から [main `ed5c13b4fd6b362e654498e5ae11ce682ccf2012`](https://github.com/coconosuke/strongpoint/commit/ed5c13b4fd6b362e654498e5ae11ce682ccf2012) へ公開。[GitHub Pagesのデプロイ](https://github.com/coconosuke/strongpoint/actions/runs/49867610594/job/153669156002) は **2026-12-17 03:07:27 JST**（12月16日18:07:27 UTC）に成功。公開READMEの版はv0.1.120、[公開URL](https://coconosuke.github.io/strongpoint/) はデプロイログと一致。
+- 公開前にVERSION 0.1.120、COMPAT 9、ビルド `46c3b59194` を確認。配布ソースから復元した304ファイルは基準のwipと一致。公開後に取得したorigin/mainとデプロイに使われたPages配布アーカイブ（ID `17032071941`）の全10ファイルが公開前の配布物とバイト単位で一致。アーカイブのSHA-256もGitHubの記録と一致。
+- 公開URLはCloudのプロキシでHTTP 403、Chromiumでトンネル接続に失敗し、配信先での直接表示は未確認。Pages配布アーカイブをローカルHTTPSで起動し、0.1.119からの通常更新後とオフライン再読み込み後の両方でタイトル画面の「互換9 · v0.1.120」を確認。Service Worker更新後は旧キャッシュが消え、`hardentry-46c3b59194` のみ残った。
+- 今回は公開と記録のみ。指の当て直し直後と連続入力の滑らかさは本人のiPhoneホーム画面版での確認待ち。
 
 ## 0.1.119 公開記録（COMPAT 9）
 
