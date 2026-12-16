@@ -98,8 +98,8 @@ export class Hud {
     this.breathEl = el('div', 'hud-breath', '<i></i>'); r.appendChild(this.breathEl);
     // バイポッドが立っている印
     this.rfEl = el('div', 'hud-rf'); r.appendChild(this.rfEl);
-    // 修理ツール: 照準の下に、直している車の体力と道具の熱（12-11 03:30）
-    this.repEl = el('div', 'hud-rep', '<b></b><i><em></em></i><small></small>'); r.appendChild(this.repEl);
+    // 照準の下には修理対象の耐久率だけを出す。
+    this.repEl = el('div', 'hud-rep'); r.appendChild(this.repEl);
     // バイポッドを立てている間だけ、残弾の数字の右に小さな印（11-27 20:22「『バイポット』の文字は邪魔。残弾の横に展開時のみ小さいアイコン」）
     this.bipEl = el('i', 'bipi', '<svg viewBox="0 0 24 24"><path d="M2 7.5h20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="12" y="6" width="5" height="4" rx="1" fill="currentColor"/><path d="M14.5 10l-4.5 10M14.5 10l4.5 10M8.5 20h3M18 20h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>');
     this.info.ammo.querySelector('.row').appendChild(this.bipEl);
@@ -415,11 +415,12 @@ export class Hud {
       if (this.cache.brKey !== key) { this.cache.brKey = key; this.breathEl.classList.toggle('on', show); this.breathEl.classList.toggle('gasp', !!(ws && ws.gasp > 0)); if (show) this.breathEl.firstChild.style.width = (br * 100).toFixed(0) + '%'; }
     }
     { const bo = !!(p && p.alive && p.bip && ads > 0.3); if (this.cache.bip !== bo) { this.cache.bip = bo; this.bipEl.classList.toggle('on', bo); } }
+    if (this.cache.rep !== v.rep) {
+      this.cache.rep = v.rep;
+      this.repEl.textContent = v.rep == null ? '' : v.rep + '%';
+      this.repEl.classList.toggle('on', v.rep != null);
+    }
     // レンジファインダー: 照準の下に距離
-    { const R = v.rep, k = R ? [R.hp, R.trk ? 1 : 0, Math.round(R.heat * 20), R.over ? 1 : 0, R.work ? 1 : 0].join('|') : '';
-      if (this.cache.rep !== k) { this.cache.rep = k; this.repEl.classList.toggle('on', !!R);
-        if (R) { this.repEl.firstChild.textContent = R.over ? '冷ましている' : R.hp == null ? '車に向けて押す' : `車 ${R.hp}%${R.trk ? '・足回り 修理中' : R.hp >= 100 ? '・直った' : ''}`;
-          this.repEl.querySelector('em').style.width = (R.heat * 100).toFixed(0) + '%'; this.repEl.classList.toggle('hot', R.over || R.heat > 0.75); this.repEl.querySelector('small').textContent = '熱'; } } }
     { const rm = v.rangeM == null ? '' : v.rangeM + ' m'; if (this.cache.rf !== rm) { this.cache.rf = rm; this.rfEl.textContent = rm; this.rfEl.classList.toggle('on', !!rm); } }
     const retOn = !!(optic && ads > 0.85 && !optic.scope);
     { const rc = 'hud-reticle' + (retOn ? ' on ' + optic.kind : ''); if (this.cache.retC !== rc) { this.cache.retC = rc; this.reticle.className = rc; } }
@@ -623,7 +624,15 @@ export class Hud {
           if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; this.seatsEl.innerHTML = seatMapHTML(V); }
         }
       }
-      if (this.btn.call) { const ck = (v.call ? 1 : 0) + '|' + (v.call ? v.call.lb : ''); if (this.cache.call !== ck) { this.cache.call = ck; this.btn.call.classList.toggle('na', !v.call); this.btn.call.querySelector('.lb').textContent = v.call ? v.call.lb : ''; } }
+      const balance = v.call?.lb ?? '';
+      if (this.cache.call !== balance) {
+        this.cache.call = balance;
+        this.btn.call.classList.toggle('na', !v.call);
+        const label = this.btn.call.querySelector('.lb');
+        label.textContent = balance;
+        // 桁を省略せず、6桁から数字だけを横に詰める。
+        label.style.setProperty('--fit', Math.min(1, 5 / Math.max(1, balance.length)));
+      }
       if (this.btn.rally) { const rk = (v.rally ? 1 : 0) + '|' + (v.rally && v.rally.ok ? 1 : 0) + '|' + (v.rally ? v.rally.lb : ''); if (this.cache.rally !== rk) { this.cache.rally = rk; this.btn.rally.classList.toggle('na', !v.rally); this.btn.rally.classList.toggle('dis', !!v.rally && !v.rally.ok); this.btn.rally.querySelector('.lb').textContent = v.rally ? v.rally.lb : ''; } }
       // 乗り越えのボタンは文字を出さない（11-12 の要望）。大規模戦は越える物がなくても跳ぶ。
       //  ジャンプを分けた時（11-26）: 乗り越えのボタンは乗り越えの絵で、越える物がない間は薄く
@@ -737,6 +746,8 @@ export class Hud {
   }
   // 分隊ポイント（大規模戦）: 体力の上に数と、増えた分を少しの間
   sqPoints(n, add) {
+    if (this.cache.sqp === n && !add) return;
+    this.cache.sqp = n;
     const e = this.info.vitals.querySelector('.sqp'); if (!e) return;
     if (n == null) { e.classList.remove('on'); return; }
     e.classList.add('on'); e.children[1].textContent = n;

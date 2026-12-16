@@ -360,10 +360,9 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 /* レンジファインダーの距離（照準の下） */
 .hud-rf { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); padding: 1px 6px; border-radius: 3px; background: rgba(0,0,0,.4); color: #ff6a52; font: 800 12px var(--f-head); letter-spacing: .04em; opacity: 0; pointer-events: none; }
 .hud-rf.on { opacity: 1; }
-.hud-rep { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 3px 8px; background: rgba(0,0,0,.45); border-radius: 3px; pointer-events: none; font: 700 12px var(--f-body); color: var(--text); white-space: nowrap; }
-.hud-rep.on { display: flex; }
-.hud-rep i { width: 46px; height: 4px; background: rgba(255,255,255,.18); overflow: hidden; } .hud-rep em { display: block; height: 100%; width: 0; background: #e9c46a; }
-.hud-rep.hot em { background: #ff6a52; } .hud-rep small { font-size: 11px; color: var(--sub); }
+.hud-rep { position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); display: none; padding: 2px 7px; background: rgba(0,0,0,.45); border-radius: 3px; pointer-events: none; font: 800 12px/14px var(--f-head); color: var(--text); white-space: nowrap; }
+.hud-rep.on { display: block; }
+.hud-rep.on ~ .hud-pts { top: calc(50% + 62px); transform-origin: center top; }
 /**/
 .hud-ammo .row { display: flex; align-items: center; }
 .hud-ammo .bipi { display: none; width: 17px; height: 17px; margin-left: 6px; vertical-align: -1px; color: #e8edf1; opacity: .9; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
@@ -870,6 +869,12 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .wlo .lk-row .chips.swatches .chip span { display: none; }
 
 /* 戦闘中の品名はDOMに入れない。残数は右上に絶対配置し、絵は他の丸ボタンと同じ中央。 */
-#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]) .lb { display: none; }
+#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]):not([data-btn="call"]) .lb { display: none; }
+/* 要請の残高は品名ではない。無線機の下に独立させ、タッチ領域を広げない。 */
+#hud:not(.editing) .hb[data-btn="call"] .lb {
+  top: calc(100% + max(5px, var(--bs) * .18)); bottom: auto; pointer-events: none;
+  transform: translateX(-50%) scaleX(var(--fit, 1)); font: 800 clamp(10px, var(--bs) * .3, 16px)/1.1 var(--f-head);
+  font-variant-numeric: tabular-nums; color: var(--accent2); background: rgba(12,15,13,.78); border-radius: 3px; padding: 1px 4px;
+}
 #hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
 #hud.editing .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }

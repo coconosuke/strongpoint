@@ -868,12 +868,12 @@ export class Match {
     if (snd) this.au.sfx(snd === true ? 'impWater' : snd, [x, wl, z], { vol: Math.min(1, 0.35 + k * 0.5), rate: 1.15 - Math.min(0.4, k * 0.25) });
     return true;
   }
-  // 修理ツールを持っている間の表示（照準の下）: 直している車の体力・足回り・道具の熱（12-11 03:30）
+  // 修理対象は処理側の選択に従う。破壊後も車体が一覧に残る場合がある。
   _repUI() {
     const p = this.p, ws = p && p.ws;
-    if (!p || !p.alive || !ws || ws.slot !== 2 || ws.gear !== 'repair') return null;
-    const v = ws.repV != null ? vehById(this.S, ws.repV) : null;
-    return { hp: v ? Math.round(v.hp / v.hp0 * 100) : null, trk: !!(v && v.trk != null && v.trk > this.S.t), heat: ws.rHeat || 0, over: !!ws.rOver, work: (ws.repT || 0) > 0 };
+    if (!p?.alive || p.down || p.veh || p.swim || ws?.slot !== 2 || ws.gear !== 'repair' || ws.st !== 'gear' || ws.repV == null) return null;
+    const v = vehById(this.S, ws.repV);
+    return v && !v.dead && v.hp0 > 0 ? Math.round(v.hp / v.hp0 * 100) : null;
   }
   _scrapeSnd(e, dC) {
     const metal = e.mat === M.METAL || e.mat === M.CAR || e.mat === M.METALFURN, soft = e.mat === M.EARTH || e.kind === 'tree' || e.mat === M.WOOD || e.mat === M.FENCE;
@@ -1326,7 +1326,7 @@ export class Match {
         // 修理ツール（12-11 03:30）: 道具の先に火花・電動工具の音。熱くなって止まった・冷めた
         case 'repair': {
           if (e.k === 'work') { const dC = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); if (dC < 120) { if (fx.impact) fx.impact(e.x, e.y, e.z, 0, 0.6, 0, M.METAL); this.au.veh('rep' + e.id, 'repairLoop', [e.x, e.y, e.z], 1, e.id === me ? 0.5 : 0.4, { ref: 5, maxD: 120 }); } }
-          else if (e.k === 'hot' && e.id === me) au.ui('deny'); // 理由の文字は出さない（12-11 14:46。熱さは照準の下の目盛りで見える）
+          else if (e.k === 'hot' && e.id === me) au.ui('deny');
           else if (e.k === 'cool' && e.id === me) au.ui('ok');
           break;
         }
@@ -2512,9 +2512,8 @@ export class Match {
       else if (L === 'wand') prompt = door && c.ops.some(o => o.op === 'wand') ? '射撃: 扉の下をのぞく' : '射撃: 角の先をのぞく';
     }
     if (S.war) { prompt = this._warPrompt(prompt); this._warOverlay(); this._warDeploy(); }
-    // 分隊ポイントの数（コンクエスト・ドミネーション）
-    if (S.war && S.m.mode !== 'range' && S.m.mode !== 'tdm') { const n = (S.m.sqp || {})[p.team + ':' + p.squad] || 0; if (this._sqpN !== n) { this._sqpN = n; this.hud.sqPoints(n); } }
-    else if (this._sqpN !== null) { this._sqpN = null; this.hud.sqPoints(null); }
+    // 加点通知と同じフレームに消費があっても、最終残高を要請ボタンと揃える。
+    hud.sqPoints(S.war && S.m.mode !== 'range' && S.m.mode !== 'tdm' ? this._squadPoints() : null);
     v.prompt = prompt;
     // のぞいている間
     hud.setPeek(p.peek && p.alive ? p.peek.k : null);
@@ -2732,12 +2731,14 @@ export class Match {
     }
     this.hud.deploy(this._warDeployData());
   }
-  // 集合地点のボタン: 分隊長（コンクエスト・ドミネーション）だけ。ポイントが足りない・待ち の間は薄く
+  _squadPoints() {
+    return this.S.m.sqp?.[this.p.team + ':' + this.p.squad] ?? 0;
+  }
   // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ。札は分隊ポイント
   _callBtn() {
     const S = this.S, p = this.p, m = S.m;
     if (!S.war || !m || p.sqIdx !== 0 || !p.alive || p.down || p.veh || !CALLIN_ORDER.some(k => callinOK(S, k))) return null;
-    return { lb: String((m.sqp || {})[p.team + ':' + p.squad] || 0) };
+    return { lb: String(this._squadPoints()) };
   }
   _callMenu(e) {
     const S = this.S, p = this.p, m = S.m, pts = (m.sqp || {})[p.team + ':' + p.squad] || 0, cd = m.bombCd && m.bombCd[p.team] > S.t ? Math.ceil((m.bombCd[p.team] - S.t) * S.dt) : 0;
@@ -2790,6 +2791,7 @@ export class Match {
     if (this.wghost) this.wghost.set({ k: P.k, box, th, ok: !!P.spec });
     this.hud.placeUI({ name: CALLIN[P.k].name, cost: CALLIN[P.k].cost, ok: !!P.spec });
   }
+  // 集合地点のボタン: 分隊長（コンクエスト・ドミネーション）だけ。ポイントが足りない・待ち の間は薄く
   _rallyBtn() {
     const S = this.S, p = this.p, m = S.m;
     if (!S.war || !m || m.mode === 'range' || m.mode === 'tdm' || p.sqIdx !== 0 || !p.alive || p.down) return null;
