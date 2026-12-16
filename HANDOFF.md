@@ -1,6 +1,13 @@
 # STRONGPOINT 引き継ぎ
 
-設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.117、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.119、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+
+## 0.1.119 公開記録（COMPAT 9）
+
+- 依頼者の承認を受け、wip `b6794ce60e0da4824f368f71bd177135e1290d8c` から [main `f2a12aa5e5d88b72a5c8c2b2b04dced19bc973f6`](https://github.com/coconosuke/strongpoint/commit/f2a12aa5e5d88b72a5c8c2b2b04dced19bc973f6) へ公開。[GitHub Pagesのデプロイ](https://github.com/coconosuke/strongpoint/actions/runs/49857344321/job/153632722662) は **2026-12-17 02:18:56 JST**（12月16日17:18:56 UTC）に成功。READMEの版はv0.1.119、[公開URL](https://coconosuke.github.io/strongpoint/) はデプロイログと一致。
+- 公開前にVERSION 0.1.119、COMPAT 9、ビルド `6dc4789332` を確認。配布ソースから復元した302ファイルは基準のwipと一致。公開後に取得したorigin/mainとPages配布アーカイブ（ID `17028665125`）の全10ファイルが公開前の配布物とバイト単位で一致。アーカイブのSHA-256もGitHubの記録と一致。
+- 公開URLはCloudのプロキシでHTTP 403、Chromiumと共有Chromeでトンネル接続に失敗。公開URLでの直接表示は未確認。Pages配布アーカイブをローカルHTTPSで起動し、0.1.117からの通常更新後とオフライン再読み込み後に「互換9 · v0.1.119」を確認。Service Worker更新後のキャッシュは `hardentry-6dc4789332` のみ。
+- 今回は公開と記録のみ。高倍率での微小入力について本人のホーム画面版での改善確認は保留。第2段階は自動合格・実機判定保留を継続。
 
 ## 0.1.117 公開記録（COMPAT 9）
 
