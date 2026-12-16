@@ -1,0 +1,155 @@
+{
+  "machine": {
+    "start": "2026-12-16T11:52:10.651Z",
+    "commit": "1afcf6d53386135aa5ab6c06361570ccdbdad072",
+    "command": "node tests/t13-t14.mjs",
+    "os": "Linux 6.18.64 x64 #1 SMP Fri Nov 20 00:21:14 UTC 2026",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logical": 3,
+    "available": 2,
+    "node": "v24.22.3",
+    "playwright": "1.62.1",
+    "browserPath": "/usr/bin/chromium",
+    "workers": 1,
+    "deviceScaleFactor": 1,
+    "sizes": [],
+    "seeds": {
+      "performance": 3
+    }
+  },
+  "differences": [],
+  "version": "0.1.117",
+  "compat": 9,
+  "options": {
+    "mode": "war",
+    "map": "riverbend",
+    "wmode": "conquest",
+    "seed": 3,
+    "roster": []
+  },
+  "warmup": 7200,
+  "steps": 3600,
+  "repeats": 3,
+  "device": {
+    "name": "本人のiPhone 17 Pro",
+    "section3": "未計測"
+  },
+  "tasks": [
+    {
+      "task": "T13",
+      "reference": "SP-022",
+      "size": "medium",
+      "players": 64,
+      "limit": 6,
+      "t12": 2.3722222222222222,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 16311,
+          "start": "2026-12-16T11:52:10.790Z",
+          "warmupMs": 10896,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8835,
+          "kills": 22,
+          "msPerStep": 2.4541666666666666,
+          "ok": true,
+          "deltaMs": 0.08194444444444438
+        },
+        {
+          "trial": 2,
+          "pid": 16362,
+          "start": "2026-12-16T11:52:32.415Z",
+          "warmupMs": 10759,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8793,
+          "kills": 22,
+          "msPerStep": 2.4425,
+          "ok": true,
+          "deltaMs": 0.07027777777777766
+        },
+        {
+          "trial": 3,
+          "pid": 16395,
+          "start": "2026-12-16T11:52:53.646Z",
+          "warmupMs": 10959,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 8659,
+          "kills": 22,
+          "msPerStep": 2.4052777777777776,
+          "ok": true,
+          "deltaMs": 0.033055555555555394
+        }
+      ],
+      "passed": 3,
+      "mean": 2.4339814814814815,
+      "deltaPercent": 2.6034348165495658,
+      "spread": 0.04888888888888898,
+      "minMargin": 3.5458333333333334
+    },
+    {
+      "task": "T14",
+      "reference": "SP-023",
+      "size": "large",
+      "players": 128,
+      "limit": 12,
+      "t12": 4.9925,
+      "runs": [
+        {
+          "trial": 1,
+          "pid": 16411,
+          "start": "2026-12-16T11:53:14.903Z",
+          "warmupMs": 13566,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16945,
+          "kills": 30,
+          "msPerStep": 4.706944444444445,
+          "ok": true,
+          "deltaMs": -0.2855555555555549
+        },
+        {
+          "trial": 2,
+          "pid": 16432,
+          "start": "2026-12-16T11:53:47.116Z",
+          "warmupMs": 11702,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16466,
+          "kills": 30,
+          "msPerStep": 4.573888888888889,
+          "ok": true,
+          "deltaMs": -0.4186111111111108
+        },
+        {
+          "trial": 3,
+          "pid": 16486,
+          "start": "2026-12-16T11:54:16.915Z",
+          "warmupMs": 11760,
+          "from": 7200,
+          "to": 10800,
+          "steps": 3600,
+          "ms": 16800,
+          "kills": 30,
+          "msPerStep": 4.666666666666667,
+          "ok": true,
+          "deltaMs": -0.32583333333333275
+        }
+      ],
+      "passed": 3,
+      "mean": 4.649166666666667,
+      "deltaPercent": -6.876982139876475,
+      "spread": 0.13305555555555593,
+      "minMargin": 7.293055555555555
+    }
+  ],
+  "complete": true,
+  "automaticPass": true
+}
