@@ -110,6 +110,18 @@ export function observe() {
     }
     return result;
   };
+  // T07-05/06: CDPの往復中に長押しになる場合がある。ドラッグ前の各更新を記録する。
+  const menuFrames = [];
+  const processEdges = game._edges;
+  game._edges = function (i) {
+    const result = processEdges.call(this, i);
+    const p = [...input.ptr.values()].find(p => p.btn === 'nade' && !p.moved);
+    if (p && events) menuFrames.push({
+      heldMs: input._lastTake - p.tp, steps: game.S.t - tick, radial: input.radial?.btn ?? null,
+      longs: i.edges.filter(e => e.b === 'nade' && e.k === 'long').length,
+    });
+    return result;
+  };
   const command = game._command;
   game._command = function (i) {
     const result = command.call(this, i);
@@ -121,11 +133,12 @@ export function observe() {
     begin({ settings, adsBefore }) {
       if (adsBefore !== undefined) game.adsOn = adsBefore;
       Object.assign(window.__app.settings, { adsMode: 'hold', stickLock: false }, settings);
+      menuFrames.length = 0;
       events = []; cancelled = []; edges = []; dx = dy = 0; tick = game.S.t; started = performance.now();
       return { ...state(), ads: game.adsOn };
     },
     read() {
-      return { ...state(), cmd, events: events.splice(0), cancelled: cancelled.splice(0), edges: edges.splice(0), dx, dy,
+      return { ...state(), cmd, menuFrames: menuFrames.splice(0), events: events.splice(0), cancelled: cancelled.splice(0), edges: edges.splice(0), dx, dy,
         ms: performance.now() - started, steps: game.S.t - tick, arrowDrive: game._arrowDrive() };
     },
   };

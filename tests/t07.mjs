@@ -58,7 +58,7 @@ async function run(page, touch, scene, test) {
   const id = 'T07-' + String(rows.length + 1).padStart(2, '0');
   const initial = await page.evaluate(s => window.__t07.begin(s), test);
   const active = new Map(), trace = [], issues = [];
-  let dx = 0, dy = 0, cancel = 0, tcancel = 0;
+  let dx = 0, dy = 0, cancel = 0, tcancel = 0, longMenu = false;
   const actions = { down: 'touchStart', move: 'touchMove', up: 'touchEnd', cancel: 'touchCancel' };
   for (const step of test.steps) {
     const { type, role } = step, prev = active.get(step.id), at = step.at ?? prev?.at;
@@ -101,7 +101,18 @@ async function run(page, touch, scene, test) {
     const drive = [Number(hold.includes('vR')) - Number(hold.includes('vL')), Number(hold.includes('vF')) - Number(hold.includes('vB'))];
     const expected = { ptr, hold, down: hold, stick: stick?.pid ?? null, axis };
     const cmd = { axis: scene === 'range' ? axis : drive, ads: hold.includes('ads') || test.adsBefore === true, fire: hold.includes('fire'), sprint: !!stick?.sprint };
-    const radial = step.radial ? 'nade' : null;
+    // 押下だけでは閉じたまま。360 ms以降に長押しが1回成立したら、その更新から開く。
+    for (const f of actual.menuFrames) {
+      if (f.longs) {
+        check('長押しの時刻と回数', f.heldMs >= 360 && f.longs === 1 && !longMenu);
+        longMenu = true;
+      }
+      check('ドラッグ前の円形メニュー', f.radial === (longMenu ? 'nade' : null));
+    }
+    const menuDown = type === 'down' && role === 'nade';
+    if (menuDown) check('押下直後は閉じている', events[0]?.radial === null && actual.menuFrames.length > 0 &&
+      actual.menuFrames[0].radial === null);
+    const radial = step.radial || (menuDown && longMenu) ? 'nade' : null;
     for (const [key, value] of Object.entries(expected)) {
       check(key, isDeepStrictEqual(events.at(-1)?.[key], value) && isDeepStrictEqual(actual[key], value));
     }
