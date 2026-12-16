@@ -232,6 +232,14 @@ export class Input {
       const p = this.ptr.get(e.pointerId);
       this.ptr.delete(e.pointerId);
       if (!p) return;
+      // 指を離した位置だけに残る差も一度だけ渡す。取消・投げ物・見回し無効のボタンは除外。
+      if (!cancel && p.pt === 'touch' && (p.kind === 'look' || (p.kind === 'btn' &&
+          (p.btn === 'fire' || p.btn === 'fireL') && !p.nade && this.S.fireLook !== false))) {
+        const [ux, uy] = this.stage.toStage(e.clientX, e.clientY);
+        // 最後の代表座標がそのまま再送された軸では、既に採用した小数位置を保つ。
+        const dx = ux === p.rawX ? 0 : ux - p.x, dy = uy === p.rawY ? 0 : uy - p.y;
+        if (dx || dy) this.lk.add(dx, dy, evT(e));
+      }
       if (p.kind === 'stick') {
         // ダッシュの所で離した: 「ダッシュの固定」がオンなら走り続ける
         const lock = !cancel && this.sprintArm && this.S.stickLock === true;
@@ -320,10 +328,20 @@ export class Input {
   //  （時刻で直線に求める lookres.js が、こまの間の指の動きを正しくたどれる。動いた合計は同じ）
   _lookAdd(e, p, sx, sy) {
     const cs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-    if (cs && cs.length > 1) {
-      for (const c of cs) { const [cx, cy] = this.stage.toStage(c.clientX, c.clientY); this.lk.add(cx - p.x, cy - p.y, evT(c)); p.x = cx; p.y = cy; }
-      if (p.x !== sx || p.y !== sy) { this.lk.add(sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy; }
-      return;
+    if (p.pt === 'touch') { p.rawX = sx; p.rawY = sy; }
+    for (let i = 0; cs && i < cs.length; i++) {
+      const c = cs[i], [cx, cy] = this.stage.toStage(c.clientX, c.clientY);
+      // 同時刻の代表点だけが整数になった軸は、個別点の小数を優先する。1点だけでも対象。
+      if (p.pt === 'touch' && i === cs.length - 1 && c.timeStamp === e.timeStamp) {
+        if (Number.isInteger(sx) && Math.abs(cx - sx) < 1) sx = cx;
+        if (Number.isInteger(sy) && Math.abs(cy - sy) < 1) sy = cy;
+        break;
+      }
+      if (cs.length > 1) {
+        this.lk.add(cx - p.x, cy - p.y, evT(c));
+        p.x = cx; p.y = cy;
+        if (i === cs.length - 1 && p.x === sx && p.y === sy) return;
+      }
     }
     this.lk.add(sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy;
   }
