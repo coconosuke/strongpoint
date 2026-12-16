@@ -8,7 +8,7 @@ import { curW, bodyHeight, curWeapon } from './actor.js';
 import { attMods, canAim } from './weapon.js';
 import { PLATE, LONG } from './data/equipment.js';
 import { FLOORS, F as FF } from './data/materials.js';
-import { heightAt, raycast as wRaycast } from '../war/world.js';
+import { bridgeFooting, heightAt, raycast as wRaycast } from '../war/world.js';
 import { shatterNear } from '../war/destruct.js';
 import { DEP, wireAt, stepWire } from './deploy.js';
 import { DRAG } from './drag.js';
@@ -28,7 +28,8 @@ function rideVeh(S, w, a) {
 }
 // 足もと（大規模戦は車の上も）。VT.v に乗っている車
 function floorY(S, w, a, x, z, y) {
-  const g = standAt(w, x, z, y);
+  let g = standAt(w, x, z, y);
+  if (w.bridges && a.ground && !a.air && g > -100) g = bridgeFooting(w, x, z, y, g, RADIUS);
   if (!S.war || !S.veh || !S.veh.length) { VT.v = null; return g; }
   const gv = vehTopAt(S, x, z, y, 0.05);
   if (gv > g) return gv;

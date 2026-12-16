@@ -180,6 +180,25 @@ function cellOfXZ(ww, x, z) {
   return j * ww.GW + i;
 }
 
+// 岸の横勾配で橋の端が浮く所では、足が橋に掛かった分だけ岸から橋面へつなぐ。
+// 橋の長手方向の外側だけを扱い、橋下・側面からは橋面を拾わない。
+export function bridgeFooting(ww, x, z, y, ground, radius) {
+  for (const b of ww.bridges) {
+    if (z < b.z0 || z > b.z1 || (x >= b.x0 && x <= b.x1)) continue;
+    const edge = x < b.x0 ? b.x0 : b.x1;
+    const distance = Math.abs(x - edge);
+    if (distance >= radius) continue;
+    for (const id of ww.cellRamp[cellOfXZ(ww, edge, z)]) {
+      const r = ww.ramps[id];
+      if (r.dead || r.kind !== 'bridge' || z < r.z0 || z > r.z1 || (edge !== r.x0 && edge !== r.x1)) continue;
+      const deck = rampH(r, edge, z);
+      const h = ground + (deck - ground) * (1 - distance / radius);
+      if (h > ground && h <= y + STEP + 0.02) return h;
+    }
+  }
+  return ground;
+}
+
 // 足もとの高さ: y（足の高さ）から STEP 以内で上にある、いちばん高い面（地形・箱の上面・坂）。なければ -100
 export function groundAt(ww, x, z, y) {
   let best = -100;
