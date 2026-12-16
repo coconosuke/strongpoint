@@ -56,7 +56,7 @@ async function prepare(page, scene, { tapAt, center }) {
 
 async function run(page, touch, scene, test) {
   const id = 'T07-' + String(rows.length + 1).padStart(2, '0');
-  const initial = await page.evaluate(s => window.__t07.begin(s), test.settings);
+  const initial = await page.evaluate(s => window.__t07.begin(s), test);
   const active = new Map(), trace = [], issues = [];
   let dx = 0, dy = 0, cancel = 0, tcancel = 0;
   const actions = { down: 'touchStart', move: 'touchMove', up: 'touchEnd', cancel: 'touchCancel' };
@@ -88,8 +88,8 @@ async function run(page, touch, scene, test) {
       dy += at.y - prev.at.y;
     }
     // TouchEvent は同じ対象の複数指をまとめ得る。全接触IDとイベント単位の診断を別々に照合する。
-    check('touchcancel', actual.cancelled.every(c => c.trusted && c.ids.length) &&
-      isDeepStrictEqual(actual.cancelled.flatMap(c => c.ids).sort(), type === 'cancel' ? [...active.keys()].sort() : []));
+    check('touchcancel', actual.cancelled.every(c => c.trusted && c.targetIds.length) &&
+      isDeepStrictEqual(actual.cancelled.flatMap(c => c.targetIds).sort(), type === 'cancel' ? [...active.keys()].sort() : []));
     if (type === 'up') active.delete(step.id);
     else if (type === 'cancel') { cancel += active.size; tcancel += actual.cancelled.length; active.clear(); }
     else active.set(step.id, { ...step, at, pid: ids[0] });
@@ -100,7 +100,7 @@ async function run(page, touch, scene, test) {
     const axis = stick?.axis ?? [0, 0];
     const drive = [Number(hold.includes('vR')) - Number(hold.includes('vL')), Number(hold.includes('vF')) - Number(hold.includes('vB'))];
     const expected = { ptr, hold, down: hold, stick: stick?.pid ?? null, axis };
-    const cmd = { axis: scene === 'range' ? axis : drive, ads: hold.includes('ads'), fire: hold.includes('fire'), sprint: !!stick?.sprint };
+    const cmd = { axis: scene === 'range' ? axis : drive, ads: hold.includes('ads') || test.adsBefore === true, fire: hold.includes('fire'), sprint: !!stick?.sprint };
     const radial = step.radial ? 'nade' : null;
     for (const [key, value] of Object.entries(expected)) {
       check(key, isDeepStrictEqual(events.at(-1)?.[key], value) && isDeepStrictEqual(actual[key], value));
@@ -144,7 +144,7 @@ try {
     errors.push(...logs.filter(l => l.startsWith('pageerror:')));
     await ctx.close();
   }
-  const summary = save(rows.length === 25);
+  const summary = save(rows.length === 26);
   console.log(summary);
   if (!summary.complete || summary.passed !== rows.length || errors.length) process.exitCode = 1;
 } finally {

@@ -50,7 +50,10 @@ export function cases(scene, points) {
         up(3 - first),
       ]);
     }
-    add('OS取消・ADS両方で未照準から押下', [down('ads'), cancel], { adsMode: 'mixed' });
+    for (const adsBefore of [false, true]) {
+      rows.push({ name: 'OS取消・ADS両方で' + (adsBefore ? '照準済み' : '未照準') + 'から押下',
+        steps: [down('ads'), cancel], settings: { adsMode: 'mixed' }, adsBefore });
+    }
   } else {
     for (const [from, to, name] of [['vL', 'vR', '左→右'], ['vR', 'vL', '右→左'], ['vF', 'vB', '前→後'], ['vB', 'vF', '後→前']]) {
       add('逆矢印・' + name, [down(from), move(to, to), up()]);
@@ -79,7 +82,9 @@ export function observe() {
   // 真横の移動で mz が -0 になる。向きとしては +0 と同じ中立。
   const direction = v => v === 0 ? 0 : Math.sign(v);
   window.addEventListener('touchcancel', e => {
-    if (cancelled) cancelled.push({ trusted: e.isTrusted, ids: Array.from(e.changedTouches, t => t.identifier) });
+    // Chromiumは最初に触れた要素ごとに通知する。changedTouches には他の要素の指も含まれる。
+    const targetIds = Array.from(e.changedTouches).filter(t => t.target === e.target).map(t => t.identifier);
+    if (cancelled) cancelled.push({ trusted: e.isTrusted, targetIds });
   });
   const state = () => ({
     ptr: [...input.ptr].map(([id, p]) => [id, p.kind === 'btn' ? p.btn : p.kind]),
@@ -113,10 +118,11 @@ export function observe() {
     return result;
   };
   window.__t07 = {
-    begin(settings) {
+    begin({ settings, adsBefore }) {
+      if (adsBefore !== undefined) game.adsOn = adsBefore;
       Object.assign(window.__app.settings, { adsMode: 'hold', stickLock: false }, settings);
       events = []; cancelled = []; edges = []; dx = dy = 0; tick = game.S.t; started = performance.now();
-      return state();
+      return { ...state(), ads: game.adsOn };
     },
     read() {
       return { ...state(), cmd, events: events.splice(0), cancelled: cancelled.splice(0), edges: edges.splice(0), dx, dy,
