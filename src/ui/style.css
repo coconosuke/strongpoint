@@ -873,7 +873,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 /* 要請の残高は品名ではない。無線機の下に独立させ、タッチ領域を広げない。 */
 #hud:not(.editing) .hb[data-btn="call"] .lb {
   top: calc(100% + max(5px, var(--bs) * .18)); bottom: auto; pointer-events: none;
-  transform: translateX(-50%) scaleX(var(--fit, 1)); font: 800 clamp(10px, var(--bs) * .3, 16px)/1.1 var(--f-head);
+  transform: translateX(-50%) scaleX(var(--fit, 1)); font: 800 clamp(11px, var(--bs) * .3, 16px)/1.1 var(--f-head);
   font-variant-numeric: tabular-nums; color: var(--accent2); background: rgba(12,15,13,.78); border-radius: 3px; padding: 1px 4px;
 }
 #hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
