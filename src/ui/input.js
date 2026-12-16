@@ -171,7 +171,7 @@ export class Input {
         if (this.onStick) this.onStick(this.stick, 0, 0);
         if (fixed) this._stickMove(sx, sy);
       } else {
-        this.ptr.set(e.pointerId, { kind: 'look', x: sx, y: sy, pt: e.pointerType });
+        this.ptr.set(e.pointerId, { kind: 'look', x: sx, y: sy, t0: evT(e), pt: e.pointerType });
       }
     }, { passive: false });
     // 11-20: 動かす・離すは window で受ける（指が画面の部品の外へ出た・部品が作り直された・つかみ（capture）が外れた時も、
@@ -186,7 +186,7 @@ export class Input {
         const [ax, ay] = this.stage.toStage(e.clientX, e.clientY);
         const leftZone = this.S.handed === 'left' ? ax > this.stage.w * 0.55 : ax < this.stage.w * 0.45;
         if (leftZone) return;
-        p = { kind: 'look', x: ax, y: ay, pt: 'touch' };
+        p = { kind: 'look', x: ax, y: ay, t0: evT(e), pt: 'touch' };
         this.ptr.set(e.pointerId, p); this.diag.adopt = (this.diag.adopt || 0) + 1;
         try { this.area.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
         return;
@@ -238,7 +238,7 @@ export class Input {
         const [ux, uy] = this.stage.toStage(e.clientX, e.clientY);
         // 最後の代表座標がそのまま再送された軸では、既に採用した小数位置を保つ。
         const dx = ux === p.rawX ? 0 : ux - p.x, dy = uy === p.rawY ? 0 : uy - p.y;
-        if (dx || dy) this.lk.add(dx, dy, evT(e));
+        if (dx || dy) this._lookDelta(p, dx, dy, evT(e));
       }
       if (p.kind === 'stick') {
         // ダッシュの所で離した: 「ダッシュの固定」がオンなら走り続ける
@@ -323,7 +323,6 @@ export class Input {
     a.addEventListener('contextmenu', (e) => e.preventDefault());
     a.addEventListener('wheel', (e) => { if (this.enabled && document.pointerLockElement) this.edges.push({ b: e.deltaY > 0 ? 'wpn2' : 'wpn1', k: 'tap', wheel: true }); }, { passive: true });
   }
-  // 届かなかった「離した」の代わり: タッチの指の記録（kind を指定すればその種類だけ）を捨てる
   // 見回しの指の動きを足す（11-26）: 重いこまで間の動きがまとめて届いたときは、まとめられた一つ一つ（時刻つき）を足す
   //  （時刻で直線に求める lookres.js が、こまの間の指の動きを正しくたどれる。動いた合計は同じ）
   _lookAdd(e, p, sx, sy) {
@@ -338,13 +337,20 @@ export class Input {
         break;
       }
       if (cs.length > 1) {
-        this.lk.add(cx - p.x, cy - p.y, evT(c));
+        this._lookDelta(p, cx - p.x, cy - p.y, evT(c));
         p.x = cx; p.y = cy;
         if (i === cs.length - 1 && p.x === sx && p.y === sy) return;
       }
     }
-    this.lk.add(sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy;
+    this._lookDelta(p, sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy;
   }
+  // 触れただけではほかの指の補間を変えない。初めて動いた点に接触時刻を添える。
+  _lookDelta(p, dx, dy, t) {
+    if (!p.lookMoved && !dx && !dy) return;
+    this.lk.add(dx, dy, t, !p.lookMoved && p.pt === 'touch' ? p.t0 : undefined);
+    p.lookMoved = true;
+  }
+  // 届かなかった「離した」の代わり: タッチの指の記録（kind を指定すればその種類だけ）を捨てる
   _dropStale(kind) {
     for (const [pid, p] of this.ptr) {
       if (p.pt !== 'touch') continue;
