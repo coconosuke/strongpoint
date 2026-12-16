@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2026-12-16T17:17:56.484Z）
+STRONGPOINT ソース一式（2026-12-16T18:06:33.075Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 292227
+@@@@ FILE DESIGN.md text 292691
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -26,6 +26,7 @@ STRONGPOINT ソース一式（2026-12-16T17:17:56.484Z）
 - T15・T16（0.1.117、wip、COMPAT 9）では再出撃時に前の命の泳ぎ・潜水・酸欠・濡れを解消する。岸と橋面の高低差は、接地した歩兵の足が橋の出入口に掛かる範囲だけでつなぐ。橋下・車両の判定と通常の段差上限は維持する。[水と地形の検証経路](tests/README.md#t15t16水と地形)を参照。
 - T17（0.1.118、wip、COMPAT 9）では0.1.110の戦闘中の品名表示を撤廃。投げ物・道具・包帯は選択品の絵を円の中心に置き、残数は右上に独立表示。救護可能時は人物と上向きの矢印に切り替える。円の選択一覧、装備一覧、HUD編集の名称は維持。[検証手順](tests/README.md#t17-戦闘ボタンと選択一覧)。
 - 実機フィードバック（0.1.119、wip、COMPAT 9）。タッチの見回しは指の微小な変位も比例入力に含める。同時刻の代表点が整数で最後の個別点に1 CSS px未満の小数差がある軸は個別点を採用。通常解除時だけ未反映の終点差を一度取り込む。届かなかった座標の推定、速度依存補正は行わない。倍率別固定感度・補助・ジャイロは維持。[微小入力試験](tests/README.md#高倍率での微小な視点移動)。
+- 当て直しの初動（0.1.120、wip、COMPAT 9）。指を置いた位置を新しい起点とし、初めて動いた時点で補間を区切る。離していた時間を移動周期に混ぜず、未反映の変位は保持する。時刻の揺れは時間軸の補間だけで扱い、速度で感度を変えない。倍率別固定感度・補助・ジャイロは維持。[当て直しの試験](tests/README.md#指を当て直した直後の回転)。
 - **T21 安全領域（要望登録、実装はT21）**。完了条件に「**10画面条件＋安全領域で隠れ0**」を含める。iPhoneのDynamic Islandを含め、機種を問わずノッチ、パンチホール、ホームバー、角丸などでUIやテキストが一部でも隠れないこと。画面の向きと切り欠きの左右も確認する。
 - 今の作戦・対戦・訓練は大規模戦に一本化（ここまでの物は前段階のノウハウ。使える物は使い、要らない物は削る）。人数は3通りとも（小・中・大）。最初から全部入れたいが、段階に分けるかは任せる。名前は「大規模戦」（ユーザーの案。iPhone の「Warbits」や Steam の「WarBit」と近いことは伝えた。いつでも変えられるよう名前は version.js の1か所）。
 - 守ること: 参考にするのは遊びの仕組みだけ。
@@ -10604,7 +10605,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.119';
+export const VERSION = '0.1.120';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -33544,7 +33545,7 @@ export const ITEM_ICONS = {
   atmine: shift(GAD_ICON.atmine, 0, 1),
 };
 
-@@@@ FILE src/ui/input.js text 38378
+@@@@ FILE src/ui/input.js text 38722
 // 入力: タッチ（スティック・視点・ボタン、2本指以上の同時操作）、長押し、円形メニュー、ジャイロ、キーボードとマウス
 // タップは pointerup で判定し、続く click は捨てる（iPhoneは2本目の指に click が来ない）
 import { sprintZone } from './stick.js';
@@ -33718,7 +33719,7 @@ export class Input {
         if (this.onStick) this.onStick(this.stick, 0, 0);
         if (fixed) this._stickMove(sx, sy);
       } else {
-        this.ptr.set(e.pointerId, { kind: 'look', x: sx, y: sy, pt: e.pointerType });
+        this.ptr.set(e.pointerId, { kind: 'look', x: sx, y: sy, t0: evT(e), pt: e.pointerType });
       }
     }, { passive: false });
     // 11-20: 動かす・離すは window で受ける（指が画面の部品の外へ出た・部品が作り直された・つかみ（capture）が外れた時も、
@@ -33733,7 +33734,7 @@ export class Input {
         const [ax, ay] = this.stage.toStage(e.clientX, e.clientY);
         const leftZone = this.S.handed === 'left' ? ax > this.stage.w * 0.55 : ax < this.stage.w * 0.45;
         if (leftZone) return;
-        p = { kind: 'look', x: ax, y: ay, pt: 'touch' };
+        p = { kind: 'look', x: ax, y: ay, t0: evT(e), pt: 'touch' };
         this.ptr.set(e.pointerId, p); this.diag.adopt = (this.diag.adopt || 0) + 1;
         try { this.area.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
         return;
@@ -33785,7 +33786,7 @@ export class Input {
         const [ux, uy] = this.stage.toStage(e.clientX, e.clientY);
         // 最後の代表座標がそのまま再送された軸では、既に採用した小数位置を保つ。
         const dx = ux === p.rawX ? 0 : ux - p.x, dy = uy === p.rawY ? 0 : uy - p.y;
-        if (dx || dy) this.lk.add(dx, dy, evT(e));
+        if (dx || dy) this._lookDelta(p, dx, dy, evT(e));
       }
       if (p.kind === 'stick') {
         // ダッシュの所で離した: 「ダッシュの固定」がオンなら走り続ける
@@ -33870,7 +33871,6 @@ export class Input {
     a.addEventListener('contextmenu', (e) => e.preventDefault());
     a.addEventListener('wheel', (e) => { if (this.enabled && document.pointerLockElement) this.edges.push({ b: e.deltaY > 0 ? 'wpn2' : 'wpn1', k: 'tap', wheel: true }); }, { passive: true });
   }
-  // 届かなかった「離した」の代わり: タッチの指の記録（kind を指定すればその種類だけ）を捨てる
   // 見回しの指の動きを足す（11-26）: 重いこまで間の動きがまとめて届いたときは、まとめられた一つ一つ（時刻つき）を足す
   //  （時刻で直線に求める lookres.js が、こまの間の指の動きを正しくたどれる。動いた合計は同じ）
   _lookAdd(e, p, sx, sy) {
@@ -33885,13 +33885,20 @@ export class Input {
         break;
       }
       if (cs.length > 1) {
-        this.lk.add(cx - p.x, cy - p.y, evT(c));
+        this._lookDelta(p, cx - p.x, cy - p.y, evT(c));
         p.x = cx; p.y = cy;
         if (i === cs.length - 1 && p.x === sx && p.y === sy) return;
       }
     }
-    this.lk.add(sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy;
+    this._lookDelta(p, sx - p.x, sy - p.y, evT(e)); p.x = sx; p.y = sy;
   }
+  // 触れただけではほかの指の補間を変えない。初めて動いた点に接触時刻を添える。
+  _lookDelta(p, dx, dy, t) {
+    if (!p.lookMoved && !dx && !dy) return;
+    this.lk.add(dx, dy, t, !p.lookMoved && p.pt === 'touch' ? p.t0 : undefined);
+    p.lookMoved = true;
+  }
+  // 届かなかった「離した」の代わり: タッチの指の記録（kind を指定すればその種類だけ）を捨てる
   _dropStale(kind) {
     for (const [pid, p] of this.ptr) {
       if (p.pt !== 'touch') continue;
@@ -34307,20 +34314,30 @@ export function loApply(profile, cls, b, sub, cur) {
   return null;
 }
 
-@@@@ FILE src/ui/lookres.js text 2963
+@@@@ FILE src/ui/lookres.js text 3713
 // タッチの見回しの取り出し（11-19 23:27 の要望: エイム・カメラの緻密さ・正確さ・なめらかさ）
 // 指の位置を時刻つきで記録し、こまごとに「今より D だけ前」の指の位置を前後の記録から直線で求め、前のこまとの差を出す。
 //  D は指の位置が届く間隔より短く、こまの直前に届く端末では数 ms。遅れは D だけで、指を止めるとぴたりと止まる
 //  （前のやり方: 届いた量を 20〜50ms の「ならし」で少しずつ足していたので、遅れが大きく、止めた後も尾を引いていた）
 export class LookResampler {
-  constructor() { this.pts = []; this.cx = 0; this.cy = 0; this.ox = 0; this.oy = 0; this.iv = 16.7; this.age = 16.7; }
+  constructor() { this.pts = []; this.cx = 0; this.cy = 0; this.ox = 0; this.oy = 0; this.iv = 16.7; this.age = 0; this.peak = 0; }
   // 指が動いた（dx, dy は画面の上の画素。t は出来事の時刻 ms）
-  add(dx, dy, t) {
+  add(dx, dy, t, start) {
     const P = this.pts, last = P[P.length - 1];
     if (last && t < last.t) t = last.t;
-    if (!last || t - last.t > 50) {
-      // しばらく止まっていた後の動き出し: 1つ前の間隔ぶん前に「動く前の位置」を置く（止まっていた時間に動きを広げない）
-      P.push({ t: t - Math.min(this.iv, 17), x: this.cx, y: this.cy });
+    // 新しい指の区間を前の指とつながない。他の指が既に動いていればその履歴を優先する。
+    // 累積量と取り出し済みの量はそのまま。前の区間の残りも次の take で一度だけ渡る。
+    if (!last || t - last.t > 50 || (start != null && start >= last.t)) {
+      this.age = this.peak = 0;
+      // 最初の短い移動中に既に描画を挟んだ場合（60Hz入力・120fps等）は、
+      // そのこままでの時間を使って補間する。長く押した時間は入力周期に数えない。
+      if (start != null && start < this.prevTime && this.prevTime < t && t - start <= 17) {
+        this.iv = t - start;
+        this.age = this.prevTime - start;
+        this.peak = this.prevTime;
+      }
+      const from = Math.max(start ?? -Infinity, t - Math.min(this.iv, 17));
+      if (from < t && (!last || last.t < from)) P.push({ t: from, x: this.cx, y: this.cy });
     } else if (t > last.t) {
       this.iv += ((t - last.t) - this.iv) * 0.2;
     }
@@ -34332,13 +34349,17 @@ export class LookResampler {
   // こまの時刻 now（ms）で、前のこまからの動きを取り出す
   take(now) {
     const P = this.pts;
+    this.prevTime = now;
     if (!P.length) return [0, 0];
     const last = P[P.length - 1];
-    // D: 届いた一番新しい位置の「こまの時の古さ」の山（ゆっくり下がる）+ 1ms。届く間隔より長くはしない。
-    //  こまの直前に届く端末（iPhone の Safari）では数 ms、こまとずれて届く時は届く間隔くらいになる
+    // 初動は実際に届いた時刻から始める。入力間隔を過ぎた古い点は遅れの推定に使わない。
+    // 連続入力中は間隔の揺れで毎こま補間時刻が動かないよう、直近の山を50ms保つ。
     const a = now - last.t;
-    if (a < this.iv * 2.5) this.age = Math.max(a, this.age - 0.25);
-    const D = Math.max(3, Math.min(22, this.iv, this.age + 1));
+    if (a < this.iv) {
+      if (a >= this.age) { this.age = a; this.peak = now; }
+      else if (now - this.peak > 50) this.age = Math.max(a, this.age - 0.25);
+    }
+    const D = Math.min(22, this.iv, this.age);
     const T = now - D;
     let x, y;
     if (T >= last.t) { x = last.x; y = last.y; }
@@ -44380,7 +44401,7 @@ export function los(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 30680
+@@@@ FILE tests/README.md text 34214
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -44623,6 +44644,64 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 - `moves` のうち小数を含む代表点が `fractionalMoves`、個別点付きが `withSamples`、今回の同時刻・小数優先条件に当たるものが `preciseSamples`。`changedAtUp` は最後の代表点（移動なしなら押下点）と解除点が異なる回数。いずれも原因の確定には画面上の症状との照合が必要。
 - `concurrent` が真のときは他の指も混ざっている。移動数0・個別点なしの場合は、未観測の内容を推定しない。
 
+## 指を当て直した直後の回転
+
+`node tests/aim-recontact.mjs` を標準のChromium環境で実行する。ソースから直接読み込む独立試験で、結果は `test-results/aim-recontact/run-*/results.json`。比較先にも同じ試験をコピーする。前版の `node tests/aim-precision.mjs` も併用する。
+
+- Chromiumで合成したタッチのPointerEventを `Input` に渡す。毎回80フレーム動かした後に離し、横160・縦80 CSS pxずらして触れる。イベントと描画の時刻を指定して `Input.take()` から得た量を `Match._look` に渡す。1・6・15・20・40倍、完全ADS、既定感度、補助・ジャイロオフ。角度はラジアン。実機でのイベントの届き方や実FPSの計測は別に行う。
+- `restart` 1,125件。30・60・120fps相当。前の最終移動から接触まで1・2・6・30フレーム、水平・垂直・斜め、各軸0.125、−0.125、0.01 CSS px刻み。見回し領域は別IDで接触、射撃ボタンはIDを再使用し、4フレーム静止後に移動。各32回。基本の読み取りはイベントの1.5 ms後。水平は0・0.5・3 ms後も比較する。
+- `speed` 45件。水平120 CSS pxを7.5・30・120 CSS px/sで動かす。倍率ごとに全速度・fps間の総角度の差を最小値で割り、T01と同じ0.1%以内を確認する。これと各フレームの均一性は別に評価する。
+- 60・120 Hz入力を30・60・120fpsで96フレーム再生。一定間隔の `steady` 25件、描画が入力より速い `sparse` 5件、入力時刻に0、+1、−1、+0.5 msの揺れを繰り返し加えた `jitter` 30件。揺れに合わせて座標も移し、指の速度を固定。終点は共通。
+- 全1,230件で再接触時の静止、最終角度誤差1e-12 rad未満、解除から22 ms経過後の追加回転0を確認する。等間隔では最初の入力から各フレームの理論量との相対誤差1e-8未満。60 Hz入力・120fpsでは最初の入力が届く前の1フレームは0を確認。ばらつきは17フレーム目以降の理論量に対する相対誤差の二乗平均平方根（RMS）。本試験の判定は `sparse` で3%未満、`jitter` で5%未満。既存115件の判定には加えない。
+- 別枠の `transitions` 5件では前の指に未反映分を残し、次の指の通常解除・取消・2本重複・静止タップ・解除点だけの移動を確認する。未反映分と移動の合計、停止後のドリフト、ポインターの残留を検査する。
+
+実機ではホーム画面版の版表示を確認し、同じ倍率・設定で指を置いたままの微動と置き直した後の微動を比較する。15・20・40倍で短い間隔と長い間隔、触れてすぐと一旦止めてから、左右と上下、見回し領域と射撃ボタンを分ける。実際のFPS、補助設定、発生時刻、録画とともに、触れただけで動いたか、動かし始めに止まりや跳びが出たかを記録する。
+
+`node tests/aim-jitter.mjs` は補間器単体の比較用にJSONを出力する。速度7.5 CSS px/s、30・60・120fps、60・120 Hz入力、サンプル時刻の揺れ幅±0.5・1・2 msの18条件をseed 3〜22で各20回。4秒のうち最初の1秒を除外し、各フレームの理論移動量からの相対RMS誤差と最大ずれ（%）、無回転・逆行の回数、累積誤差（CSS px）を出す。合否の設定はなく、同じ条件で版を比較する。
+
+@@@@ FILE tests/aim-jitter.mjs text 1814
+// 指の速度は7.5 CSS px/sに固定。イベントの時刻だけを揺らし、その時点の位置を渡す。
+// 補間器単体で、最初の1秒を除いた3秒間の各フレームを理論値と比較する。
+import { LookResampler } from '../src/ui/lookres.js';
+import { VERSION } from '../src/engine/data/version.js';
+
+function measure(fps, hz, amplitude) {
+  const dt = 1000 / fps, period = 1000 / hz, speed = 0.0075;
+  let errors = 0, zeros = 0, reverse = 0, frames = 0, worst = 0, maxErr = 0;
+  for (let seed = 3; seed <= 22; seed++) {
+    let state = seed;
+    const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 2 ** 32;
+    const times = Array.from({ length: hz * 4 }, (_, i) => (i + 1) * period + (2 * random() - 1) * amplitude);
+    const r = new LookResampler();
+    let j = 0, last = 0, total = 0;
+    for (let i = 0; i <= fps * 4; i++) {
+      const now = dt * i + 2.5;
+      while (j < times.length && times[j] <= now) {
+        r.add((times[j] - last) * speed, 0, times[j], j === 0 ? 0 : undefined);
+        last = times[j++];
+      }
+      const v = r.take(now)[0];
+      total += v;
+      if (i <= fps) continue;
+      const delta = v / (dt * speed) - 1;
+      errors += delta ** 2;
+      frames++;
+      worst = Math.max(worst, Math.abs(delta));
+      if (!v) zeros++;
+      if (v < 0) reverse++;
+    }
+    total += r.take(4050)[0];
+    maxErr = Math.max(maxErr, Math.abs(total - last * speed));
+  }
+  return { fps, hz, amplitude, frames, rmsPct: 100 * Math.sqrt(errors / frames),
+    zeros, reverse, worstPct: 100 * worst, maxErr };
+}
+const results = [];
+for (const fps of [30, 60, 120]) for (const hz of [60, 120]) for (const amplitude of [0.5, 1, 2]) {
+  results.push(measure(fps, hz, amplitude));
+}
+console.log(JSON.stringify({ VERSION, results }));
+
 @@@@ FILE tests/aim-observe.js text 1869
 // ホーム画面版の調査用。配布コードには読み込まない。見回し用の指1本で試す。
 // 判定はブラウザが配ったイベントだけを対象にする。ゲームの入力や設定には触れない。
@@ -44840,6 +44919,202 @@ try {
   console.log('boundaries', data.boundaries.filter(r => r.ok).length, '/', data.boundaries.length);
   if (bad.length || data.nativeTotal !== 2 || data.native.some((v, i) => v !== (i + 1) / 8) ||
       data.boundaries.some(r => !r.ok)) process.exitCode = 1;
+} finally {
+  fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(data));
+  await env.close();
+}
+
+@@@@ FILE tests/aim-recontact.mjs text 9317
+// 同じ指運びを前後の版で再生する。時刻と位置は合成、入力・補間・回転は実装を使う。
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, ROOT } from './lib/browser.mjs';
+import { environment } from './lib/report.mjs';
+import { VERSION, COMPAT } from '../src/engine/data/version.js';
+import { DEFAULTS, adsSensK } from '../src/app/settings.js';
+import { Match } from '../src/app/game.js';
+
+const parent = path.join(ROOT, 'test-results/aim-recontact');
+fs.mkdirSync(parent, { recursive: true });
+const dir = fs.mkdtempSync(path.join(parent, 'run-'));
+console.log(dir);
+const machine = environment(ROOT, [{ w: 844, h: 390 }], {});
+machine.deviceScaleFactor = 3;
+machine.command = 'node tests/aim-recontact.mjs';
+const data = { version: VERSION, compat: COMPAT, machine, results: [], complete: false };
+
+// 離した位置から横160・縦80 CSS pxずらして当て直す。前の指で補間器を動かしてから再接触する。
+function replay({ fps, gap, step, button, axis, phase, hold, n, reuse, hz, jitter }) {
+  const input = window.probe;
+  input.reset();
+  const area = button ? document.querySelector('button') : document.body;
+  const dt = 1000 / fps, period = 1000 / hz;
+  let now = 1000;
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+  function send(type, id, t, x, y) {
+    now = t;
+    const e = new PointerEvent(type, { pointerType: 'touch', pointerId: id, bubbles: true,
+      buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y });
+    Object.defineProperty(e, 'timeStamp', { value: t });
+    area.dispatchEvent(e);
+  }
+  function frame(t) {
+    now = t;
+    const { lookDX, lookDY } = input.take();
+    return { t, lookDX, lookDY };
+  }
+  const id = reuse ? 7 : 8;
+  const frames = [];
+  const start = 1000 + 80 * dt;
+  send('pointerdown', 7, 1000, 480, 150);
+  for (let i = 1; i <= 80; i++) {
+    const t = 1000 + i * dt;
+    send('pointermove', 7, t, 480 + i / 8, 150);
+    frame(t + phase);
+  }
+  send('pointerup', 7, start + phase, 490, 150);
+  const down = start + gap * dt;
+  for (let i = 1; i < gap; i++) frame(start + i * dt + phase);
+  const x = 650, y = 230;
+  send('pointerdown', id, down, x, y);
+  const idle = frame(down + phase);
+  for (let i = 1; i <= hold; i++) frame(down + i * dt + phase);
+  const begin = down + hold * dt;
+  const count = Math.round(n * hz / fps);
+  let j = 1;
+  for (let i = 1; i <= n; i++) {
+    const t = begin + i * dt + phase;
+    while (j <= count) {
+      const offset = jitter && j < count ? [0, 1, -1, 0.5][(j - 1) % 4] : 0;
+      const time = j * period + offset;
+      if (begin + time > t + 1e-7) break;
+      const d = step * time / dt;
+      send('pointermove', id, begin + time, x + (axis === 'y' ? 0 : d), y - (axis === 'x' ? 0 : d));
+      j++;
+    }
+    frames.push(frame(t));
+  }
+  send('pointerup', id, now, x + (axis === 'y' ? 0 : step * n), y - (axis === 'x' ? 0 : step * n));
+  frames.push(frame(now + 22));
+  frames.push(frame(now + dt));
+  delete performance.now;
+  return { frames, idle };
+}
+
+function measure(test, zoom, { frames, idle }) {
+  const { step, n, fps, axis, group } = test;
+  const settings = { ...DEFAULTS, aimAssist: 'off', gyro: 'off' };
+  const wi = { att: { sight: zoom === 1 ? 'holo' : 'scope' + zoom } };
+  const p = { alive: true, st: 0, ads: 1, ws: { slot: 0 }, inv: { w: [wi] } };
+  const game = { app: { settings }, p, S: { war: true }, yaw: 0, pitch: 0 };
+  const k = 0.0052 * adsSensK(settings, zoom, 1);
+  const dx = axis === 'y' ? 0 : -step * k, dy = axis === 'x' ? 0 : step * k * 0.9;
+  const trace = frames.map(({ t, lookDX, lookDY }) => {
+    const { yaw, pitch } = game;
+    Match.prototype._look.call(game, { lookDX, lookDY, mouse: false }, 1 / fps);
+    return { t, lookDX, lookDY, yaw: game.yaw - yaw, pitch: game.pitch - pitch };
+  });
+  const total = Math.hypot(game.yaw, game.pitch);
+  const error = Math.hypot(game.yaw - dx * n, game.pitch - dy * n);
+  const moving = trace.slice(0, n);
+  const deviation = moving.map(v => Math.hypot(v.yaw - dx, v.pitch - dy) / Math.hypot(dx, dy));
+  const zeros = moving.filter(v => !v.yaw && !v.pitch).length;
+  const rms = Math.sqrt(deviation.slice(16).reduce((s, x) => s + x * x, 0) / (n - 16));
+  // 描画が入力より速いとき、第1フレームにはまだ移動点がない。最初の点から判定する。
+  const first = test.hz < fps ? 1 : 0;
+  const continuous = group === 'jitter' ? rms < 0.05 :
+    Math.max(...deviation.slice(first)) < 1e-8 && (group !== 'sparse' || rms < 0.03);
+  const ok = !idle.lookDX && !idle.lookDY && error < 1e-12 && !trace.at(-1).yaw && !trace.at(-1).pitch &&
+    (!first || (!trace[0].yaw && !trace[0].pitch)) && continuous;
+  data.results.push({ ...test, zoom, total, error, zeros, rms, ok, idle, trace });
+}
+
+// 前の指の補間残りと、まだ離していない別の指を破棄しない。
+function transitions() {
+  const input = window.probe;
+  let now = 1000;
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+  function send(type, id, t, x) {
+    now = t;
+    const e = new PointerEvent('pointer' + type, { pointerType: 'touch', pointerId: id, bubbles: true,
+      buttons: type === 'up' ? 0 : 1, clientX: x, clientY: 100 });
+    Object.defineProperty(e, 'timeStamp', { value: t });
+    document.body.dispatchEvent(e);
+  }
+  const take = t => { now = t; return input.take().lookDX; };
+  const rows = [];
+  for (const mode of ['lift', 'cancel', 'overlap', 'tap', 'upOnly']) {
+    input.reset();
+    send('down', 1, 1000, 480);
+    send('move', 1, 1010, 480.125);
+    const dx = [take(1016)];
+    send('move', 1, 1020, 480.25);
+    dx.push(take(1020.25));
+    const pending = input.lk.pending()[0];
+    if (mode !== 'overlap') send('up', 1, 1020.5, 480.25);
+    send('down', 2, 1021, 690);
+    send('move', 2, 1021.5, 690);
+    if (mode !== 'tap' && mode !== 'upOnly') send('move', 2, 1022, 689.99);
+    if (mode === 'cancel') send('cancel', 2, 1023, 0);
+    else send('up', 2, 1023, mode === 'tap' ? 690 : 689.99);
+    if (mode === 'overlap') {
+      send('move', 1, 1024, 480.375);
+      send('up', 1, 1025, 480.375);
+    }
+    dx.push(take(1026), take(1047), take(1070));
+    const expected = (mode === 'overlap' ? 0.375 : 0.25) - (mode === 'tap' ? 0 : 0.01);
+    const total = dx.reduce((sum, x) => sum + x, 0);
+    const ok = pending > 0 && Math.abs(total - expected) < 1e-12 && dx.at(-1) === 0 && input.ptr.size === 0;
+    rows.push({ mode, pending, dx, expected, total, ok });
+  }
+  delete performance.now;
+  return rows;
+}
+
+const env = await launch();
+try {
+  machine.browser = env.browser.version();
+  const page = await env.browser.newPage({ isMobile: true, hasTouch: true, deviceScaleFactor: 3,
+    viewport: { width: 844, height: 390 } });
+  await page.route('**/repeat.html', route => route.fulfill({ contentType: 'text/html',
+    body: '<meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{touch-action:none;margin:0;height:100%}</style><button data-btn="fire"></button>' }));
+  await page.goto(env.base + 'repeat.html');
+  await page.evaluate(async () => {
+    const { Input } = await import('/src/ui/input.js');
+    const { Stage } = await import('/src/ui/stage.js');
+    window.probe = new Input({ w: 844, h: 390, toStage: Stage.prototype.toStage }, document.body);
+    window.probe.enabled = true;
+  });
+  const cases = [];
+  for (const fps of [30, 60, 120]) {
+    const base = { fps, hz: fps, group: 'restart', gap: 6, step: 0.125, axis: 'x', phase: 1.5, hold: 0, n: 32 };
+    for (const gap of [1, 2, 6, 30]) for (const axis of ['x', 'y', 'xy']) for (const step of [0.125, -0.125, 0.01]) {
+      cases.push({ ...base, gap, axis, step }, { ...base, gap, axis, step, button: true, reuse: true, hold: 4 });
+    }
+    for (const phase of [0, 0.5, 3]) cases.push({ ...base, phase });
+    for (const speed of [7.5, 30, 120]) cases.push({ ...base, group: 'speed', speed, n: 120 * fps / speed, step: speed / fps });
+    for (const hz of [60, 120]) {
+      cases.push({ ...base, hz, n: 96, group: hz < fps ? 'sparse' : 'steady' });
+      cases.push({ ...base, hz, n: 96, group: 'jitter', jitter: true });
+    }
+  }
+  for (const test of cases) {
+    const result = await page.evaluate(replay, test);
+    for (const zoom of [1, 6, 15, 20, 40]) measure(test, zoom, result);
+  }
+  for (const [group, rows] of Object.entries(Object.groupBy(data.results, r => r.group)))
+    console.log(group, rows.filter(r => r.ok).length, '/', rows.length);
+  for (const zoom of [1, 6, 15, 20, 40]) {
+    const totals = data.results.filter(r => r.group === 'speed' && r.zoom === zoom).map(r => r.total);
+    const min = Math.min(...totals), spread = (Math.max(...totals) - min) / min;
+    console.log(zoom, min * 180 / Math.PI, 'degrees, spread %', spread * 100);
+    if (spread > 0.001) process.exitCode = 1;
+  }
+  data.transitions = await page.evaluate(transitions);
+  console.log('transitions', data.transitions.filter(r => r.ok).length, '/', data.transitions.length);
+  if (data.transitions.some(r => !r.ok)) process.exitCode = 1;
+  data.complete = true;
+  if (data.results.some(r => !r.ok)) process.exitCode = 1;
 } finally {
   fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(data));
   await env.close();
