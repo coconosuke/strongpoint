@@ -148,7 +148,18 @@ try {
   await page.locator('.tmodal .tm-ok').press('Enter');
   console.log('設定画面から取得', results.export);
 
-  await page.evaluate(() => window.__app.resumeGame());
+  // コピー不可でも手動取得できる。テスト用のブラウザーだけで書き込みを拒否する。
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: null }); });
+  await page.locator('.screen.on [data-a="diagnostics"]').press('Enter');
+  const manual = JSON.parse(await box.inputValue());
+  assert.deepEqual(manual.records, report.records);
+  results.manual = await page.locator('.tmodal .tm-note').textContent();
+  assert.match(results.manual, /選択してコピー/);
+  await page.locator('.tmodal .tm-ok').press('Enter');
+  await page.evaluate(() => {
+    delete navigator.clipboard;
+    window.__app.resumeGame();
+  });
   await page.waitForFunction(() => window.__app.diagnostics.fps > 0);
   const idle = await read();
   await delay(3200);
@@ -157,6 +168,31 @@ try {
     records: end.records.filter(r => r.state.ms >= idle.current.ms) };
   assert.ok(results.idle.steps > 0 && !results.idle.records.length && !end.current.input.pending);
   assert.equal(await storage(), original);
+  // 同一ページで観測処理だけを分けて計測。実際の時計とWebGL状態を読み、描画・物理は呼ばない。
+  results.cost = await page.evaluate(() => {
+    const a = window.__app, count = 60000;
+    const measure = () => {
+      const d = new a.diagnostics.constructor(a);
+      const start = performance.now();
+      for (let i = 0; i < count; i++) {
+        // 60回に1回の定期観測を含める。試合本体の記録と時計には触れない。
+        if (i % 60 === 0) d.sample = null;
+        const t = performance.now();
+        d.begin(t);
+        d.consumed(t);
+        d.updated(t);
+        d.phase = 'render';
+        d.drawnAt = performance.now();
+        d.phase = 'hud';
+        d.finish();
+      }
+      return performance.now() - start;
+    };
+    measure();
+    const runs = Array.from({ length: 7 }, measure);
+    return { count, runs, medianMs: [...runs].sort((a, b) => a - b)[3], steps: 0 };
+  });
+  console.log('観測処理のみ', results.cost);
   results.errors = logs.filter(l => l.startsWith('pageerror:'));
   assert.deepEqual(results.errors, []);
   results.complete = results.faults.length === 4 && results.faults.every(f => f.ok);
