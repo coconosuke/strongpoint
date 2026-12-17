@@ -3,16 +3,16 @@
 // 設定の hud[id] = { x, y, s, o, hide } で上書きする（HUD の編集）。
 export const BTN = {
   fire: { name: '射撃', ax: 'r', ay: 'b', x: 92, y: 118, s: 86, icon: 'fire' },
-  fireL: { name: '射撃（左）', ax: 'l', ay: 'b', x: 64, y: 226, s: 58, icon: 'fire', opt: 'leftFire' },
-  ads: { name: '構える（ADS）', ax: 'r', ay: 'b', x: 178, y: 68, s: 58, icon: 'ads' },
+  fireL: { name: '射撃（左）', ax: 'l', ay: 'b', x: 140, y: 200, s: 58, icon: 'fire', opt: 'leftFire' },
+  ads: { name: '構える（ADS）', ax: 'r', ay: 'b', x: 178, y: 94, s: 58, icon: 'ads' },
   reload: { name: 'リロード', ax: 'r', ay: 'b', x: 36, y: 205, s: 50, icon: 'reload' },
   crouch: { name: 'しゃがむ（長押しで伏せ）', ax: 'r', ay: 'b', x: 36, y: 40, s: 50, icon: 'crouch' },
   breath: { name: '息止め（構えている間）', ax: 'r', ay: 'b', x: 240, y: 126, s: 50, icon: 'breath', warOnly: true, adsOnly: true, opt: 'breathBtn' },
   vault: { name: '乗り越え・跳ぶ', ax: 'r', ay: 'b', x: 160, y: 200, s: 48, icon: 'jump' },
   // ジャンプ（設定で乗り越えと分けた時だけ出る。11-26）
   jump: { name: 'ジャンプ（乗り越えと分けた時）', ax: 'r', ay: 'b', x: 110, y: 26, s: 44, icon: 'jump', warOnly: true, optOn: 'jumpBtn' },
-  // 近接: 上のライトのボタンと重なっていたので、構えるボタンの左へ（11-19）
-  melee: { name: '近接（押すと振る・長押しで持ち替え）', ax: 'r', ay: 'b', x: 252, y: 30, s: 44, icon: 'melee' },
+  // 近接: 上のライトのボタンと重なっていたので、弾数欄の左へ（11-19）
+  melee: { name: '近接（押すと振る・長押しで持ち替え）', ax: 'r', ay: 'b', x: 176, y: 30, s: 44, icon: 'melee' },
   leanL: { name: '左にリーン', ax: 'l', ay: 'b', x: 36, y: 168, s: 48, icon: 'leanL' },
   leanR: { name: '右にリーン', ax: 'l', ay: 'b', x: 210, y: 168, s: 48, icon: 'leanR' },
   shout: { name: '警告（呼びかけ）', ax: 'r', ay: 'b', x: 252, y: 52, s: 60, icon: 'shout', noWar: true },
@@ -27,10 +27,10 @@ export const BTN = {
   // 落ちた弾倉を拾う（11-20）: 近く（2m）に拾える弾倉がある間だけ出る
   pick: { name: '拾う・引きずる（近くに落ちた弾倉・倒れた味方がいる間）', ax: 'r', ay: 'b', x: 250, y: 196, s: 46, icon: 'pick', warOnly: true },
   fmode: { name: '射撃モード', ax: 'r', ay: 't', x: 214, y: 92, s: 36, icon: 'fmode' },
-  spot: { name: '敵に印（分隊に知らせる）', ax: 'l', ay: 't', x: 170, y: 40, s: 40, icon: 'spot', warOnly: true },
+  spot: { name: '敵に印（分隊に知らせる）', ax: 'l', ay: 't', x: 160, y: 40, s: 40, icon: 'spot', warOnly: true },
   // 要請（11-27 16:51）: タップ・ずらす・長押しで円を開き、弾薬・衛生兵・ついて来い・ここを守れ・敵発見・ありがとうを選ぶ
   comm: { name: '要請（弾薬・衛生兵など。円で選ぶ）', ax: 'l', ay: 't', x: 170, y: 90, s: 40, icon: 'comm', warOnly: true },
-  rally: { name: 'ビーコンを置く（分隊長・分隊ポイント 200）', ax: 'l', ay: 't', x: 218, y: 40, s: 40, icon: 'rally', warOnly: true },
+  rally: { name: 'ビーコンを置く（分隊長・分隊ポイント 200）', ax: 'l', ay: 't', x: 204, y: 40, s: 40, icon: 'rally', warOnly: true },
   // 分隊長の要請（12-04 16:22）: 土のう・HESCO・補給の投下・爆撃（分隊ポイント。war/callin.js）
   call: { name: '要請（分隊長・分隊ポイント）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
   // 乗り物（12-04）: 近くに乗れる車がある間「乗る」、乗っている間「降りる」と「席」（空いた次の席へ）

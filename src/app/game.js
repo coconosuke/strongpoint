@@ -2803,9 +2803,9 @@ export class Match {
   //  地図の代わりに左の空いた所へ、選んだ兵科・銃・付属品の兵士を描く（ゆっくり向きを変える）。付属品の欄では銃を横から大きく
   _renderPreview(dt) {
     const rc = this.hud.deployPreviewRect(); if (!rc) return false;
-    const S = this.S, p = this.p, r = this.r, cv = r.canvas, cr = cv.getBoundingClientRect();
-    const kx = cv.width / Math.max(1, cr.width), ky = cv.height / Math.max(1, cr.height);
-    const R = [Math.round((rc.left - cr.left) * kx), Math.round((cr.bottom - rc.bottom) * ky), Math.max(2, Math.round(rc.width * kx)), Math.max(2, Math.round(rc.height * ky))];
+    const S = this.S, p = this.p, r = this.r, cv = r.canvas;
+    const kx = cv.width / this.hud.stage.w, ky = cv.height / this.hud.stage.h;
+    const R = [Math.round(rc.left * kx), Math.round((this.hud.stage.h - rc.bottom) * ky), Math.max(2, Math.round(rc.width * kx)), Math.max(2, Math.round(rc.height * ky))];
     const pk = this._warPick(), W = this._warPrefs();
     const lo = classLoadout(pk.cls, pk.gun, pk.sec, W.att, pk.gad, pk.mel);
     const key = JSON.stringify([pk.cls, lo.primary, lo.secondary, p.team]);

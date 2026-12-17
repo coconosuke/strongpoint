@@ -1,5 +1,5 @@
 // 横向きのゲーム画面（ステージ）。縦持ちのときは90度回して表示し、座標を直す。
-// 安全領域: 横向きのiPhoneはアイランドのない側にも同じ余白が来るので、反対側は16pxまで詰める（角の段は32px）。
+// 安全領域: 端末から通知された4辺をそのまま確保する。切り欠きの位置を向きから推定しない。
 export class Stage {
   constructor(el) {
     this.el = el;
@@ -48,17 +48,12 @@ export class Stage {
       this.w = H; this.h = W;
       this.el.style.width = H + 'px'; this.el.style.height = W + 'px';
       this.el.style.transform = `translate(${W}px, 0px) rotate(90deg)`;
-      s.l = Math.max(s.l, 16); s.r = Math.max(Math.min(s.r, 24), 12);
+      s.l = Math.max(s.l, 16); s.r = Math.max(s.r, 12);
     } else {
       s = { l: ins.l, r: ins.r, t: ins.t, b: ins.b };
       this.w = W; this.h = H;
       this.el.style.width = W + 'px'; this.el.style.height = H + 'px';
       this.el.style.transform = 'none';
-      // アイランドのない側は詰める（window.orientation: 90=アイランドは左、-90=右）
-      const o = typeof window.orientation === 'number' ? window.orientation : null;
-      if (s.l > 0 && s.r > 0 && Math.abs(s.l - s.r) < 2) {
-        if (o === 90) s.r = 16; else if (o === -90) s.l = 16;
-      }
     }
     this.safe = s;
     const st = this.el.style;

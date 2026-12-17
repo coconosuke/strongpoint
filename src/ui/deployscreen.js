@@ -77,8 +77,9 @@ export class DeployScreen {
   // 見本を描く所（画面の座標）: 上の帯の下〜下の帯の上、左の端〜LOADOUT の板の左
   previewRect() {
     if (!this.root.classList.contains('lo')) return null;
-    const R = this.root.getBoundingClientRect(), t = this.top.getBoundingClientRect(), b = this.bot.getBoundingClientRect(), c = this.card.getBoundingClientRect();
-    const left = R.left + 8, right = c.width ? c.left - 6 : R.right - 8, top = t.bottom + 4, bottom = b.top - 4;
+    // 回転後の端末座標をステージ内のCSS座標として再利用しない。
+    const left = parseFloat(getComputedStyle(this.top).paddingLeft);
+    const right = this.card.offsetLeft - 6, top = this.top.offsetHeight + 4, bottom = this.bot.offsetTop - 4;
     return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
   // d: game.js の _warDeployData()
@@ -158,14 +159,14 @@ export class DeployScreen {
     if (C.lo !== !!d.lo) { C.lo = !!d.lo; this.root.classList.toggle('lo', !!d.lo); if (this.root.parentElement) this.root.parentElement.classList.toggle('dps-lo-on', !!d.lo); }
     { const cap = d.lo ? `<b>${esc(d.loTab === 'sec' ? d.secName : d.loTab === 'gad' ? ((d.classes.find(q => q.id === d.cls) || {}).en || '') : d.gunName)}</b><span>${esc(d.loTab === 'sec' ? 'サブ' : d.loTab === 'gad' ? '道具' : 'メイン')}</span>` : '';
       if (C.cap !== cap) { C.cap = cap; this.pvcap.innerHTML = cap; }
-      if (d.lo) { const r = this.previewRect(); if (r) { const R0 = this.root.getBoundingClientRect(), l = Math.round(r.left - R0.left) + 'px', w = Math.round(r.width) + 'px', tp = Math.round(r.bottom - R0.top - 34) + 'px'; if (this.pvcap.style.left !== l) this.pvcap.style.left = l; if (this.pvcap.style.width !== w) this.pvcap.style.width = w; if (this.pvcap.style.top !== tp) this.pvcap.style.top = tp;
-        const T = this.pvt.style, t2 = Math.round(r.top - R0.top) + 'px', h2 = Math.round(r.height) + 'px'; if (T.left !== l) T.left = l; if (T.width !== w) T.width = w; if (T.top !== t2) T.top = t2; if (T.height !== h2) T.height = h2; } } }
+      if (d.lo) { const r = this.previewRect(); if (r) { const l = Math.round(r.left) + 'px', w = Math.round(r.width) + 'px', tp = Math.round(r.bottom - 34) + 'px'; if (this.pvcap.style.left !== l) this.pvcap.style.left = l; if (this.pvcap.style.width !== w) this.pvcap.style.width = w; if (this.pvcap.style.top !== tp) this.pvcap.style.top = tp;
+        const T = this.pvt.style, t2 = Math.round(r.top) + 'px', h2 = Math.round(r.height) + 'px'; if (T.left !== l) T.left = l; if (T.width !== w) T.width = w; if (T.top !== t2) T.top = t2; if (T.height !== h2) T.height = h2; } } }
     { const st = d.lo && d.stats ? d.stats : null, k5 = st ? st.map(r => r.t + (r.base !== r.v ? '*' : '')).join('|') : '';
       if (C.st !== k5) {
         C.st = k5; this.stats.classList.toggle('on', !!st);
         this.stats.innerHTML = st ? statsHtml(st) : '';
       }
-      if (st) { const r = this.previewRect(), R0 = this.root.getBoundingClientRect(); if (r) { const l = Math.round(r.left - R0.left + 4) + 'px', tp = Math.round(r.top - R0.top + 2) + 'px', w = Math.round(Math.min(252, r.width - 8)) + 'px'; if (this.stats.style.left !== l) this.stats.style.left = l; if (this.stats.style.top !== tp) this.stats.style.top = tp; if (this.stats.style.width !== w) this.stats.style.width = w; } } }
+      if (st) { const r = this.previewRect(); if (r) { const l = Math.round(r.left + 4) + 'px', tp = Math.round(r.top + 2) + 'px', w = Math.round(Math.min(252, r.width - 8)) + 'px'; if (this.stats.style.left !== l) this.stats.style.left = l; if (this.stats.style.top !== tp) this.stats.style.top = tp; if (this.stats.style.width !== w) this.stats.style.width = w; } } }
     // 予約をやめられた（選んだ場所が使えなくなった）: 地図の上に「場所を選び直す」・印を点滅
     if (C.pick !== d.pick) { C.pick = d.pick; this.mapw.classList.toggle('pick', !!d.pick); }
     this._map(d);

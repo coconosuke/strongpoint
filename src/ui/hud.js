@@ -16,7 +16,7 @@ import { ITEM_ICONS, weaponIcon } from './icons.js';
 import { setTeamCols, TC, tcA } from './teamcol.js';
 
 // 移動スティックの既定の場所（左下から。左利きは左右が入れ替わる）
-const STICK_DEF = { name: '移動スティック', ax: 'l', ay: 'b', x: 118, y: 96 };
+const STICK_DEF = { name: '移動スティック', ax: 'l', ay: 'b', x: 118, y: 112 };
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const svg = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] || ''}</svg>`;
@@ -183,11 +183,32 @@ export class Hud {
   // 乗り物の HUD の組（乗っている間・編集で選んだ間。'g.d' 地上・運転 など。歩兵なら null）。設定は hud（歩兵）と hudVeh[組]
   get profL() { return this.editing ? (this.editProf && this.editProf !== 'inf' ? this.editProf : null) : (this.vehProf || null); }
   get vehL() { return !!this.profL; }
+  // 画面に応じて変わる既定値は、通常表示と編集を開始する位置で共用する。
+  _layoutDef(id, def, ov) {
+    const { w, h, safe } = this.stage, k = this.k();
+    if (id === 'nade' && ov.y == null) {
+      const height = (h - Math.max(6, safe.t) - Math.max(4, safe.b)) / k;
+      return { ...def, y: Math.min(def.y, height - 138) };
+    }
+    if (id === 'i_feed' && ov.x == null && ov.y == null) {
+      const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
+      const width = Math.min(def.w, Math.max(144, room - 186));
+      return { ...def, w: width, x: 52 + width / 2 };
+    }
+    if (id === 'i_ammo' && ov.x == null && ov.y == null) {
+      // 保存済みの中央基準を変えず、既定時は近接としゃがむの間に置く。
+      const edge = this.S.handed === 'left' ? safe.l : safe.r;
+      return { ...def, x: (w / 2 - edge) / k - 106, y: 34 };
+    }
+    return def;
+  }
   layout() {
     if (!this.stage.w) return;
     const prof = this.profL, vehL = !!prof;
     const pq0 = vehL && VEH_PROFILES.find(q => q.id === prof), arrowsP = !!(pq0 && pq0.drive && pq0.cat !== 'air' && this.S.vehCtl === 'arrows');
     const k = this.k(), H = (vehL ? (this.S.hudVeh || {})[prof] : this.S.hud) || {};
+    const { w, safe } = this.stage;
+    const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
     const op = this.S.hudOpacity ?? 0.85;
     for (const [id, def0] of Object.entries(BTN)) {
       // 投げ物のボタン（大規模戦）は、前の「投げ物・装備」のボタンを動かしていればその場所を引き継ぐ
@@ -214,7 +235,9 @@ export class Hud {
       // 編集は大規模戦の配置: 作り直す前の物（命令・警告・調べる・暗視・ドローン・監視カメラ・出現地点）は出さない。射撃場だけの物は置けるように出す
       if (this.editing) hide = !!(def.pve || def.pvp || def.pvpOnly || def.noWar) || (vehL ? !VEH_BTNS.has(id) : !!def.vehOnly) || (driveP && !DRIVE_BTNS.has(id)) || (!!def.arrow && !(vehL && arrowsP));
       e.classList.toggle('hidden', hide);
-      const [x, y] = this.posOf(def, ov);
+      // 上端に余白があると上基準の包帯と下基準の投げ物が近づく。
+      const pos = this._layoutDef(id, def, ov);
+      const [x, y] = this.posOf(pos, ov);
       const s = (ov.s || 1) * def.s * k;
       const wdt = def.w ? def.w * (ov.s || 1) * k : s;
       e.style.left = (x - wdt / 2) + 'px'; e.style.top = (y - s / 2) + 'px'; e.style.width = wdt + 'px'; e.style.height = s + 'px';
@@ -223,7 +246,17 @@ export class Hud {
     }
     for (const [id, def] of Object.entries(INFO)) {
       const e = this.info[id], ov = vehL ? vehOv(this.S, prof, 'i_' + id) : H['i_' + id] || {};
-      const [x, y] = this.posOf(def, ov);
+      // 中央基準で保存済みの弾数欄はそのまま。既定だけ右下の近接としゃがむの間へ置く。
+      const auto = ov.x == null && ov.y == null;
+      const pos = this._layoutDef('i_' + id, def, ov);
+      const [x, y] = this.posOf(pos, ov);
+      if (id === 'feed') e.style.width = auto ? pos.w + 'px' : '';
+      if (id === 'ammo') e.classList.toggle('auto-ammo', auto);
+      if (id === 'compass' || id === 'obj') {
+        // 丸ボタンに見えないタップ領域もかぶせない。目盛りの中心は動かさない。
+        e.style.width = auto ? Math.max(160, Math.min(def.w, 2 * (room - 226))) + 'px' : '';
+        e.classList.toggle('compact-score', id === 'obj' && auto && room < 374);
+      }
       const sc = (ov.s || 1) * k;
       e.style.left = x + 'px'; e.style.top = y + 'px';
       e.style.transform = `translate(-50%,-50%) scale(${sc})`;
@@ -314,9 +347,16 @@ export class Hud {
   }
   radial(r) {
     const e = this.radialEl;
-    if (!r) { e.classList.remove('on'); e.innerHTML = ''; return; }
+    if (!r) { this._wheel = null; e.classList.remove('on'); e.innerHTML = ''; return; }
     const rs = this.S.radialScale || 1, k = this.k(), R = 92 * k * rs;
     r.scale = k * rs;
+    const { safe } = this.stage;
+    const fixed = r.anchor && ['comm', 'call', 'nade', 'gad'].includes(r.btn);
+    // 開いている間の指移動では札を作り直さず、選択状態だけを更新する。
+    if (fixed && this._wheel === r && this._wheelTitle === r.title && this._wheelSafe === safe) {
+      for (const item of e.querySelectorAll('.ri')) item.classList.toggle('sel', +item.dataset.index === r.sel);
+      return;
+    }
     e.classList.add('on');
     let cx = r.x, cy = r.y;
     // ボタンから開いた円（11-26 22:51）: 円はボタンのまん中に置いたまま（選ぶ向きもそこから測るので、ずらさない）。名前の札だけ画面の内へ寄せる。
@@ -329,10 +369,35 @@ export class Hud {
       const a = (i / n) * Math.PI * 2;
       let x = Math.sin(a) * R * 0.86, y = -Math.cos(a) * R * 0.86;
       if (r.anchor) { x = Math.max(46 * k * rs, Math.min(W - 46 * k * rs, cx + x)) - cx; y = Math.max(20 * k * rs, Math.min(Hh - 20 * k * rs, cy + y)) - cy; }
-      h += `<div class="ri${i === r.sel ? ' sel' : ''}${it.disabled ? ' dis' : ''}" style="left:${R + x}px;top:${R + y}px">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</div>`;
+      h += `<div data-index="${i}" class="ri${i === r.sel ? ' sel' : ''}${it.disabled ? ' dis' : ''}" style="left:${R + x}px;top:${R + y}px">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</div>`;
     });
     h += '</div>';
     e.innerHTML = h;
+    if (!fixed) return;
+    this._wheel = r; this._wheelTitle = r.title; this._wheelSafe = safe;
+    // 4・6方向の札を実寸で配置。円と指の起点には触れず、札のまとまりを安全領域に収める。
+    const labels = [...e.querySelectorAll('.mid,.ri')].map(node => {
+      const angle = Number(node.dataset.index || 0) * Math.PI * 2 / n;
+      return { node, rx: node.offsetWidth / 2, ry: node.offsetHeight / 2,
+        col: Math.round(Math.sin(angle)), row: node.dataset.index == null ? 0 : -Math.cos(angle) };
+    });
+    const mid = labels[0];
+    const centerWidth = Math.max(...labels.filter(q => !q.col).map(q => q.rx));
+    const side = labels.filter(q => q.col);
+    const dx = Math.max(R * 0.86, ...side.map(q => centerWidth + q.rx + 4));
+    const dy = Math.max(R * 0.86, ...side.map(q => 2 * q.ry + 4),
+      ...labels.filter(q => !q.col && q !== mid).map(q => mid.ry + q.ry + 4));
+    const shift = (origin, low, high, axis, radius) => {
+      const start = Math.min(...labels.map(q => q[axis] - q[radius]));
+      const end = Math.max(...labels.map(q => q[axis] + q[radius]));
+      return Math.max(low + 2 - origin - start, Math.min(0, high - 2 - origin - end));
+    };
+    for (const q of labels) { q.x = q.col * dx; q.y = q.row * dy; }
+    const sx = shift(cx, safe.l, W - safe.r, 'x', 'rx'), sy = shift(cy, safe.t, Hh - safe.b, 'y', 'ry');
+    for (const q of labels) {
+      q.node.style.left = R + q.x + sx - 1 + 'px';
+      q.node.style.top = R + q.y + sy - 1 + 'px';
+    }
   }
 
   // ---- 毎こま
@@ -780,12 +845,34 @@ export class Hud {
     for (const m of list) {
       const sc = m.k === 'flag' ? fS : mS;
       if (sc !== 1) { c.save(); c.translate(m.x, m.y); c.scale(sc, sc); c.translate(-m.x, -m.y); }
-      this._mark(c, m);
+      this._mark(c, m, sc);
       if (sc !== 1) c.restore();
     }
     c.globalAlpha = 1;
   }
-  _mark(c, m) {
+  // 印の座標は投影点のまま。文字と背景だけをまとめて移す。
+  // 拡大の原点が各印なので、端までの距離を描画前の単位に戻す。
+  _mark(c, m, sc = 1) {
+    const { w, h, safe } = this.stage;
+    let x = m.x, y = m.y;
+    if (m.k !== 'gunpt' && m.k !== 'ally') {
+      const left = (safe.l - x) / sc, right = (w - safe.r - x) / sc;
+      const top = (safe.t - y) / sc, bottom = (h - safe.b - y) / sc;
+      const flag = m.k === 'flag', request = m.k === 'req' || m.k === 'callm';
+      const above = flag ? (m.goal ? 34 : 9) : request ? 24 : m.k === 'sign' ? 10 : m.k === 'squad' ? 14 + 11 / sc : 22;
+      const below = flag || m.k === 'ping' || m.k === 'downm' ? 28 : 10;
+      y += Math.max(top + above, Math.min(0, bottom - below));
+      let half = 22;
+      if (m.k === 'squad' && m.t) {
+        c.font = this._nameF;
+        half = c.measureText(m.t).width / 2 + 3;
+      } else if (request || m.k === 'sign') {
+        c.font = m.k === 'sign' ? '800 11px Inter, sans-serif' : '800 10px "Noto Sans JP", sans-serif';
+        half = Math.max(half, c.measureText(m.t).width / 2 + 6);
+      }
+      // もともと画面外にある拠点を、画面端の目標として新たに出さない。
+      if (x >= -half * sc && x <= w + half * sc) x += Math.max(left + half, Math.min(0, right - half));
+    }
     {
       // 乗り物の砲・銃が今向いている先（弾が落ちる所）: 小さな輪と十字の切れ目。照準の真ん中に重なっている間は薄く
       if (m.k === 'gunpt') {
@@ -801,48 +888,48 @@ export class Hud {
         c.beginPath(); c.arc(m.x, m.y, 11, 0, Math.PI * 2); c.fillStyle = 'rgba(8,12,18,0.6)'; c.fill();
         c.lineWidth = 2.5; c.strokeStyle = m.col; c.stroke();
         if (m.prog != null) { c.beginPath(); c.arc(m.x, m.y, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.abs(m.prog)); c.strokeStyle = m.pcol || m.col; c.lineWidth = 3.5; c.stroke(); }
-        c.fillStyle = m.col; c.font = '900 12px Inter, sans-serif'; c.fillText(m.t, m.x, m.y + 0.5);
+        c.fillStyle = m.col; c.font = '900 12px Inter, sans-serif'; c.fillText(m.t, x, y + 0.5);
         if (m.goal) {
           // 分隊の目標: 輪の外に黄色の角と、上に「攻撃」「防衛」
           c.strokeStyle = '#ffd84a'; c.lineWidth = 2;
           for (let i = 0; i < 4; i++) { const a0 = i * Math.PI / 2 + Math.PI / 4; c.beginPath(); c.arc(m.x, m.y, 15, a0 - 0.32, a0 + 0.32); c.stroke(); }
           c.font = '800 10px "Noto Sans JP", sans-serif'; const tw = c.measureText(m.goal).width + 8;
-          c.fillStyle = 'rgba(8,12,18,0.7)'; c.fillRect(m.x - tw / 2, m.y - 33, tw, 14);
-          c.fillStyle = '#ffd84a'; c.fillText(m.goal, m.x, m.y - 25.5);
+          c.fillStyle = 'rgba(8,12,18,0.7)'; c.fillRect(x - tw / 2, y - 33, tw, 14);
+          c.fillStyle = '#ffd84a'; c.fillText(m.goal, x, y - 25.5);
         }
-        if (m.d != null) { c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.9)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y + 20); }
+        if (m.d != null) { c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.9)'; c.fillText(Math.round(m.d) + 'm', x, y + 20); }
       } else if (m.k === 'req') {
         // 味方の要請（11-27 16:51）: 頭の上に小さな札（黄色）と距離
         c.globalAlpha = this._mA; c.font = '800 10px "Noto Sans JP", sans-serif';
         const tw = c.measureText(m.t).width + 10;
-        c.fillStyle = 'rgba(8,12,18,0.72)'; c.fillRect(m.x - tw / 2, m.y - 9, tw, 15);
-        c.fillStyle = '#ffd84a'; c.fillRect(m.x - tw / 2, m.y + 6, tw, 1.5);
+        c.fillStyle = 'rgba(8,12,18,0.72)'; c.fillRect(x - tw / 2, y - 9, tw, 15);
+        c.fillStyle = '#ffd84a'; c.fillRect(x - tw / 2, y + 6, tw, 1.5);
         c.beginPath(); c.moveTo(m.x - 4, m.y + 7.5); c.lineTo(m.x + 4, m.y + 7.5); c.lineTo(m.x, m.y + 12); c.closePath(); c.fill();
-        c.fillStyle = '#ffe9a0'; c.fillText(m.t, m.x, m.y - 1);
-        if (m.d != null) { c.font = '700 9px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.85)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y - 16); }
+        c.fillStyle = '#ffe9a0'; c.fillText(m.t, x, y - 1);
+        if (m.d != null) { c.font = '700 9px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.85)'; c.fillText(Math.round(m.d) + 'm', x, y - 16); }
       } else if (m.k === 'callm') {
         // 要請の印（味方だけ）: 爆撃は危険の輪（点線）と札、補給は緑の札と下向きの三角
         c.globalAlpha = 0.95; c.font = '800 10px "Noto Sans JP", sans-serif';
         const col = m.bomb ? '#ff7a45' : '#86e07a', tw = c.measureText(m.t).width + 10;
         if (m.bomb) { c.setLineDash([4, 3]); c.lineWidth = 2; c.strokeStyle = col; c.beginPath(); c.arc(m.x, m.y + 16, 12, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); c.beginPath(); c.moveTo(m.x - 5, m.y + 16); c.lineTo(m.x + 5, m.y + 16); c.moveTo(m.x, m.y + 11); c.lineTo(m.x, m.y + 21); c.stroke(); }
-        c.fillStyle = 'rgba(8,12,18,0.74)'; c.fillRect(m.x - tw / 2, m.y - 9, tw, 15);
-        c.fillStyle = col; c.fillRect(m.x - tw / 2, m.y + 6, tw, 1.5);
+        c.fillStyle = 'rgba(8,12,18,0.74)'; c.fillRect(x - tw / 2, y - 9, tw, 15);
+        c.fillStyle = col; c.fillRect(x - tw / 2, y + 6, tw, 1.5);
         if (!m.bomb) { c.beginPath(); c.moveTo(m.x - 4, m.y + 7.5); c.lineTo(m.x + 4, m.y + 7.5); c.lineTo(m.x, m.y + 12); c.closePath(); c.fill(); }
-        c.fillText(m.t, m.x, m.y - 1);
-        if (m.d != null) { c.font = '700 9px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.85)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y - 16); }
+        c.fillText(m.t, x, y - 1);
+        if (m.d != null) { c.font = '700 9px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.85)'; c.fillText(Math.round(m.d) + 'm', x, y - 16); }
       } else if (m.k === 'ping') {
         // 「敵発見」の場所（分隊）: 赤いひし形と距離
         c.globalAlpha = 0.95; c.strokeStyle = TC.enemy; c.lineWidth = 2;
         c.beginPath(); c.moveTo(m.x, m.y - 9); c.lineTo(m.x + 7, m.y); c.lineTo(m.x, m.y + 9); c.lineTo(m.x - 7, m.y); c.closePath();
         c.fillStyle = tcA(TC.enemy, 0.25); c.fill(); c.stroke();
-        c.font = '800 9px "Noto Sans JP", sans-serif'; c.fillStyle = TC.enemy; c.fillText('敵', m.x, m.y + 0.5);
-        if (m.d != null) { c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.9)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y + 19); }
+        c.font = '800 9px "Noto Sans JP", sans-serif'; c.fillStyle = TC.enemy; c.fillText('敵', x, y + 0.5);
+        if (m.d != null) { c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.9)'; c.fillText(Math.round(m.d) + 'm', x, y + 19); }
       } else if (m.k === 'sign') {
         // 射撃場の距離の札
         c.globalAlpha = 0.9; c.font = '800 11px Inter, sans-serif';
         const w = c.measureText(m.t).width + 10;
-        c.fillStyle = 'rgba(8,12,18,0.62)'; c.fillRect(m.x - w / 2, m.y - 9, w, 18);
-        c.fillStyle = '#f2f4f5'; c.fillText(m.t, m.x, m.y + 0.5);
+        c.fillStyle = 'rgba(8,12,18,0.62)'; c.fillRect(x - w / 2, y - 9, w, 18);
+        c.fillStyle = '#f2f4f5'; c.fillText(m.t, x, y + 0.5);
       } else if (m.k === 'downm') {
         // 倒れた味方: 白い十字（起こされている間は緑）と距離。衛生には残りの輪（減っていく。少ないと赤）
         c.globalAlpha = 0.95; const r = 8;
@@ -850,13 +937,13 @@ export class Hud {
         if (m.left != null) { c.beginPath(); c.arc(m.x, m.y, r + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.left); c.lineWidth = 2.5; c.strokeStyle = m.left < 0.3 ? '#ff5a4a' : '#f2f4f5'; c.stroke(); }
         c.fillStyle = m.rev ? '#6ee07a' : '#ff5a4a'; const a = 2.2, b = 5.5;
         c.fillRect(m.x - a, m.y - b, a * 2, b * 2); c.fillRect(m.x - b, m.y - a, b * 2, a * 2);
-        c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.92)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y + r + 10);
+        c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.92)'; c.fillText(Math.round(m.d) + 'm', x, y + r + 10);
       } else if (m.k === 'spot') {
         // 印をつけた敵: 赤い菱形と距離
         c.globalAlpha = 0.95; const s = 6;
         c.fillStyle = m.col; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1.5;
         c.beginPath(); c.moveTo(m.x, m.y - s); c.lineTo(m.x + s * 0.8, m.y); c.lineTo(m.x, m.y + s); c.lineTo(m.x - s * 0.8, m.y); c.closePath(); c.fill(); c.stroke();
-        c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(255,215,210,0.95)'; c.fillText(Math.round(m.d) + 'm', m.x, m.y - s - 7);
+        c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(255,215,210,0.95)'; c.fillText(Math.round(m.d) + 'm', x, y - s - 7);
       } else {
         // 味方: 頭の上の小さな山形（分隊は緑・ほかは青）。近いほど大きく
         //  黒い細い縁で、明るい空や壁の前でも見える。照準の近く（まん中から 70px）の味方は薄く（その先の相手を隠さない）
@@ -868,7 +955,7 @@ export class Hud {
         // 分隊でない味方は小さな点。分隊は山形と名前
         if (m.k === 'ally') { c.beginPath(); c.arc(m.x, m.y - s * 0.3, Math.max(2, s * 0.5), 0, Math.PI * 2); c.fill(); c.stroke(); }
         else { c.beginPath(); c.moveTo(m.x - s, m.y - s * 0.9); c.lineTo(m.x + s, m.y - s * 0.9); c.lineTo(m.x, m.y + s * 0.5); c.closePath(); c.fill(); c.stroke(); }
-        if (m.t && (m.d || 0) < 30) { c.font = this._nameF || '700 11px "Noto Sans JP", sans-serif'; c.lineWidth = 2.5; c.lineJoin = 'round'; c.strokeText(m.t, m.x, m.y - s - 6); c.fillStyle = m.col; c.fillText(m.t, m.x, m.y - s - 6); }
+        if (m.t && (m.d || 0) < 30) { c.font = this._nameF || '700 11px "Noto Sans JP", sans-serif'; c.lineWidth = 2.5; c.lineJoin = 'round'; c.strokeText(m.t, x, y - s - 6); c.fillStyle = m.col; c.fillText(m.t, x, y - s - 6); }
       }
     }
     c.globalAlpha = 1;
@@ -1074,8 +1161,8 @@ export class Hud {
       e.preventDefault(); e.stopPropagation();
       pick(id);
       const [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
-      const def = defOf(id);
       const ov = OV(id);
+      const def = this._layoutDef(id, defOf(id), ov);
       const stale = def.axv && ov.x != null && ov.ax0 !== def.ax; // 前の基準の場所は使わない（posOf）
       drag = { id, sx, sy, x0: stale ? def.x : ov.x ?? def.x, y0: stale ? def.y : ov.y ?? def.y, pid: e.pointerId, def };
       try { this.root.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
