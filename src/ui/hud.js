@@ -1100,7 +1100,7 @@ export class Hud {
     });
     prof.hidden = false;
     const defOf = (id) => id === 'stick' ? STICK_DEF : id.startsWith('i_') ? INFO[id.slice(2)] : this.profL && VBTN[this.profL] && VBTN[this.profL][id] ? { ...BTN[id], ...VBTN[this.profL][id] } : BTN[id];
-    const pick = (id) => {
+    const pick = (id, reposition = true) => {
       this.sel = id;
       for (const e of this.root.querySelectorAll('.sel')) e.classList.remove('sel');
       const e = id === 'stick' ? this.stickEl : id.startsWith('i_') ? this.info[id.slice(2)] : this.btn[id];
@@ -1119,7 +1119,7 @@ export class Hud {
       bar.querySelector('.sprl').hidden = id !== 'stick';
       bar.querySelector('[data-a="hide"]').hidden = id === 'stick';
       bar.querySelector('[data-a="hide"]').textContent = ov.hide ? '表示' : '隠す';
-      placeBar();
+      if (reposition) placeBar();
     };
     // 設定の欄の場所: 自分で動かした時はそこ。動かしていなければ、選んだ項目が上半分なら下・下半分なら上に出す（上の方の HUD が欄に隠れて設定しにくかった。11-19 23:27）
     const placeBar = () => {
@@ -1279,9 +1279,10 @@ export class Hud {
     bindDoubleTap(btns.resetAll, 'もう一度押して初期化', () => {
       const H = HH();
       for (const k of Object.keys(H)) delete H[k];
+      // 保存を押すまで編集欄を動かさない。次回編集時に自動配置へ戻す。
       delete settings.hudBarPos;
-      if (this.sel) pick(this.sel);
-      this.layout(); placeBar(); onSave(settings);
+      if (this.sel) pick(this.sel, false);
+      this.layout(); onSave(settings);
     });
     onTap(btns.done, () => {
       cancelConfirm(); nudgeStop();

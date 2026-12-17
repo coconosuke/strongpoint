@@ -218,7 +218,21 @@ function regression() {
   go('g.p'); pick('i_feed'); action('sync');
   check(rect('i_feed').o === 0.65, 'rejoin infantry');
   action('done');
-  return { nudge: base.x-step.x, driver: V._all.i_feed.o, passenger: s.hud.i_feed.o };
+  // 初期化の直後に保存ボタンが移動すると、編集を終えるタップがゲームに届かない。
+  open(); pick('i_feed');
+  const grip = bar().querySelector('.grip');
+  const pointer = (type, x) => grip.dispatchEvent(new PointerEvent(type,
+    { bubbles: true, pointerId: 53, clientX: x, clientY: 130 }));
+  pointer('pointerdown', 350); pointer('pointermove', 180); pointer('pointerup', 180);
+  const done = () => bar().querySelector('[data-a=done]').getBoundingClientRect();
+  const pos = done();
+  const result = { nudge: base.x-step.x, driver: V._all.i_feed.o, passenger: s.hud.i_feed.o };
+  action('resetAll'); check(s.hud.i_feed.o === 0.65, 'confirm reset');
+  action('resetAll'); check(!s.hud.i_feed, 'reset');
+  result.saveShift = Math.hypot(pos.x-done().x, pos.y-done().y);
+  check(result.saveShift === 0, 'save moved on reset');
+  action('done');
+  return result;
 }
 
 function routes() {
