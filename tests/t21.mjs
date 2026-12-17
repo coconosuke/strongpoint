@@ -31,6 +31,15 @@ console.log(dir);
 const report = { complete: false, runs: [] };
 function save() { fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report, null, 2)); }
 
+// 外接矩形の角だけが交差する丸ボタンを区別。
+function overlaps(a, b) {
+  const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+  if (a.circle && b.circle) return Math.hypot(dx, dy) < a.rx + b.rx;
+  if (!a.circle && !b.circle) return dx < a.rx + b.rx && dy < a.ry + b.ry;
+  const [c, q] = a.circle ? [a, b] : [b, a];
+  return Math.hypot(Math.max(0, dx - q.rx), Math.max(0, dy - q.ry)) < c.rx;
+}
+
 function audit({ size, screen }) {
   const a = window.__app, hud = a.hud;
   const { t = 0, l = 0, r = 0, b = 0 } = size.insets;
@@ -45,14 +54,6 @@ function audit({ size, screen }) {
     const d = Math.max(safe[0] - box[0], safe[1] - box[1], box[2] - safe[2], box[3] - safe[3]);
     if (d > 0.05) issues.push(['unsafe', id, +d.toFixed(2)]);
   };
-  // 外接矩形の角だけが交差する丸ボタンを区別。
-  function overlaps(a, b) {
-    const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
-    if (a.circle && b.circle) return Math.hypot(dx, dy) < a.rx + b.rx;
-    if (!a.circle && !b.circle) return dx < a.rx + b.rx && dy < a.ry + b.ry;
-    const [c, q] = a.circle ? [a, b] : [b, a];
-    return Math.hypot(Math.max(0, dx - q.rx), Math.max(0, dy - q.ry)) < c.rx;
-  }
   if (screen === 'HUD') {
     function add(e, id, circle = false) {
       if (!visible(e)) return;
@@ -106,7 +107,7 @@ function audit({ size, screen }) {
   return { issues, items };
 }
 // ステージ上の四隅に1つずつ印を置き、実際のCanvas変換後の文字範囲を端末の余白と照合。
-function markers(size) {
+function markers({ size, items }) {
   const { hud, stage } = window.__app, { w, h } = stage;
   const { l = 0, r = 0, t = 0, b = 0 } = size.insets;
   const bounds = stage.rotated ? [t, r, w - b, h - l] : [l, t, w - r, h - b];
@@ -114,7 +115,9 @@ function markers(size) {
   const original = { fillText: c.fillText, arc: c.arc, moveTo: c.moveTo };
   const hints = ['flag','spot','ping','downm','req','callm','squad','sign'];
   const saved = hud.S;
-  let mark, count = 0, anchors = 0;
+  // 本人指定。投影位置とともに移動する文字の交差は固定HUD同士の不具合と分けて記録。
+  const crossings = [];
+  let mark, scale, count = 0, anchors = 0;
   const point = (x, y) => {
     const q = c.getTransform().transformPoint(new DOMPoint(x, y));
     return [q.x / Math.min(devicePixelRatio, 2), q.y / Math.min(devicePixelRatio, 2)];
@@ -126,6 +129,10 @@ function markers(size) {
     const [x2,y2] = point(x + m.actualBoundingBoxRight, y + m.actualBoundingBoxDescent);
     const over = Math.max(bounds[0]-x1, bounds[1]-y1, x2-bounds[2], y2-bounds[3]);
     if (over > 0.05) issues.push(['label', mark.k, text, +over.toFixed(2)]);
+    const cx = (x1+x2)/2, cy = (y1+y2)/2, rx = (x2-x1)/2, ry = (y2-y1)/2;
+    const box = stage.rotated ? { x: size.w-cy, y: cx, rx: ry, ry: rx } : { x: cx, y: cy, rx, ry };
+    const hits = items.filter(e => overlaps(box, e)).map(e => e.id);
+    if (hits.length) crossings.push({ kind: mark.k, x: mark.x, y: mark.y, scale, text, box, hits });
     original.fillText.call(c, text, x, y);
   };
   function anchor(x, y) {
@@ -142,7 +149,7 @@ function markers(size) {
     original.moveTo.call(c, x, y);
   };
   try {
-    for (const scale of [0.7, 1, 1.6]) {
+    for (scale of [0.7, 1, 1.6]) {
       hud.S = { ...saved, nameSize: 16, markSize: scale, flagMarkSize: scale };
       for (const k of hints) for (const x of [2, w-2]) for (const y of [2, h-2]) {
         mark = { k, x, y, col: '#ff8a24', t: k === 'flag' ? 'A' : 'アルファ1', goal: '攻撃', d: 21 };
@@ -156,7 +163,7 @@ function markers(size) {
     Object.assign(c, original); hud.S = saved; hud.warMarks([]);
   }
   if (count !== 156 || anchors !== 96) issues.push(['missing', count, anchors]);
-  return { count, anchors, matrix, issues };
+  return { count, anchors, matrix, issues, crossings };
 }
 
 function custom() {
@@ -259,7 +266,7 @@ try {
   await page.evaluate(async () => { window.__app.freeze = true; await document.fonts.ready; });
   const fakeWar = { pvp: true, war: true, mode: 'war', wmode: 'conquest', why: 'tickets', map: 'riverbend', per: 16, size: 'small', time: 1311, win: 0, myTeam: 0, score: [112, 0],
     rows: Array.from({ length: 32 }, (_, i) => ({ name: i ? (i < 16 ? 'アルファ' : 'オスカー') + ((i % 8) + 1) : 'ブラボー1', team: i < 16 ? 0 : 1, k: 20 - (i % 20), d: i % 7, a: i % 5, me: i === 0, bot: i > 0 })) };
-  await page.evaluate(`window.audit = ${audit}; window.layoutCheck = ${layoutCheck};`);
+  await page.evaluate(`window.overlaps = ${overlaps}; window.audit = ${audit}; window.layoutCheck = ${layoutCheck};`);
   const cdp = await page.context().newCDPSession(page);
   for (const size of SIZES) {
     const { l = 0, r = 0, t = 0, b = 0 } = size.insets;
@@ -305,7 +312,7 @@ try {
     if ([568, 844, 667].includes(size.w) && size.id.includes('横')) await page.screenshot({ path: path.join(dir, size.w + '.png') });
     run.extras = await page.evaluate(extras, size);
     run.custom = await page.evaluate(custom);
-    run.marks = await page.evaluate(markers, size);
+    run.marks = await page.evaluate(markers, { size, items: run.screens.HUD.items });
     if (run.extras.issues.length || run.custom.length || run.marks.issues.length) process.exitCode = 1;
     console.log(size.id, run.extras.issues, run.custom.length, run.marks.issues.length, Object.values(run.screens).reduce((n, q) => n + q.issues.length, 0));
     save();
