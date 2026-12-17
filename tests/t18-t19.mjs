@@ -21,6 +21,7 @@ result.machine.command = 'node tests/t18-t19.mjs';
 function save() { fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(result, null, 2)); }
 
 async function measure({ size, icon }) {
+  const { GEAR } = await import('/src/engine/data/equipment.js');
   const { callIn, CALLIN } = await import('/src/war/callin.js');
   const { default: war, SQP } = await import('/src/engine/modes/war.js');
   const { stepActs } = await import('/src/engine/interact.js');
@@ -103,7 +104,10 @@ async function measure({ size, icon }) {
     const r = box(lb), rect = box(btn), overlaps = [];
     if (eligible) {
       for (const e of hud.root.querySelectorAll('.hb:not([data-btn="call"]), .hud-obj .wb, .hud-compass, .hud-mm, .hud-squad .sq, .hud-feed > *')) {
-        if (visible(e) && intersects(r, box(e))) overlaps.push(e.dataset.btn || e.className);
+        if (!visible(e)) continue;
+        const other = box(e), id = e.dataset.btn || e.className;
+        if (intersects(r, other)) overlaps.push(id);
+        if (intersects(rect, other)) overlaps.push('button ' + id);
       }
       if (intersects(r, box(svg))) overlaps.push('icon');
       if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) overlaps.push('viewport');
@@ -128,12 +132,16 @@ async function measure({ size, icon }) {
   checkPoints('credit', 1000, 950);
   checkPoints('debit', 750, -250);
   checkPoints('spent', 0, -750);
-  checkPoints('before spend', CALLIN.smoke.cost);
-  const events = [];
-  const sim = { ...S, callins: [] };
-  const denied = callIn(sim, g.w, p, 'smoke', [p.x, p.y, p.z], events);
+  checkPoints('before spend', 300);
+  const events = [], removed = [], tgt = [p.x, p.y, p.z];
+  const sim = { ...S, m: { ...m, sqCd: {} }, air: [], marks: [] };
+  const rejected = callIn(sim, g.w, p, 'smoke', tgt, removed);
+  const remaining = m.sqp[key];
+  if (CALLIN.smoke || GEAR.smoke?.kind !== 'nade' || rejected !== 'mode' || remaining !== 300 ||
+      removed.length !== 1 || removed[0].k !== 'no' || sim.callins?.length || sim.air.length || sim.marks.length) errors.push('T19 smoke');
+  const denied = callIn(sim, g.w, p, 'supply', tgt, events);
   const debit = events.filter(e => e.e === 'sqp');
-  if (denied || debit.length !== 1 || m.sqp[key] !== 0) errors.push('T19 spend');
+  if (denied || debit.length !== 1 || debit[0].pts !== -300 || m.sqp[key] !== 0 || sim.air[0]?.k !== 'cargo') errors.push('T19 spend');
   g._events(debit);
   checkPoints('actual spend', null);
   // イベントの途中値と、再同期後の最終値が異なる場合も1回の描画で照合する。
@@ -142,14 +150,41 @@ async function measure({ size, icon }) {
   for (const n of [9, 99, 999, 9999, 99999, 999999, 9999999, 99999999]) checkPoints(String(n), n);
   p.sqIdx = 1; checkPoints('nonleader', 250, 0, false);
   p.sqIdx = 0; checkPoints('leader', 250);
-  const mode = m.mode;
+  const mode = m.mode, menus = {};
+  function checkMenu(expected) {
+    g._callMenu({ pid: null, x: 218, y: 90 });
+    const labels = app.input.radial?.items.map(i => i.label);
+    app.input.closeRadial();
+    menus[m.mode] = labels;
+    if (labels?.join('|') !== expected) errors.push('T19 menu ' + m.mode);
+  }
   m.mode = 'tdm'; g._hud(0);
   if (visible(btn) || visible(vitals)) errors.push('T19 tdm');
   m.mode = 'domination'; checkPoints('domination', 1000, 1000);
+  checkMenu('土のう|HESCO|補給の投下');
   m.mode = mode; checkPoints('conquest', 1234567);
+  checkMenu('土のう|HESCO|補給の投下|爆撃');
   if (config() !== original) errors.push('HUD settings');
-  const scoreOverlap = intersects(box(btn), box(hud.info.obj.querySelector('.wb')));
-  return { size, repair, points, scoreOverlap, errors };
+  const button = box(btn).toJSON(), score = box(hud.info.obj.querySelector('.wb')).toJSON();
+  const scoreOverlap = intersects(button, score);
+  if (!score.width || !score.height || scoreOverlap) errors.push('T19 score');
+  // 旧既定位置を明示的に保存した場合も、新しい既定位置に移さない。
+  const saved = app.settings.hud, custom = { x: 266, y: 40, s: 0.9, o: 0.65 };
+  let placed;
+  try {
+    app.settings.hud = { ...saved, call: { ...custom } };
+    hud.layout(); g._hud(0);
+    const rect = box(btn), k = hud.k(), safe = hud.stage.safe;
+    const [x, y] = hud.stage.toStage(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    placed = { x: (x - safe.l) / k, y: (y - Math.max(safe.t, 6)) / k, s: rect.width / (40 * k), o: +btn.style.opacity };
+    if (Object.keys(custom).some(key => Math.abs(custom[key] - placed[key]) > 0.05) ||
+        JSON.stringify(custom) !== JSON.stringify(app.settings.hud.call)) errors.push('T19 custom');
+  } finally {
+    app.settings.hud = saved;
+    hud.layout(); g._hud(0);
+  }
+  if (config() !== original) errors.push('HUD restore');
+  return { size, repair, points, button, score, scoreOverlap, placed, menus, rejected, remaining, errors };
 }
 
 const env = await launch();

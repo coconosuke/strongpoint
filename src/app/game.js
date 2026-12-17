@@ -1451,11 +1451,10 @@ export class Match {
           if (e.k === 'no') { if (me2) hud.feed({ pts: '分隊ポイントが足りない', place: 'ここには建てられない（平らで空いた所）', aim: '照準の先が遠すぎる', cool: e.what === 'bomb' ? '爆撃は少し待つ（チームで 150 秒に 1 回）' : '補給の投下は少し待つ（分隊で 60 秒に 1 回）', who: '分隊長だけ', mode: 'このモードでは使えない' }[e.why] || 'できない', 'warn'); break; }
           if (e.k === 'build') { let ks = e.ks || []; if (W && (!W.boxes[e.spec.id] || W.boxes[e.spec.id].built !== e.spec.built)) ks = addBuilt(W, { ...e.spec }); this.r.rebuildWarChunks && this.r.rebuildWarChunks(ks); au.sfx('boxDown', [e.spec.x0, e.spec.y1, e.spec.z0], { vol: 0.9, rate: 0.7 }); if (me2) hud.feed(`${nm2}を建てた`, 'ok'); break; }
           if (e.k === 'gone') { let ks = e.ks || []; if (W && W.boxes[e.id] && W.boxes[e.id].alive) ks = removeBuilt(W, e.id); this.r.rebuildWarChunks && this.r.rebuildWarChunks(ks); fx.debris(e.x, e.y, e.z, [0.55, 0.48, 0.36]); break; }
-          if (e.k === 'call') {
+          if (e.k === 'call' && CALLIN[e.what]?.air) {
             // 補給の投下: 降りる所に緑の発煙（本物の降下地点の目印と同じで、敵にも見える）。爆撃は煙を出さない（味方の画面にだけ印）
             if (e.what === 'supply') (this._sig || (this._sig = [])).push({ x: e.x, y: e.y, z: e.z, t: this.time, life: 40 });
-            if (e.what === 'smoke') fx.smoke(e.x, e.y + 0.4, e.z, 1.1, [0.75, 0.75, 0.75], 0.6, Math.max(6, e.delay + 4));
-            if (mate) { hud.feed(`${me2 ? '' : (S.byId[e.by] ? S.byId[e.by].name + ': ' : '')}${nm2}を要請（${e.what === 'supply' ? '輸送機が約 30 秒で落とす' : e.what === 'bomb' ? '攻撃機が約 17 秒で来る' : e.delay + ' 秒後'}）`, 'ok'); au.ui('radio'); }
+            if (mate) { hud.feed(`${me2 ? '' : (S.byId[e.by] ? S.byId[e.by].name + ': ' : '')}${nm2}を要請（${e.what === 'supply' ? '輸送機が約 30 秒で落とす' : '攻撃機が約 17 秒で来る'}）`, 'ok'); au.ui('radio'); }
             break;
           }
           break;

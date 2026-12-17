@@ -31,8 +31,8 @@ export const BTN = {
   // 要請（11-27 16:51）: タップ・ずらす・長押しで円を開き、弾薬・衛生兵・ついて来い・ここを守れ・敵発見・ありがとうを選ぶ
   comm: { name: '要請（弾薬・衛生兵など。円で選ぶ）', ax: 'l', ay: 't', x: 170, y: 90, s: 40, icon: 'comm', warOnly: true },
   rally: { name: 'ビーコンを置く（分隊長・分隊ポイント 200）', ax: 'l', ay: 't', x: 218, y: 40, s: 40, icon: 'rally', warOnly: true },
-  // 分隊長の要請（12-04 16:22）: 土のう・HESCO・補給の投下・煙幕・砲撃（分隊ポイント。war/callin.js）
-  call: { name: '要請（分隊長・分隊ポイント）', ax: 'l', ay: 't', x: 266, y: 40, s: 40, icon: 'call', warOnly: true },
+  // 分隊長の要請（12-04 16:22）: 土のう・HESCO・補給の投下・爆撃（分隊ポイント。war/callin.js）
+  call: { name: '要請（分隊長・分隊ポイント）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
   // 乗り物（12-04）: 近くに乗れる車がある間「乗る」、乗っている間「降りる」と「席」（空いた次の席へ）
   veh: { name: '乗る・降りる（近くに味方の車がある間）', ax: 'r', ay: 'b', x: 300, y: 200, s: 52, icon: 'veh', warOnly: true },
   // 見え方（車の外から・自分の目）。運転・車の中の席の間

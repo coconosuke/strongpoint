@@ -4,7 +4,6 @@
 //   ・HESCO（200）: 目の前 1.6m に 1.1m 四方・高さ 1.35m の土の箱（爆発にも強い）
 //   ・補給の投下（300。分隊で 60 秒に 1 回）: 照準の先（250m まで）へ、輸送機が味方の本陣の側から来て箱を落とす（war/air.js。来るまで 15 秒・
 //     落下傘で 15 秒ほど）。大きい弾薬箱 2 つ分（弾・包帯・投げ物・道具）。2 分半で消える。機体も箱も壊せる（12-10 20:25・20:27）
-//   ・煙幕（250）: 照準の先へ 5 秒で煙の弾 5 つ
 //   ・爆撃（1500。コンクエストだけ・チームで 150 秒に 1 回）: 照準の先へ、攻撃機が来て 250kg 爆弾 4 発を目標を中心に約 90m の列で落とす
 //     （来るまで 11 秒。前は 105mm の榴弾 8 発の砲撃で、機体はなかった）。機体は撃ち落とせる
 //  建てた物は撃たれても壊れない（爆発で土のうは崩れる＝消える。HESCO は戦車の砲弾・C4 で）。次の試合で消える
@@ -12,17 +11,15 @@ import { addBuilt, removeBuilt } from './destruct.js';
 import { heightAt, raycast } from './world.js';
 import { M } from '../engine/data/materials.js';
 import { AMMOBOX, AIDBOX } from '../engine/ammobox.js';
-import { hrand } from '../engine/rng.js';
 import { spawnAir } from './air.js';
 
 export const CALLIN = {
   sandbag: { name: '土のう', cost: 100, build: true, modes: ['conquest', 'domination'] },
   hesco: { name: 'HESCO', cost: 200, build: true, modes: ['conquest', 'domination'] },
   supply: { name: '補給の投下', cost: 300, air: 'cargo', delay: 30, sqCool: 60, modes: ['conquest', 'domination'] },
-  smoke: { name: '煙幕', cost: 250, delay: 5, n: 5, r: 12, modes: ['conquest', 'domination'] },
   bomb: { name: '爆撃', cost: 1500, air: 'attack', delay: 17, cool: 150, modes: ['conquest'] },
 };
-export const CALLIN_ORDER = ['sandbag', 'hesco', 'supply', 'smoke', 'bomb'];
+export const CALLIN_ORDER = ['sandbag', 'hesco', 'supply', 'bomb'];
 export const callinOK = (S, k) => !!(S.war && CALLIN[k] && S.m && CALLIN[k].modes.includes(S.m.mode));
 const _rc = { out: [], seenProp: new Set(), seenDoor: new Set() };
 
@@ -53,16 +50,11 @@ export function callIn(S, w, a, k, tgt, ev, pl) {
     ev.push({ e: 'callin', k: 'build', what: k, by: a.id, team: a.team, spec, ks });
   } else {
     if (!tgt) return no('aim');
-    if (C.air) {
-      // 航空機（war/air.js）: 目標の印は味方にだけ見える（機体が消える・箱が着く・爆弾が落ちきるまで）
-      const p = spawnAir(S, w, C.air, a.team, a.id, tgt, ev);
-      (S.marks || (S.marks = [])).push({ id: p.id, k, team: a.team, x: tgt[0], y: tgt[1], z: tgt[2], t: S.t, until: S.t + Math.round(C.delay / S.dt) });
-      if (k === 'bomb') m.bombCd[a.team] = S.t + Math.round(C.cool / S.dt);
-      if (C.sqCool) m.sqCd[key + k] = S.t + Math.round(C.sqCool / S.dt);
-    } else {
-      const L = S.callins || (S.callins = []);
-      L.push({ k, team: a.team, by: a.id, x: tgt[0], y: tgt[1], z: tgt[2], at: S.t + Math.round(C.delay / S.dt), n: 0 });
-    }
+    // 航空機（war/air.js）: 目標の印は味方にだけ見える（機体が消える・箱が着く・爆弾が落ちきるまで）
+    const p = spawnAir(S, w, C.air, a.team, a.id, tgt, ev);
+    (S.marks || (S.marks = [])).push({ id: p.id, k, team: a.team, x: tgt[0], y: tgt[1], z: tgt[2], t: S.t, until: S.t + Math.round(C.delay / S.dt) });
+    if (k === 'bomb') m.bombCd[a.team] = S.t + Math.round(C.cool / S.dt);
+    if (C.sqCool) m.sqCd[key + k] = S.t + Math.round(C.sqCool / S.dt);
     ev.push({ e: 'callin', k: 'call', what: k, by: a.id, team: a.team, x: tgt[0], y: tgt[1], z: tgt[2], delay: C.delay });
   }
   P[key] -= C.cost;
@@ -127,24 +119,6 @@ export function buildSpec(S, w, a, k, pl, out) {
   const sp = { ...box, mat: M.EARTH, kind: k === 'hesco' ? 'hesco' : 'sandbag', col: k === 'hesco' ? '#b4a37a' : '#a28f68', layer: 12, built: k, opaque: true, th, cx, cz, L, T };
   if (segs) sp.segs = segs;
   return sp;
-}
-
-// 要請の進み（毎こま）: 補給の箱が降りる・煙の弾・砲弾
-export function stepCallins(S, w, dt, ev) {
-  const L = S.callins; if (!L || !L.length) return;
-  for (let i = L.length - 1; i >= 0; i--) {
-    const c = L[i], C = CALLIN[c.k];
-    if (S.t < c.at) continue;
-    // 煙: 1 つずつ（every 秒ごと）。散らばりは決まった乱数（同じ要請なら同じ所）
-    const n = c.n++, a = hrand(c.at, n, 51) * Math.PI * 2, r = Math.sqrt(hrand(c.at, n, 52)) * C.r;
-    const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y = heightAt(w, x, z);
-    if (c.k === 'smoke') {
-      (S.nades || (S.nades = [])).push({ id: S.nextItem++, type: 'smoke', x, y: y + 0.15, z, vx: 0, vy: 0, vz: 0, t: 0, fuse: 0, impact: false, by: c.by, team: c.team, rest: true });
-      ev.push({ e: 'callin', k: 'land', what: 'smoke', x, y, z });
-    }
-    c.at = S.t + Math.round((C.every || 0.8) / S.dt);
-    if (c.n >= C.n) L.splice(i, 1);
-  }
 }
 
 // 建てた物と爆発: 土のうは近い爆発（RPG・C4・砲弾 2.5m まで）で崩れる。HESCO は戦車の砲弾・C4・砲撃を 3 回
