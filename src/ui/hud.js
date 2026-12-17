@@ -1262,7 +1262,7 @@ export class Hud {
       if (pending) pending.button.textContent = pending.label;
       pending = null;
     };
-    const confirm = (button, message, apply) => onTap(button, () => {
+    const bindDoubleTap = (button, message, apply) => onTap(button, () => {
       const ready = pending?.button === button;
       cancelConfirm();
       if (ready) { apply(); return; }
@@ -1270,13 +1270,13 @@ export class Hud {
       button.textContent = message;
       confirmTimer = setTimeout(cancelConfirm, 2500);
     });
-    confirm(btns.syncAll, 'もう一度押して同期', () => {
+    bindDoubleTap(btns.syncAll, 'もう一度押して同期', () => {
       if (!vehE()) return;
       syncAllLayouts(settings, PROFS.slice(1), this.editProf);
       if (this.sel) pick(this.sel);
       this.layout(); onSave(settings);
     });
-    confirm(btns.resetAll, 'もう一度押して初期化', () => {
+    bindDoubleTap(btns.resetAll, 'もう一度押して初期化', () => {
       const H = HH();
       for (const k of Object.keys(H)) delete H[k];
       delete settings.hudBarPos;
