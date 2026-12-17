@@ -119,6 +119,56 @@ export function vehOv(S, prof, id) {
   if (v.spr != null) o.spr = v.spr;
   return o;
 }
+// 大規模戦の編集一覧と「すべて同期」で同じ対象を使う。字幕は旧モードのみ。
+export function editIds(profile, control) {
+  const drive = profile?.drive;
+  const arrows = drive && profile.cat !== 'air' && control === 'arrows';
+  const ids = Object.keys(BTN).filter(id => {
+    const d = BTN[id];
+    if (d.pve || d.pvp || d.pvpOnly || d.noWar || (d.arrow && !arrows)) return false;
+    return profile ? (drive ? DRIVE_BTNS : VEH_BTNS).has(id) : !d.vehOnly;
+  });
+  for (const [id, d] of Object.entries(INFO)) {
+    if (id === 'subs' || (!profile && d.vehOnly) || (drive && DRIVE_HIDE_INFO.has(id))) continue;
+    ids.push('i_' + id);
+  }
+  if (!profile || (drive && !arrows)) ids.push('stick');
+  return ids;
+}
+
+export function copyLayout(src, dst) {
+  for (const k of SYNC_KEYS) {
+    if (src[k] != null) dst[k] = src[k];
+    else delete dst[k];
+  }
+}
+
+// 共通項目は歩兵優先。車両専用は既存の共通値、なければ編集中の組の値。
+export function syncAllLayouts(settings, profiles, current) {
+  const V = settings.hudVeh;
+  const active = profiles.map(p => [p.id, editIds(p, settings.vehCtl)]);
+  // 同乗から実行した場合も、運転にしかない矢印の配置を初期値に戻さない。
+  const sources = active.find(([key]) => key === current)[1];
+  for (const [key, ids] of active) {
+    for (const id of ids) {
+      if (isCommon(id) || (key !== current && sources.includes(id))) continue;
+      const src = V[key]?.[id];
+      if (!src || !ownKeys(src) || ownKeys(V[VALL]?.[id] || {})) continue;
+      const shared = V[VALL] ??= {};
+      copyLayout(src, shared[id] ??= {});
+    }
+  }
+  for (const [key, ids] of active) {
+    const group = V[key] ??= {};
+    for (const id of ids) {
+      const v = group[id] ??= {};
+      for (const k of SYNC_KEYS) delete v[k];
+      if (isCommon(id)) { v.sync = true; delete v.vsync; }
+      else { delete v.sync; v.vsync = true; }
+    }
+  }
+}
+
 export const ICONS = {
   loadout: '<path d="M4 8h11l2-2h3v4h-3l-1 1H8l-1 3H5l1-3H4z" fill="currentColor"/><path d="M6 17h12M15 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   cams: '<path d="M3 8l12-3 2 6-12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.2" cy="9.2" r="1.3" fill="currentColor"/><path d="M8 13l1 4H5M17 9l4-1v4l-4 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',

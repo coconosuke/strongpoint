@@ -619,14 +619,14 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-editbar { position: absolute; left: 50%; top: calc(var(--st) + 6px); transform: translateX(-50%); display: none; align-items: center; gap: 8px; background: rgba(12,15,13,.95); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 10px; pointer-events: auto; font-family: var(--f-body); font-size: 11px; z-index: 5; white-space: nowrap; }
 #hud.editing .hud-editbar { display: flex; }
 /* 11-19 23:27: 細くして（3段）、上下の HUD のすき間に置けるように。段ごとに並べる（文字が変わってもボタンが動かない） */
-.hud-editbar { flex-direction: column; align-items: stretch; width: min(292px, calc(100% - 16px)); gap: 6px; padding: 6px 8px; white-space: normal; }
+.hud-editbar { flex-direction: column; align-items: stretch; width: min(316px, calc(100% - var(--sl) - var(--sr) - 8px)); gap: 6px; padding: 6px 8px; white-space: normal; }
 .hud-editbar .r1, .hud-editbar .r2, .hud-editbar .r3, .hud-editbar .r4 { display: flex; align-items: center; gap: 6px; }
 .hud-editbar .r4 span { flex: 1 1 auto; font-size: 11px; color: var(--sub); }
 .hud-editbar .r4 button { flex: none; width: 40px; min-height: 30px; font-size: 13px; touch-action: none; }
 .hud-editbar .nm { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar label { flex: 1 1 0; min-width: 0; }
 .hud-editbar label input { flex: 1 1 auto; width: 0; min-width: 40px; }
-.hud-editbar .r3 button { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
+.hud-editbar .r3 button { padding-inline: 1px; text-wrap: balance; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar button { padding: 0 6px; font-size: 11px; }
 .hud-editbar.mid { top: 50%; transform: translate(-50%, -50%); }
 .hud-editbar.bot { top: auto; bottom: calc(var(--sb, 0px) + 6px); }
@@ -638,7 +638,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-editbar button.pri { background: var(--accent); color: #111; }
 #hud.editing { background: rgba(0,0,0,.35); }
 #hud.editing [data-info] { pointer-events: auto; outline: 1px dashed rgba(255,255,255,.4); }
-#hud.editing .sel { outline: 2px solid var(--accent) !important; }
+#hud.editing .sel { z-index: 4; outline: 2px solid var(--accent) !important; }
 
 /* 小さすぎる注記の下限（スマホで読める大きさ） */
 #stage .lo-tabs small, #stage .pl small, #stage .row .rc small { font-size: max(11px, .8em); }
@@ -886,3 +886,12 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 }
 #hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
 #hud.editing .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }
+/* T22。重なった項目やログが空のときも一覧から選べる。見本は編集中だけ。 */
+.hud-editbar .r1 { flex-wrap: wrap; }
+.hud-editbar select.nm { min-width: 0; max-width: 100%; width: 100%; flex: 1 0 100%; order: 1; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; color: #fff; background: #26302a; font: 700 11px var(--f-body); }
+#hud.editing .hud-feed:empty::before, #hud.editing .hud-obj:empty::before, #hud.editing .hud-squad:empty::before {
+  display: block; padding: 3px 6px; border-radius: 3px; background: rgba(12,15,13,.72); color: #fff; font: 700 11px var(--f-body);
+}
+#hud.editing .hud-feed:empty::before { content: 'キルログ・出来事'; }
+#hud.editing .hud-obj:empty::before { content: '目的・スコア'; }
+#hud.editing .hud-squad:empty::before { content: '隊員'; }

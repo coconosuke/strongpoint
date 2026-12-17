@@ -1,5 +1,5 @@
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
-import { BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv } from './hudlayout.js';
+import { BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
 import { onTap } from './input.js';
 import { C, CS, LH, isWallish } from '../engine/world.js';
@@ -56,7 +56,7 @@ export class Hud {
     this.dmgArcs = [];
     this.stickHome = null;
     this._build();
-    stage.onLayout(() => this.layout());
+    stage.onLayout(() => { this.layout(); this._placeEditBar?.(); });
   }
   _build() {
     const r = this.root;
@@ -136,14 +136,16 @@ export class Hud {
     this.btn.team.querySelector('.lb').textContent = '全員';
     // リロードの進み（11-26 22:56）: ボタンのまわりの矢印の輪が、リロードが終わるまでに一周する（銃・リロードの種類ごとの時間どおり）
     this.btn.reload.insertAdjacentHTML('beforeend', '<svg class="rl-prog" viewBox="-3 -3 46 46" aria-hidden="true"><circle cx="20" cy="20" r="18" class="t"/><circle cx="20" cy="20" r="18" class="f" transform="rotate(-90 20 20)"/><g class="h"><path d="M24.6 2 L19.4 -1.6 L19.4 5.6z"/></g></svg>');
-    // 編集の道具
-    this.editBar = el('div', 'hud-editbar', `<div class="r1"><button class="prof" data-p="prof" hidden aria-label="編集する HUD（歩兵・乗り物）を切り替える">歩兵</button><div class="grip" role="button" aria-label="この欄を動かす"><i></i><i></i><i></i></div><div class="nm">項目を選択</div><button data-a="sync" hidden aria-label="この項目の場所・大きさ・濃さを歩兵の HUD と同じにする">歩兵と同期</button><button data-a="hide">隠す</button></div>
+  }
+  // 編集を開き直した際に、以前の操作・確認待ちのイベントを引き継がない。
+  _createEditBar() {
+    this.editBar = el('div', 'hud-editbar', `<div class="r1"><button class="prof" data-p="prof" hidden aria-label="編集する HUD（歩兵・乗り物）を切り替える">歩兵</button><div class="grip" role="button" aria-label="この欄を動かす"><i></i><i></i><i></i></div><select class="nm" aria-label="編集する項目"></select><button data-a="sync" hidden aria-label="この項目の場所・大きさ・濃さを歩兵の HUD と同じにする">歩兵と同期</button><button data-a="hide">隠す</button></div>
       <div class="r2"><label>大きさ <input type="range" min="0.6" max="1.8" step="0.05" data-k="s"></label>
       <label>濃さ <input type="range" min="0.15" max="1" step="0.05" data-k="o"></label></div>
       <label class="sprl" hidden>ダッシュの位置 <input type="range" min="1" max="2.4" step="0.05" data-k="spr"></label>
       <div class="r4" aria-label="選んだ項目を少しずつ動かす（押し続けると続けて動く）"><span>位置</span><button data-n="l" aria-label="左へ 1">◀</button><button data-n="u" aria-label="上へ 1">▲</button><button data-n="d" aria-label="下へ 1">▼</button><button data-n="r" aria-label="右へ 1">▶</button></div>
       <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="done" class="pri">保存</button></div>`);
-    r.appendChild(this.editBar);
+    this.root.appendChild(this.editBar);
   }
   setSettings(s) {
     this.S = s; this.root.style.setProperty('--subbg', String(s.subBg ?? 0.42));
@@ -209,6 +211,7 @@ export class Hud {
     const k = this.k(), H = (vehL ? (this.S.hudVeh || {})[prof] : this.S.hud) || {};
     const { w, safe } = this.stage;
     const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
+    const editable = this.editing && new Set(editIds(pq0, this.S.vehCtl));
     const op = this.S.hudOpacity ?? 0.85;
     for (const [id, def0] of Object.entries(BTN)) {
       // 投げ物のボタン（大規模戦）は、前の「投げ物・装備」のボタンを動かしていればその場所を引き継ぐ
@@ -230,10 +233,7 @@ export class Hud {
       // 設定で消したボタン（左の射撃）: 配置を動かしたことがあっても消す（動かすと設定が効かなくなっていた）
       const offBySetting = (!!def.opt && this.S[def.opt] === false) || (!!def.optOn && this.S[def.optOn] !== true); // 左の射撃・息止め・ジャンプ（11-26）
       if (offBySetting) hide = true;
-      // 編集のときも、このモードで使わないボタン（大規模戦の 警告・調べる・暗視 など）は出さない（11-19 14:03）
-      // 11-19 23:27: 編集の時もここで隠す（前は薄くなるだけで、監視カメラ・命令・警告などが出ていた）。
-      // 編集は大規模戦の配置: 作り直す前の物（命令・警告・調べる・暗視・ドローン・監視カメラ・出現地点）は出さない。射撃場だけの物は置けるように出す
-      if (this.editing) hide = !!(def.pve || def.pvp || def.pvpOnly || def.noWar) || (vehL ? !VEH_BTNS.has(id) : !!def.vehOnly) || (driveP && !DRIVE_BTNS.has(id)) || (!!def.arrow && !(vehL && arrowsP));
+      if (editable) hide = !editable.has(id);
       e.classList.toggle('hidden', hide);
       // 上端に余白があると上基準の包帯と下基準の投げ物が近づく。
       const pos = this._layoutDef(id, def, ov);
@@ -260,8 +260,9 @@ export class Hud {
       const sc = (ov.s || 1) * k;
       e.style.left = x + 'px'; e.style.top = y + 'px';
       e.style.transform = `translate(-50%,-50%) scale(${sc})`;
-      e.classList.toggle('hidden', (!!ov.hide && !this.editing) || (!!(pq0 && pq0.drive) && DRIVE_HIDE_INFO.has(id)) || (id === 'squad' && !((this.mode.pve && !this.editing) || (this.mode.war && !this.mode.range && this.S.squadList))) || (id === 'minimap' && this.S.minimap === false) || (id === 'subs' && (this.mode.war || (this.S.subtitles === false && !this.editing))) || ((id === 'vehp' || id === 'seats') && !vehL));
-      if (this.editing) e.style.opacity = ov.hide ? 0.25 : 1; else e.style.opacity = '';
+      e.classList.toggle('hidden', editable ? !editable.has('i_' + id) : !!ov.hide || (!!(pq0 && pq0.drive) && DRIVE_HIDE_INFO.has(id)) || (id === 'squad' && !((this.mode.pve && !this.editing) || (this.mode.war && !this.mode.range && this.S.squadList))) || (id === 'minimap' && this.S.minimap === false) || (id === 'subs' && (this.mode.war || (this.S.subtitles === false && !this.editing))) || ((id === 'vehp' || id === 'seats') && !vehL));
+      // 未設定の情報欄は既存の濃さ。指定時は編集・プレイ両方に適用する。
+      e.style.opacity = this.editing && ov.hide ? 0.25 : (ov.o ?? '');
     }
     // 移動スティック: 位置（固定のとき・待っているときの場所）・大きさ・濃さ・ダッシュの判定位置は HUD の設定（H.stick）
     const so = vehL ? vehOv(this.S, prof, 'stick') : H.stick || {};
@@ -286,7 +287,7 @@ export class Hud {
     e.classList.remove('act');
     e.classList.toggle('show-spr', !!this.editing || !!this.sprLocked);
     e.classList.toggle('spr-on', !!this.sprLocked);
-    e.style.opacity = this.editing ? Math.max(0.45, h.o) : h.o;
+    e.style.opacity = h.o;
     this._sprMark(R);
     e.firstChild.style.transform = this.sprLocked ? `translate(-50%, calc(-50% - ${R * 0.8}px))` : 'translate(-50%,-50%)';
   }
@@ -1038,6 +1039,8 @@ export class Hud {
 
   // ---- HUD の編集
   edit(settings, onSave, onDone) {
+    this.editBar?.remove();
+    this._createEditBar();
     this.editing = true; this.sel = null;
     // 編集は大規模戦の配置で見せる（タイトルの設定から開いても、作り直す前のモードのボタンを出さない）
     this._modeBak = this.mode; if (!this.mode || !this.mode.war) this.mode = { war: true, edit: true };
@@ -1056,18 +1059,30 @@ export class Hud {
     const HH = () => { if (this.editProf === 'inf') return settings.hud || (settings.hud = {}); const V = settings.hudVeh || (settings.hudVeh = {}); return V[this.editProf] || (V[this.editProf] = {}); };
     // 歩兵と同期している乗り物の項目: 場所・大きさ・濃さは歩兵の HUD へ書く（両方が変わる）。隠す・ダッシュの位置はその HUD だけ
     const vehE = () => this.editProf !== 'inf';
-    const syncedNow = (id) => vehE() && isSynced(id, HH()[id] || {});
-    const vsyncNow = (id) => vehE() && isVSynced(id, HH()[id] || {});
-    const own = (id) => { const H = HH(); return H[id] || (H[id] = {}); };
+    const syncedNow = (id) => vehE() && isSynced(id, settings.hudVeh[this.editProf]?.[id] || {});
+    const vsyncNow = (id) => vehE() && isVSynced(id, settings.hudVeh[this.editProf]?.[id] || {});
+    const own = (id) => {
+      const H = HH();
+      if (!vehE() && id === 'nade' && !H.nade && H.gear) H.nade = { ...H.gear };
+      return H[id] || (H[id] = {});
+    };
     const allOf = (id) => { const V = settings.hudVeh || (settings.hudVeh = {}), A = V[VALL] || (V[VALL] = {}); return A[id] || (A[id] = {}); };
     const TW = (id) => { if (vsyncNow(id)) return allOf(id); if (!syncedNow(id)) return own(id); const h = settings.hud || (settings.hud = {}); return h[id] || (h[id] = id === 'nade' && h.gear ? { ...h.gear } : {}); };
     const OV = (id) => vehE() ? vehOv(settings, this.editProf, id) : (id === 'nade' ? infOv(HH(), id) : HH()[id] || {});
     const bar = this.editBar;
     const prof = bar.querySelector('.prof');
+    const item = bar.querySelector('.nm');
     const showProf = () => {
       const q = PROFS.find(x => x.id === this.editProf) || PROFS[0], veh = q.id !== 'inf';
       prof.textContent = q.name; prof.classList.toggle('on', veh); this.vehEl.classList.toggle('on', veh);
       bar.querySelector('[data-a="syncAll"]').hidden = !veh;
+      bar.querySelector('[data-a="sync"]').hidden = true;
+      bar.querySelector('.sprl').hidden = true;
+      bar.querySelector('[data-a="hide"]').hidden = true;
+      item.replaceChildren(new Option('項目を選択', ''));
+      item.firstChild.disabled = true;
+      for (const id of editIds(veh ? q : null, settings.vehCtl)) item.add(new Option(defOf(id).name, id));
+      item.value = '';
       if (veh) {
         const drive = !!q.drive;
         this.vehEl.querySelector('.nm b').textContent = q.cat === 'air' ? 'HELICOPTER' : VEH.humvee.name; this.vehEl.querySelector('.nm span').textContent = drive ? '運転' : '助手';
@@ -1075,7 +1090,14 @@ export class Hud {
         const D = VEH.humvee; this.seatsEl.innerHTML = seatMapHTML({ open: false, L: D.L, W: D.W, seats: D.seats.map((q, i) => ({ n: q.nm, mine: drive ? i === 0 : i === 1, taken: i === 2, x: q.x, z: q.z, role: q.drive ? 'd' : q.fire ? 'f' : 'p', who: '' })) }); this.cache.seatsT = null;
       }
     };
-    onTap(prof, () => { const i = PROFS.findIndex(x => x.id === this.editProf); this.editProf = PROFS[(i + 1) % PROFS.length].id; this.sel = null; for (const e of this.root.querySelectorAll('.sel')) e.classList.remove('sel'); bar.querySelector('.nm').textContent = '項目を選択'; showProf(); this.layout(); placeBar(); });
+    onTap(prof, () => {
+      cancelConfirm(); nudgeStop();
+      const i = PROFS.findIndex(x => x.id === this.editProf);
+      this.editProf = PROFS[(i + 1) % PROFS.length].id;
+      this.sel = null;
+      for (const e of this.root.querySelectorAll('.sel')) e.classList.remove('sel');
+      showProf(); this.layout(); placeBar();
+    });
     prof.hidden = false;
     const defOf = (id) => id === 'stick' ? STICK_DEF : id.startsWith('i_') ? INFO[id.slice(2)] : this.profL && VBTN[this.profL] && VBTN[this.profL][id] ? { ...BTN[id], ...VBTN[this.profL][id] } : BTN[id];
     const pick = (id) => {
@@ -1083,8 +1105,7 @@ export class Hud {
       for (const e of this.root.querySelectorAll('.sel')) e.classList.remove('sel');
       const e = id === 'stick' ? this.stickEl : id.startsWith('i_') ? this.info[id.slice(2)] : this.btn[id];
       if (e) e.classList.add('sel');
-      const def = defOf(id);
-      bar.querySelector('.nm').textContent = def ? def.name : id;
+      item.value = id;
       const ov = OV(id);
       bar.querySelector('[data-k="s"]').value = ov.s || 1;
       // 歩兵と同期（乗り物の HUD の共通の項目だけ）
@@ -1093,7 +1114,7 @@ export class Hud {
       sb.hidden = !vehE(); sb.classList.toggle('on', sy || vs);
       sb.textContent = sy ? '歩兵と同期' : vs ? '乗り物で同期' : 'この組だけ';
       sb.setAttribute('aria-label', sy ? '歩兵の HUD と同じ（押すと乗り物どうしで同期）' : vs ? 'どの乗り物の HUD でも同じ（押すとこの組だけ）' : 'この組だけの場所（押すと' + (isCommon(id) ? '歩兵と同期' : '乗り物で同期') + '）');
-      bar.querySelector('[data-k="o"]').value = ov.o ?? (id === 'stick' ? 0.55 : (settings.hudOpacity ?? 0.85));
+      bar.querySelector('[data-k="o"]').value = ov.o ?? (id === 'stick' ? 0.55 : id.startsWith('i_') ? 1 : (settings.hudOpacity ?? 0.85));
       bar.querySelector('[data-k="spr"]').value = ov.spr ?? 1.25;
       bar.querySelector('.sprl').hidden = id !== 'stick';
       bar.querySelector('[data-a="hide"]').hidden = id === 'stick';
@@ -1103,42 +1124,43 @@ export class Hud {
     // 設定の欄の場所: 自分で動かした時はそこ。動かしていなければ、選んだ項目が上半分なら下・下半分なら上に出す（上の方の HUD が欄に隠れて設定しにくかった。11-19 23:27）
     const placeBar = () => {
       const P = settings.hudBarPos;
-      bar.classList.toggle('free', !!P);
+      bar.classList.add('free');
+      const { w: W, h: Hh, safe } = this.stage;
+      const bw = bar.offsetWidth, bh = bar.offsetHeight;
+      const left = safe.l + 4, right = W - safe.r - bw - 4;
+      const top = safe.t + 4, bottom = Hh - safe.b - bh - 4;
       if (P) {
-        const W = this.stage.w, Hh = this.stage.h, bw = bar.offsetWidth, bh = bar.offsetHeight;
-        const x = Math.max(4, Math.min(W - bw - 4, P.x * W)), y = Math.max(4, Math.min(Hh - bh - 4, P.y * Hh));
-        bar.classList.remove('bot', 'top', 'mid');
+        const x = Math.max(left, Math.min(right, P.x * W)), y = Math.max(top, Math.min(bottom, P.y * Hh));
         bar.style.left = x + 'px'; bar.style.top = y + 'px';
         return;
       }
       // 自動: 上から下まで何段か試し、見えている HUD の項目に重ならない（重なりが一番小さい）所に置く。選んでいる項目には重ねない
-      bar.classList.remove('bot', 'top', 'mid'); bar.classList.add('free');
-      const W = this.stage.w, Hh = this.stage.h, bw = bar.offsetWidth, bh = bar.offsetHeight;
-      const k0 = this.stage.toStage(0, 0), sc = this.stage.toStage(1, 1);
-      const sx = sc[0] - k0[0] || 1, sy = sc[1] - k0[1] || 1;
       const rects = [];
       const selEl = !this.sel ? null : this.sel === 'stick' ? this.stickEl : this.sel.startsWith('i_') ? this.info[this.sel.slice(2)] : this.btn[this.sel];
       for (const e of this.root.querySelectorAll('[data-btn], [data-info], .hud-stick')) {
         if (e.closest('.hud-editbar') || e.classList.contains('hidden') || getComputedStyle(e).display === 'none') continue;
         const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-        const [x0, y0] = this.stage.toStage(r.left, r.top);
-        rects.push({ x0, y0, x1: x0 + r.width * sx, y1: y0 + r.height * sy, w: e === selEl ? 50 : 1 });
+        const [x0, y0] = this.stage.toStage(this.stage.rotated ? r.right : r.left, r.top);
+        rects.push({ x0, y0, x1: x0 + (this.stage.rotated ? r.height : r.width), y1: y0 + (this.stage.rotated ? r.width : r.height), w: e === selEl ? 50 : 1 });
       }
-      const x = Math.max(4, (W - bw) / 2);
+      const x = Math.max(left, Math.min(right, (W - bw) / 2));
       let best = null;
       for (let t = 0; t <= 20; t++) {
-        const y = 4 + (Hh - bh - 8) * t / 20;
+        const y = top + Math.max(0, bottom - top) * t / 20;
         let cost = Math.abs(y + bh / 2 - Hh / 2) * 0.02;
         for (const q of rects) { const ox = Math.min(x + bw, q.x1) - Math.max(x, q.x0), oy = Math.min(y + bh, q.y1) - Math.max(y, q.y0); if (ox > 0 && oy > 0) cost += ox * oy * q.w; }
         if (!best || cost < best.cost) best = { y, cost };
       }
       bar.style.left = x + 'px'; bar.style.top = best.y + 'px';
     };
+    this._placeEditBar = placeBar;
+    item.onchange = () => { if (item.value) pick(item.value); };
+    showProf();
     const grip = bar.querySelector('.grip');
     let gd = null;
     grip.onpointerdown = (e) => {
       e.preventDefault(); e.stopPropagation();
-      const r = bar.getBoundingClientRect(), [bx, by] = this.stage.toStage(r.left, r.top), [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
+      const r = bar.getBoundingClientRect(), [bx, by] = this.stage.toStage(this.stage.rotated ? r.right : r.left, r.top), [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
       gd = { pid: e.pointerId, dx: sx - bx, dy: sy - by };
       try { grip.setPointerCapture(e.pointerId); } catch (er) { /* なし */ }
     };
@@ -1157,7 +1179,7 @@ export class Hud {
     this._editDown = (e) => {
       let t = e.target, id = null;
       while (t && t !== this.root) { if (t.dataset && t.dataset.edit) { id = t.dataset.edit; break; } if (t.dataset && t.dataset.info) { id = 'i_' + t.dataset.info; break; } if (t.dataset && t.dataset.btn && BTN[t.dataset.btn]) { id = t.dataset.btn; break; } if (t === bar) return; t = t.parentNode; }
-      if (!id) return;
+      if (!id || !Array.from(item.options).some(option => option.value === id)) return;
       e.preventDefault(); e.stopPropagation();
       pick(id);
       const [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
@@ -1183,19 +1205,23 @@ export class Hud {
     this.root.addEventListener('pointerdown', this._editDown, true);
     this.root.addEventListener('pointermove', this._editMove, true);
     this.root.addEventListener('pointerup', this._editUp, true);
+    this.root.addEventListener('pointercancel', this._editUp, true);
     const inputs = bar.querySelectorAll('input');
     inputs.forEach(inp => { inp.oninput = () => { if (!this.sel) return; const ov = inp.dataset.k === 'spr' ? own(this.sel) : TW(this.sel); ov[inp.dataset.k] = +inp.value; this.layout(); onSave(settings); }; });
     // 矢印で少しずつ動かす（12-04 11:55「hud は上下左右の矢印を押して少しずつ調整できるように」）: 1 回で 1（画面の点）。
     //  押し続けると 0.35 秒後から続けて動き、だんだん速く（1 秒で 4 ずつ）
     const nudge = (dir) => {
       const id = this.sel; if (!id) return;
-      const d = defOf(id); if (!d) return;
-      const ov = TW(id), cur = OV(id), stale = d.axv && cur.x != null && cur.ax0 !== d.ax;
+      const cur = OV(id), d = this._layoutDef(id, defOf(id), cur);
+      const ov = TW(id), stale = d.axv && cur.x != null && cur.ax0 !== d.ax;
       const lr = this.S.handed === 'left' ? (d.ax === 'l' ? 'r' : d.ax === 'r' ? 'l' : 'c') : d.ax;
       const sx = dir === 'l' ? -1 : dir === 'r' ? 1 : 0, sy = dir === 'u' ? -1 : dir === 'd' ? 1 : 0, st = nudgeN >= 8 ? 4 : nudgeN >= 3 ? 2 : 1;
       const x0 = stale ? d.x : cur.x ?? d.x, y0 = stale ? d.y : cur.y ?? d.y;
-      if (sx) { ov.x = Math.round(x0 + (lr === 'r' || (lr === 'c' && this.S.handed === 'left') ? -sx : sx) * st); ov.ax0 = d.ax; if (ov.y == null) ov.y = y0; }
-      if (sy) { ov.y = Math.round(y0 + ((cur.ay || d.ay) === 'b' ? -sy : sy) * st); if (ov.x == null) { ov.x = x0; ov.ax0 = d.ax; } }
+      // 自動配置の小数部分を維持する。拡大率によらず画面上の1pxずつ。
+      const delta = st / this.k();
+      ov.x = x0 + (lr === 'r' || (lr === 'c' && this.S.handed === 'left') ? -sx : sx) * delta;
+      ov.y = y0 + ((cur.ay || d.ay) === 'b' ? -sy : sy) * delta;
+      ov.ax0 = d.ax;
       delete ov.preset;
       this.layout();
     };
@@ -1211,11 +1237,11 @@ export class Hud {
     // 同期の入・切: 切ると、今の歩兵の値を写してから別々に。入れると、乗り物の HUD で動かした値を捨てて歩兵の値に
     onTap(btns.sync, () => {
       const id = this.sel; if (!id || !vehE()) return;
-      const v = own(id), cp = (src, dst) => { for (const k of SYNC_KEYS) { if (src[k] != null) dst[k] = src[k]; else delete dst[k]; } };
+      const v = own(id);
       // 歩兵と同期 → 乗り物で同期: 今の場所を乗り物の共通の値へ写す（乗り物の共通の値をまだ持っていなければ）
-      if (syncedNow(id)) { const a = allOf(id); if (!SYNC_KEYS.some(k => a[k] != null)) cp(infOv(settings.hud, id), a); for (const k of SYNC_KEYS) delete v[k]; v.sync = false; v.vsync = true; }
+      if (syncedNow(id)) { const a = allOf(id); if (!SYNC_KEYS.some(k => a[k] != null)) copyLayout(infOv(settings.hud, id), a); for (const k of SYNC_KEYS) delete v[k]; v.sync = false; v.vsync = true; }
       // 乗り物で同期 → この組だけ: 共通の値をこの組へ写す
-      else if (vsyncNow(id)) { cp(allOf(id), v); v.sync = false; v.vsync = false; }
+      else if (vsyncNow(id)) { copyLayout(allOf(id), v); v.sync = false; v.vsync = false; }
       // この組だけ → 歩兵と同期（共通の項目）／乗り物で同期（乗り物だけの項目）
       else { for (const k of SYNC_KEYS) delete v[k]; if (isCommon(id)) { v.sync = true; delete v.vsync; } else { v.vsync = true; } }
       pick(id); this.layout(); onSave(settings);
@@ -1229,31 +1255,37 @@ export class Hud {
     });
     // すべて同期（12-04 15:45「歩兵時と乗り物間でも同じやつは全て同期できるように。一括でもできるようにして」）: 乗り物のどの組（地上・空、運転・同乗）でも、
     //  歩兵と共通の項目は歩兵と同期、乗り物だけの項目は乗り物どうしで同期にする（その組だけで動かした場所は捨てる。隠すはそのまま）。2 回押すと実行
-    let armS = false;
-    onTap(btns.syncAll, () => {
-      if (!armS) { armS = true; btns.syncAll.textContent = 'もう一度押して同期'; setTimeout(() => { armS = false; btns.syncAll.textContent = 'すべて同期'; }, 2500); return; }
-      armS = false; btns.syncAll.textContent = 'すべて同期';
-      const V = settings.hudVeh || (settings.hudVeh = {}), A = V[VALL] || (V[VALL] = {});
-      const ids = new Set(['stick', ...Object.keys(BTN), ...Object.keys(INFO).map(k => 'i_' + k)]);
-      // 乗り物だけの項目: 今の組の場所を共通の値にする（共通の値がまだなければ）
-      for (const id of ids) {
-        if (isCommon(id)) continue;
-        const cur = (V[this.editProf] || {})[id] || {}, a = A[id] || (A[id] = {});
-        if (!SYNC_KEYS.some(k => a[k] != null) && SYNC_KEYS.some(k => cur[k] != null)) for (const k of SYNC_KEYS) if (cur[k] != null) a[k] = cur[k];
-      }
-      for (const pq of VEH_PROFILES) {
-        const H = V[pq.id] || (V[pq.id] = {});
-        for (const id of ids) {
-          const v = H[id] || (H[id] = {});
-          for (const k of SYNC_KEYS) delete v[k];
-          if (isCommon(id)) { v.sync = true; delete v.vsync; } else { delete v.sync; v.vsync = true; }
-        }
-      }
-      if (this.sel) pick(this.sel); this.layout(); onSave(settings);
+    // 二度押しの確認は現在の組・操作に限定する。
+    let pending = null, confirmTimer;
+    const cancelConfirm = () => {
+      clearTimeout(confirmTimer);
+      if (pending) pending.button.textContent = pending.label;
+      pending = null;
+    };
+    const confirm = (button, message, apply) => onTap(button, () => {
+      const ready = pending?.button === button;
+      cancelConfirm();
+      if (ready) { apply(); return; }
+      pending = { button, label: button.textContent };
+      button.textContent = message;
+      confirmTimer = setTimeout(cancelConfirm, 2500);
     });
-    let armed = false;
-    onTap(btns.resetAll, () => { if (!armed) { armed = true; btns.resetAll.textContent = 'もう一度押して初期化'; setTimeout(() => { armed = false; btns.resetAll.textContent = 'すべて初期化'; }, 2500); return; } armed = false; btns.resetAll.textContent = 'すべて初期化'; const H = HH(); for (const k of Object.keys(H)) delete H[k]; if (vehE() && settings.hudVeh) delete settings.hudVeh[VALL]; delete settings.hudBarPos; this.layout(); onSave(settings); });
+    confirm(btns.syncAll, 'もう一度押して同期', () => {
+      if (!vehE()) return;
+      syncAllLayouts(settings, PROFS.slice(1), this.editProf);
+      if (this.sel) pick(this.sel);
+      this.layout(); onSave(settings);
+    });
+    confirm(btns.resetAll, 'もう一度押して初期化', () => {
+      const H = HH();
+      for (const k of Object.keys(H)) delete H[k];
+      delete settings.hudBarPos;
+      if (this.sel) pick(this.sel);
+      this.layout(); placeBar(); onSave(settings);
+    });
     onTap(btns.done, () => {
+      cancelConfirm(); nudgeStop();
+      this._placeEditBar = null;
       this.editing = false; this.editProf = 'inf'; this.vehEl.classList.toggle('on', !!this.vehProf); this.cache.seatsT = null;
       this.cache.vehRoot = null; this.cache.vehOn = null; this.cache.vehT = null; // 乗っている間の見せ方を次のこまで付け直す
       if (this._modeBak) { this.mode = this._modeBak; this._modeBak = null; }
@@ -1263,6 +1295,7 @@ export class Hud {
       this.root.removeEventListener('pointerdown', this._editDown, true);
       this.root.removeEventListener('pointermove', this._editMove, true);
       this.root.removeEventListener('pointerup', this._editUp, true);
+      this.root.removeEventListener('pointercancel', this._editUp, true);
       this.layout();
       onSave(settings);
       onDone();
