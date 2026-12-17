@@ -432,7 +432,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-hit i:nth-child(4) { transform: rotate(315deg) translateX(var(--hg)); }
 .hud-hit.on { opacity: 1; }
 .hud-hit.fade { opacity: 0; transition: opacity .12s linear; }
-.hud-hit.head { --hc: var(--hit-head, #ffe600); }
+.hud-hit.head { --hc: var(--hit-head, #ff6200); }
 .hud-hit.armor { --hc: var(--hit-armor, #3d7dff); }
 .hud-hit.kill { --hc: var(--hit-kill, #ff2a1f); --hg: 7px; --hl: 11px; }
 .hud-hit.kill i { height: 3px; top: -1.5px; }

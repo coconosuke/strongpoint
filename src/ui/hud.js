@@ -151,7 +151,7 @@ export class Hud {
     setTeamCols(s);
     const R = this.root.style, hc = s.hitCol || {};
     R.setProperty('--cs', String(s.crossSize ?? 1)); R.setProperty('--co', String(s.crossOpacity ?? 1));
-    R.setProperty('--hit-body', hc.body || '#ffffff'); R.setProperty('--hit-head', hc.head || '#ffe600'); R.setProperty('--hit-armor', hc.armor || '#3d7dff'); R.setProperty('--hit-kill', hc.kill || '#ff2a1f');
+    R.setProperty('--hit-body', hc.body || '#ffffff'); R.setProperty('--hit-head', hc.head || '#ff6200'); R.setProperty('--hit-armor', hc.armor || '#3d7dff'); R.setProperty('--hit-kill', hc.kill || '#ff2a1f');
     this.layout();
   }
   setMode(m) {

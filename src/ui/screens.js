@@ -653,7 +653,13 @@ export class Screens {
       row('照準の濃さ', '', 'crossOpacity'); sl('crossOpacity', 0.2, 1, 0.05, pct);
       row('ヒットマーカー', '', 'hitMarker'); ch('hitMarker', [[true, '表示'], [false, '非表示']]);
       const HC = [['#ffffff', '白'], ['#ffe600', '黄'], ['#3d7dff', '青'], ['#ff2a1f', '赤'], ['#7dff7a', '緑'], ['#ff5ad2', '桃'], ['#4ae8ff', '水色']];
-      for (const [k, lb] of [['body', '体'], ['head', '頭'], ['armor', '防具'], ['kill', '倒した']]) { row('ヒットマーカーの色（' + lb + '）', '', 'hc_' + k); binds.push(() => chips(body.querySelector(`[data-k="hc_${k}"]`), HC, (S.hitCol || {})[k], (v) => { S.hitCol = { ...(S.hitCol || {}), [k]: v }; save(); })); }
+      for (const [k, lb] of [['body', '体'], ['head', '頭'], ['armor', '防具'], ['kill', '倒した']]) {
+        const colors = k === 'head' ? [...HC, ['#ff6200', '橙']] : HC;
+        row('ヒットマーカーの色（' + lb + '）', '', 'hc_' + k);
+        binds.push(() => chips(body.querySelector(`[data-k="hc_${k}"]`), colors, (S.hitCol || {})[k], (v) => {
+          S.hitCol = { ...(S.hitCol || {}), [k]: v }; save();
+        }));
+      }
       row('味方の色', '地図・印・拠点', 'allyCol'); ch('allyCol', [['#5ec8ff', '水色'], ['#4aa8ff', '青'], ['#6ee07a', '緑'], ['#ffffff', '白']]);
       row('敵の色', '地図・印・拠点', 'enemyCol'); ch('enemyCol', [['#ff8a24', '橙'], ['#ff4b3e', '赤'], ['#ff5ad2', '桃'], ['#ffe14a', '黄']]);
       row('分隊の欄', '分隊の仲間の兵科・名前・体力・状態（位置は「配置を編集」で動かす）', 'squadList'); ch('squadList', [[false, '非表示'], [true, '表示']]);
