@@ -1,0 +1,40 @@
+{
+  "errors": [],
+  "photos": 984,
+  "groups": {
+    "loadout": {
+      "states": 874,
+      "conditions": 34960,
+      "status": {
+        "一致": 787,
+        "要確認": 87
+      },
+      "problems": {
+        "照準欠落": 72,
+        "一体型の丸枠": 11,
+        "中心遮蔽": 4,
+        "銃の描画切替差": 3,
+        "照準モデルなし": 3
+      }
+    },
+    "reserve": {
+      "states": 110,
+      "conditions": 4400,
+      "status": {
+        "一致": 103,
+        "要確認": 7
+      },
+      "problems": {
+        "照準欠落": 6,
+        "一体型の丸枠": 1
+      }
+    }
+  },
+  "missing": 0,
+  "custom": {
+    "total": 587877,
+    "failed": 0,
+    "rendered": 874,
+    "notRun": 587003
+  }
+}
