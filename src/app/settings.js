@@ -51,7 +51,7 @@ export function loadSettings() {
   out.sv = DEFAULTS.sv;
   return out;
 }
-export function saveSettings(s) { save('settings', s); }
+export function saveSettings(s) { return save('settings', s); }
 // 倍率 z の感度（倍率ごとの設定から）
 export function sensForZoom(st, z) {
   const Z = st.sensZ || DEFAULTS.sensZ, keys = Object.keys(Z).map(Number).sort((a, b) => a - b);

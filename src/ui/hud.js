@@ -1,6 +1,7 @@
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
-import { BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
+import { STICK_DEF, BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
+import { shareLayout } from './hudshare.js';
 import { onTap } from './input.js';
 import { C, CS, LH, isWallish } from '../engine/world.js';
 import { M } from '../engine/data/materials.js';
@@ -14,9 +15,6 @@ import { warPlanImage, drawWarMarks, WAR_PX } from './warplan.js';
 import { DeployScreen } from './deployscreen.js';
 import { ITEM_ICONS, weaponIcon } from './icons.js';
 import { setTeamCols, TC, tcA } from './teamcol.js';
-
-// 移動スティックの既定の場所（左下から。左利きは左右が入れ替わる）
-const STICK_DEF = { name: '移動スティック', ax: 'l', ay: 'b', x: 118, y: 112 };
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const svg = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] || ''}</svg>`;
@@ -143,7 +141,7 @@ export class Hud {
       <div class="r2"><label>大きさ <input type="range" min="0.6" max="1.8" step="0.05" data-k="s"></label>
       <label>濃さ <input type="range" min="0.15" max="1" step="0.05" data-k="o"></label></div>
       <label class="sprl" hidden>ダッシュの位置 <input type="range" min="1" max="2.4" step="0.05" data-k="spr"></label>
-      <div class="r4" aria-label="選んだ項目を少しずつ動かす（押し続けると続けて動く）"><span>位置</span><button data-n="l" aria-label="左へ 1">◀</button><button data-n="u" aria-label="上へ 1">▲</button><button data-n="d" aria-label="下へ 1">▼</button><button data-n="r" aria-label="右へ 1">▶</button></div>
+      <div class="r4" aria-label="配置の共有・選んだ項目の位置調整"><button data-a="copy" aria-label="配置をコピー">配置コピー</button><button data-a="paste" aria-label="配置を読み込む">配置読込</button><button data-n="l" aria-label="左へ 1">◀</button><button data-n="u" aria-label="上へ 1">▲</button><button data-n="d" aria-label="下へ 1">▼</button><button data-n="r" aria-label="右へ 1">▶</button></div>
       <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="done" class="pri">保存</button></div>`);
     this.root.appendChild(this.editBar);
   }
@@ -167,7 +165,7 @@ export class Hud {
   show(on) { this.on = on; this.root.classList.toggle('on', on); }
 
   k() { return Math.max(0.8, Math.min(1.35, this.stage.h / 390)) * (this.S.hudScale || 1); }
-  posOf(def, ov) {
+  posOf(def, ov, raw = false) {
     const st = this.stage, sf = st.safe, k = this.k();
     // 置き場所の基準（左・真ん中・右）を変えた項目（def.axv）: 前の基準で動かした場所は使わない（12-04 15:21「座席の hud 見切れてる…hud 設定にも出てこない」:
     //  0.1.90 で席の見取り図の基準を真ん中から左へ替え、前に真ん中から動かした数が左の端からの数になって画面の外へ出ていた）
@@ -178,6 +176,7 @@ export class Hud {
     const left = this.S.handed === 'left' ? (def.ax === 'l' ? 'r' : def.ax === 'r' ? 'l' : 'c') : def.ax;
     if (left === 'l') px = sf.l + x * k; else if (left === 'r') px = st.w - sf.r - x * k; else px = st.w / 2 + (this.S.handed === 'left' ? -x : x) * k;
     if (def.ay === 't') py = Math.max(sf.t, 6) + y * k; else if (def.ay === 'b') py = st.h - Math.max(sf.b, 4) - y * k; else py = st.h / 2 + y * k;
+    if (raw) return [px, py];
     // 真ん中の点は画面の中に（動かした場所が画面の大きさの違いで外へ出ても、押せて見える）
     px = Math.max(sf.l + 12, Math.min(st.w - sf.r - 12, px)); py = Math.max(12, Math.min(st.h - 12, py));
     return [px, py];
@@ -1227,12 +1226,20 @@ export class Hud {
     };
     let nudgeT = null, nudgeN = 0;
     const nudgeStop = () => { if (nudgeT) { clearTimeout(nudgeT); nudgeT = null; onSave(settings); } nudgeN = 0; };
-    bar.querySelectorAll('.r4 button').forEach(b => {
+    bar.querySelectorAll('.r4 button[data-n]').forEach(b => {
       b.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); nudgeStop(); nudgeN = 0; nudge(b.dataset.n); const rep = () => { nudgeN++; nudge(b.dataset.n); nudgeT = setTimeout(rep, 70); }; nudgeT = setTimeout(rep, 350); };
       b.onpointerup = b.onpointercancel = b.onpointerleave = (e) => { e.stopPropagation(); nudgeStop(); };
     });
     const btns = {};
     bar.querySelectorAll('button').forEach(b => { btns[b.dataset.a] = b; });
+    for (const action of ['copy', 'paste']) onTap(btns[action], () => {
+      cancelConfirm(); nudgeStop();
+      shareLayout(this, settings, action === 'copy', onSave, () => {
+        this.layout();
+        if (this.sel) pick(this.sel);
+        else placeBar();
+      }, id => defOf(id).name);
+    });
     onTap(btns.hide, () => { if (!this.sel) return; const ov = own(this.sel); ov.hide = !ov.hide; pick(this.sel); this.layout(); onSave(settings); });
     // 同期の入・切: 切ると、今の歩兵の値を写してから別々に。入れると、乗り物の HUD で動かした値を捨てて歩兵の値に
     onTap(btns.sync, () => {
