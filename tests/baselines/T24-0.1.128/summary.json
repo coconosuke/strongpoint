@@ -1,0 +1,38 @@
+{
+  "errors": [],
+  "photos": 984,
+  "groups": {
+    "loadout": {
+      "states": 874,
+      "conditions": 34960,
+      "status": {
+        "一致": 874
+      },
+      "problems": {}
+    },
+    "reserve": {
+      "states": 110,
+      "conditions": 4400,
+      "status": {
+        "一致": 110
+      },
+      "problems": {}
+    }
+  },
+  "missing": 0,
+  "custom": {
+    "total": 587877,
+    "failed": 0,
+    "rendered": 874,
+    "notRun": 587003
+  },
+  "t24": {
+    "choices": 729,
+    "panels": 1313,
+    "items": 8815,
+    "loadoutChanges": 87,
+    "reserveChanges": 7,
+    "shapes": 2840,
+    "errors": 0
+  }
+}
