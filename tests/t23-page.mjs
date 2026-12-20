@@ -30,7 +30,7 @@ export async function install({rows,phases}) {
     return mark('::before') ? mark('::after') ? 'H' : h.reticle.classList.contains('iron')?'I':'D' : '!';
   }
   // 背景を識別色で消去し、一人称描画だけを読んで光学窓の左右・上下と中心を区別する。
-  function probe() {
+  function probe(info) {
     if (!vm.on || vm.scoped || !frame.vm) return null;
     const c=frame.cam,W=r.canvas.width,H=r.canvas.height;
     const cp=Math.cos(c.pitch);
@@ -63,6 +63,14 @@ export async function install({rows,phases}) {
       while (d<rad && !ink(d*dx,d*dy)) d++;
       rays.push(d===rad?-1:d);
     }
+    if (info && vm.gm.g.pts.optic?.kind==='srs') {
+      info.widths=[-Math.floor(rays[3]*0.8),0,Math.floor(rays[2]*0.85)].map(y=>{
+        let left=0,right=0;
+        while (left<rad && !ink(-left,y)) left++;
+        while (right<rad && !ink(right,y)) right++;
+        return left===rad || right===rad ? -1 : left+right-1;
+      });
+    }
     return rays;
   }
   function select(row) {
@@ -83,7 +91,11 @@ export async function install({rows,phases}) {
     select(row);
     const P=vm.gm.g.pts;
     const actual=Math.tan(baseFov/2)/Math.tan(frame.cam.fov/2);
-    const rays=probe();
+    const info=row.label===undefined ? null : {
+      label:h.btn.zoom.querySelector('.lb').textContent,
+      switchable:!h.btn.zoom.classList.contains('na')
+    };
+    const rays=probe(info);
     const trace=[],models=[];
     const scoped=!!vm.scoped, boostIn=!!vm.boostIn;
     const options={pip:!!g._pipMode,vmFov:frame.vm.fov,aspect:r.canvas.width/r.canvas.height};
@@ -97,7 +109,7 @@ export async function install({rows,phases}) {
       trace.push(observe());
     }
     const full=trace[phases.indexOf(1)];
-    return {key:row.key,reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
+    return {...info,key:row.key,reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
       base:P.optic?.kind||'',aux:!!P.cant,flip:!!vm.gm.flip,boostIn,models:models.join(''),
       scoped,thermal:!!frame.post.thermal};
   }

@@ -536,10 +536,11 @@ export function sightModes(att) {
   const bst = att.boost && att.boost !== 'none' && ATTACH.boost && ATTACH.boost[att.boost];
   if (!x) out.push({ zoom: 1, kind: 'iron', scope: false });
   else if (bst && BOOST_OK.has(sid)) {
-    out.push({ zoom: bst.zoom, kind: sid === 'holo' ? 'mag3' : 'magdot', scope: true, boost: true });
+    // 拡大中も照準の模様は窓と同じ。scope は揺れ・反射光にも使うため維持。
+    out.push({ zoom: bst.zoom, kind: x.ret || sid, scope: true, boost: true });
     out.push({ zoom: x.zoom || 1, kind: x.ret || sid, scope: false, flip: true });
   } else for (const z of (x.zooms || [x.zoom || 1])) {
-    if (x.flip && z <= 1) out.push({ zoom: 1, kind: 'holo', scope: false, flip: true });
+    if (x.flip) out.push({ zoom: z, kind: 'holo', scope: z > 1, boost: z > 1, flip: z <= 1 });
     else out.push({ zoom: z, kind: x.ret || sid, scope: !!x.scope, wide: !!(x.wide1 && z <= 1), thermal: !!x.thermal });
   }
   const ct = att.cant && att.cant !== 'none' && ATTACH.cant && ATTACH.cant[att.cant];

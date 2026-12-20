@@ -2489,7 +2489,7 @@ export class Match {
     };
     if (v.zoneOK) { const zs = attackZones(this.w, this.def); v.zoneLabel = (zs[p.zone ?? 0] || zs[0] || {}).name || ''; if (zs.length < 2) v.zoneOK = false; }
     // 照準器の今の状態（倍率を切り替えると、模様・スコープの像・広い視野が変わる）
-    if (wi) { const g = gunModel(wi.id, wi.att); if (g && g.pts.optic) { const o = opticOf(wi), key = wi.att.sight + o.kind + o.zoom; if (!this._opt || this._opt.key !== key || this._opt.base !== g.pts.optic) this._opt = { key, base: g.pts.optic, v: { ...g.pts.optic, kind: o.kind, scope: o.scope, wide: o.wide, zoom: o.zoom } }; v.optic = this._opt.v; } }
+    if (wi) { const g = gunModel(wi.id, wi.att); if (g && g.pts.optic) { const o = opticOf(wi), key = wi.att.sight + o.kind + o.zoom; if (!this._opt || this._opt.key !== key || this._opt.base !== g.pts.optic) this._opt = { key, base: g.pts.optic, v: { ...g.pts.optic, kind: o.kind, scope: o.scope && !o.boost, wide: o.wide, zoom: o.zoom } }; v.optic = this._opt.v; } }
     v.retOff = this._retOff; v.scopeFx = this._scopeFx; v.pipFx = this._pip ? this._pip.css : null;
     if (this.droneId != null || this.camView != null) v.hideCross = true;
     // 案内

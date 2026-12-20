@@ -84,6 +84,10 @@ function notch(B, y, z, col = K.blk, base) {
 }
 // 照星（細い柱）: 先が照準の線
 function post(B, y, z, col = K.blk, base) {
+  if (OPTIC && base != null) {
+    bx(B, -0.0016, base, z - 0.003, 0.0016, base + 0.002, z + (y - base), col);
+    return;
+  }
   bx(B, -0.0016, base ?? y - 0.014, z - 0.003, 0.0016, y + 0.0004, z + 0.003, col);
   if (PDOT) { bx(B, -0.0021, y - 0.0045, z - 0.0032, 0.0021, y - 0.0005, z - 0.0026, col); dot(B, 0, y - 0.0025, z - 0.0032); }
 }
@@ -157,7 +161,13 @@ const MODELS = {
     tz(B, 0.3, 0.42, 0.016, 0.008, b, 8);                           // 放熱の覆い
     tz(B, 0.54, 0.585, 0.014, 0.008, b, 6);                         // 消炎器
     tz(B, 0.3, 0.47, 0.007, -0.022, d);                             // ガスの筒
-    sbx(B, 0.005, 0.03, 0.2, 0.1, 0.23, b); sbx(B, 0.006, 0.09, 0.16, 0.1, 0.27, b); // 持ち手
+    // 光学照準の窓に照星のように映り込む持ち手を側面へ倒す。
+    if (OPTIC) {
+      bx(B, 0, 0.025, 0.2, 0.07, 0.035, 0.23, b);
+      bx(B, 0.06, 0.024, 0.16, 0.07, 0.036, 0.27, b);
+    } else {
+      sbx(B, 0.005, 0.03, 0.2, 0.1, 0.23, b); sbx(B, 0.006, 0.09, 0.16, 0.1, 0.27, b);
+    }
     sbx(B, 0.004, 0.02, 0.52, 0.05, 0.535, b); post(B, 0.06, 0.528, b, 0.05);        // 照星
     peep(B, 0.084, -0.08, b, 0.076);
     for (const sx of [1, -1]) bx(B, sx * 0.004, -0.03, 0.36, sx * 0.012, -0.016, 0.5, b); // たたんだ二脚
@@ -724,6 +734,18 @@ export function bipodMatrix(M, out, k, pv) {
 const SIGHT_SHAPE = { slip: 'prism2', p78: 'prism2', echo: 'lpvo', m125: 'prism4', tri4: 'prism4' };
 function addSight(B, P, kind) {
   const ry = P.railY ?? 0.052, z0 = P.railZ ? P.railZ[0] : -0.05, z1 = P.railZ ? P.railZ[1] : 0.05;
+  if (kind === 'side3') {
+    // レールのない銃の左側から立ち上げる台と、左へ寄せた短いプリズム。
+    const x = 0.012, y = ry + 0.032, z = -0.046, zb = z - 0.065, zf = z + 0.061;
+    bx(B, 0.016, 0, z - 0.04, 0.026, 0.026, z + 0.04, K.dg);
+    bx(B, 0.022, 0.018, z - 0.031, 0.029, y - 0.017, z + 0.031, K.blk);
+    bx(B, x - 0.011, y - 0.023, z - 0.033, 0.029, y - 0.012, z + 0.033, K.blk);
+    B.tube([x, y, zb], [x, y, zf], 0.016, 0.018, 12, LAYER.metal, K.blk, { caps: true });
+    B.tube([x, y, zb], [x, y, zb + 0.014], 0.018, 0.018, 12, LAYER.metal, K.dg, { caps: false });
+    P.sightY = y; P.eyeZ = zb - 0.065;
+    P.optic = { kind, x, y, z, r: 0.014, scope: true, zb, rr: 0.016, zf, rf: 0.018 };
+    return;
+  }
   if (kind === 'prism3') {
     // プリズム: 短く角ばった胴（2 段）、前に太い対物、上に小さなドットの台
     const z = (z0 + z1) / 2, y = ry + 0.034, zb = z - 0.06, zf = z + 0.055, big = 1;
@@ -754,15 +776,20 @@ function addSight(B, P, kind) {
     B.tube([0, ry + 0.03, z - 0.024], [0, ry + 0.03, z - 0.02], 0.0185, 0.0185, 12, LAYER.metal, K.dg, { caps: false, inner: 0.0026 });
     P.sightY = ry + 0.03; P.eyeZ = z - 0.2; P.optic = { kind, z, r: 0.016, y: ry + 0.03 };
   } else if (kind === 'srs') {
-    // リフレックスサイト（12-11 11:18「薄い板にドットがあるタイプのサイトだよね? なのに四角い筒になってる」）: 低い台（電池と光る点の元）の前に、
-    //  薄い板のガラスを囲む細い枠が 1 枚立つだけ（後ろは開いている。筒ではない）。点は台の後ろの小さな窓から前の板へ映す
-    const z = (z0 + z1) / 2 - 0.005;
-    sbx(B, 0.0145, ry, z - 0.03, ry + 0.01, z + 0.024, K.blk);                     // 台（電池入り）
-    sbx(B, 0.007, ry + 0.01, z - 0.026, ry + 0.016, z - 0.012, K.dg);              // 点を映す小さな窓
-    for (const sx of [1, -1]) bx(B, sx * 0.0178, ry + 0.008, z + 0.012, sx * 0.0148, ry + 0.043, z + 0.019, K.blk); // 枠の左右
-    sbx(B, 0.0178, ry + 0.04, z + 0.012, ry + 0.045, z + 0.019, K.blk);            // 枠の上
-    bx(B, -0.0145, ry + 0.002, z - 0.012, -0.0182, ry + 0.008, z + 0.004, K.dg);   // 右のボタン
-    P.sightY = ry + 0.027; P.eyeZ = z - 0.2; P.optic = { kind: 'srs', z, r: 0.017, y: ry + 0.027 };
+    // 開放型。低い台から外へ広がる左右の肩と、浅い弧を描く上縁。後ろに筒を置かない。
+    const z = (z0 + z1) / 2 - 0.005, y = ry + 0.033;
+    sbx(B, 0.015, ry, z - 0.03, ry + 0.011, z + 0.024, K.blk);
+    sbx(B, 0.007, ry + 0.011, z - 0.025, ry + 0.014, z - 0.012, K.dg);
+    bx(B, -0.0145, ry + 0.002, z - 0.012, -0.0182, ry + 0.008, z + 0.004, K.dg);
+    const rim = [[13, 9], [21, 27], [22, 36], [19, 43], [12, 47], [5, 49], [0, 49.4]];
+    for (const sign of [-1, 1]) for (let i = 1; i < rim.length; i++) {
+      const [x0, y0] = rim[i - 1], [x1, y1] = rim[i];
+      const u = nrm([sign * (x1 - x0), y1 - y0, 0]);
+      const c = [sign * (x0 + x1) / 2000, ry + (y0 + y1) / 2000, z + 0.015];
+      obox(B, c, u, [-u[1], u[0], 0], [0, 0, 1], Math.hypot(x1 - x0, y1 - y0) / 2000 + 0.00055,
+        0.00125, 0.0025, LAYER.metal, K.blk);
+    }
+    P.sightY = y; P.eyeZ = z - 0.2; P.optic = { kind, z, r: 0.017, y };
   } else if (kind === 'holo') {
     const z = (z0 + z1) / 2;
     holoBody(B, ry, z);
@@ -855,10 +882,11 @@ function addSight(B, P, kind) {
     B.tube([0, y, zf - 0.04], [0, y, zf], 0.029 * O, 0.029 * O, 14, LAYER.metal, K.blk, { caps: true });
     B.tube([0, y, z - 0.136 * L], [0, y, z - 0.12 * L], 0.0205, 0.0205, 12, LAYER.metal, K.dg, { caps: false });
     B.tube([0, y, zb], [0, y, z - 0.136 * L], 0.0215, 0.0205, 12, LAYER.metal, K.blk, { caps: true });
-    B.tube([0, y + 0.015, z], [0, y + 0.041, z], 0.0135, 0.0135, 12, LAYER.metal, K.dg, { caps: true });
+    const turretTop = y + 0.041;
+    B.tube([0, y + 0.015, z], [0, turretTop, z], 0.0135, 0.0135, 12, LAYER.metal, K.dg, { caps: true });
     B.tube([-0.015, y, z], [-0.038, y, z], 0.013, 0.013, 12, LAYER.metal, K.dg, { caps: true });
     B.tube([0.015, y, z - 0.004], [0.034, y, z - 0.004], 0.0152, 0.0152, 12, LAYER.metal, K.dg, { caps: true });
-    P.sightY = y; P.eyeZ = zb - 0.09; P.optic = { kind: 'sniper', z, r: 0.017, y, scope: true, zb, rr: 0.0195, zf, rf: 0.029 * O };
+    P.sightY = y; P.eyeZ = zb - 0.09; P.optic = { kind: 'sniper', turretTop, z, r: 0.017, y, scope: true, zb, rr: 0.0195, zf, rf: 0.029 * O };
   }
 }
 // ホロサイト: 台と窓の枠（左右の柱と屋根）。中は空いている
@@ -895,7 +923,13 @@ function addCant(B, P, kind) {
   };
   if (kind === 'tDot') {
     // 倍率の照準器の上に小さなドット（独自）
-    const o = P.optic, yt = o.y + (o.rr || 0.016) + 0.002, z = o.z;
+    const o = P.optic, z = o.z;
+    // 狙撃用の高い調整つまみより上に窓を載せ、土台を前後の脚で支える。
+    const yt = Math.max(o.y + (o.rr || 0.016), o.turretTop || 0) + 0.002;
+    if (o.turretTop) {
+      for (const dz of [-0.019, 0.019]) sbx(B, 0.008, o.y + 0.014, z + dz - 0.004, yt, z + dz + 0.004, K.dg);
+      sbx(B, 0.009, yt - 0.0015, z - 0.023, yt + 0.001, z + 0.023, K.blk);
+    }
     const yc = dotWin(yt, z);
     P.cant = { p: [0, yc, z + 0.004], eye: z - 0.25 };
     return;
@@ -1220,6 +1254,8 @@ export function gunModel(wid, att = {}) {
     // ブースター（11-27 16:22）: ドット・ホロを前へずらし、後ろに拡大鏡（横へ倒せる別の部品）
     const bst = att.boost && att.boost !== 'none' && P.railZ && ['reddot', 'srs', 'holo'].includes(att.sight), rz0 = P.railZ;
     if (bst) P.railZ = [rz0[0] + 0.09, rz0[1]];
+    // MR-5/7の窓の右側に支え手が入り込まないよう、前床の下に手を添える。
+    if (W.model === 'scar' && ['srs', 'reddot', 'holo', 'mag3'].includes(att.sight)) P.gripL[1] = -0.027;
     addSight(B, P, att.sight);
     if (bst) { P.railZ = rz0; addBooster(B, P, att.boost, (rz0[0] + rz0[1]) / 2 - 0.07); }
     if (att.cant && att.cant !== 'none' && P.optic && P.optic.scope) addCant(B, P, att.cant);

@@ -78,10 +78,12 @@ export function catalog() {
       const trace=exercise(gun,wi,modes);
       for (const [index,m] of modes.entries()) {
         const aux=!!m.cant, addon=boost!=='none' && index===0;
-        const frame=addon?'window':m.scope?'scope':m.kind==='iron'?'iron':'window';
+        // 独立枠のない一体型も、拡大鏡として報告された場合は同じ窓枠検査を通す。
+        const integrated=sight==='mag3' && !!modes[0].boost;
+        const frame=addon || (integrated && index===0)?'window':m.scope?'scope':m.kind==='iron'?'iron':'window';
         const mark=addon?(sight==='holo'?'holo':sight):m.kind;
         rows.push({key:config+'/'+index,group,id,sight,boost,cant,index,zoom:m.zoom,
-          selected:aux?cant:addon?boost:sight,kind:m.kind,frame,mark,trace:trace[index],
+          selected:aux?cant:addon?boost:sight,kind:m.kind,frame,mark,integrated,trace:trace[index],
           custom:slots.reduce((n,k)=>n*a[k].length,1),wi:{...wi,zi:index}});
       }
     }

@@ -255,7 +255,7 @@ export class ViewModel {
     //  現実準拠にしつつももう少し視認性をあげて」）: 前は窓が大きすぎないよう目を 9cm 後ろへ下げていた（照準器の真ん中から 29cm）。
     //  小銃は頬づけした実際の距離（照準器の真ん中から 18cm ほど）に。拳銃は腕を伸ばしきらない構え（25cm ほど。実物の伸ばしきりは 55cm ほどで、
     //  スマホでは窓が見えないほど小さい）。窓は前の 1.6 倍ほど。アイアンサイトは前のまま
-    const adsP = [0, -P.sightY, -P.eyeZ + (P.optic && (!(os && os.scope) || boosted) ? (pistol ? -0.14 : -0.02) : 0.04)];
+    const adsP = [-(P.optic?.x || 0), -P.sightY, -P.eyeZ + (P.optic && (!(os && os.scope) || boosted) ? (pistol ? -0.14 : -0.02) : 0.04)];
     // スコープの中の像: 後ろのレンズ（半径 rr）が画面の縦の半分の PIP_LENS になる距離まで目を寄せる
     const tv = Math.tan((o.vmFov || 54 * Math.PI / 180) / 2);
     if (pip) adsP[2] = P.optic.rr / (PIP_LENS * tv) - P.optic.zb;
@@ -379,7 +379,7 @@ export class ViewModel {
     // スコープの後ろのレンズの、画面の上の位置（u・v は 0〜1、下が 0）と半径（縦の半分に対する割合）。向きは銃の向き
     this.out.lens = null;
     if (pip) {
-      const Lw = toW([0, P.optic.y, P.optic.zb]), dx = Lw[0] - cx, dy = Lw[1] - cy, dz = Lw[2] - cz;
+      const Lw = toW([P.optic.x || 0, P.optic.y, P.optic.zb]), dx = Lw[0] - cx, dy = Lw[1] - cy, dz = Lw[2] - cz;
       const lx = dx * R[0] + dy * R[1] + dz * R[2], ly = dx * U[0] + dy * U[1] + dz * U[2], lz = dx * F[0] + dy * F[1] + dz * F[2];
       if (lz > 0.01) this.out.lens = { u: 0.5 + 0.5 * lx / lz / (tv * (o.aspect || 16 / 9)), v: 0.5 + 0.5 * ly / lz / tv, rf: P.optic.rr / lz / tv, fwd: gF, up: gU };
     }

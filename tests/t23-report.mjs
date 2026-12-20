@@ -11,7 +11,8 @@ function inspect(row,o,phases) {
   const reasons=[];
   const target=row.frame==='scope'?'S':row.mark==='holo'?'H':row.mark==='iron'?(row.cant==='cIron'?'I':'-'):'D';
   const trace=phases.map(v=>v>(target==='S'?.7:.85)?target:'-').join('');
-  const models=phases.map(v=>v>.9 && target==='S'?'S':v>.5 && row.boost!=='none' && row.index===0?'B':'V').join('');
+  const magnifier=row.boost!=='none' || row.integrated;
+  const models=phases.map(v=>v>.9 && target==='S'?'S':v>.5 && magnifier && row.index===0?'B':'V').join('');
   if (o.models!==models) reasons.push('銃の描画切替差');
   if (o.full!==target) reasons.push('照準欠落');
   else if(o.trace!==trace) reasons.push('遷移差');
@@ -20,7 +21,7 @@ function inspect(row,o,phases) {
   if ('HDI'.includes(o.full) && !o.reticle.split(' ').includes(row.kind)) reasons.push('模様差');
   if (row.sight==='thermal' && (row.selected==='thermal')!==o.thermal) reasons.push('熱線差');
   if (row.cant!=='none' && !o.aux) reasons.push('補助照準なし');
-  if (row.boost!=='none' && (!o.flip || o.boostIn!==(row.index===0))) reasons.push('拡大鏡差');
+  if (magnifier && (!o.flip || o.boostIn!==(row.index===0))) reasons.push('拡大鏡差');
   if (row.sight!=='iron' && !o.base) reasons.push('照準モデルなし');
   if (row.frame==='window' && (!o.rays || o.rays.includes(-1))) reasons.push('窓枠要確認');
   if (row.frame==='window' && o.rays?.includes(0)) reasons.push('中心遮蔽');
@@ -30,7 +31,7 @@ function inspect(row,o,phases) {
 }
 
 export function summarize(out,rows,guns,seen,photos,meta) {
-  const checked=new Map(), detail=[], total=[], missing=[], exceptions=[];
+  const checked=new Map(), fixed=[], detail=[], total=[], missing=[], exceptions=[];
   const summary={errors:meta.errors,photos:Object.keys(photos).length,groups:{}};
   for (const row of rows) {
     const gun=guns.find(g=>g.id===row.id);
@@ -72,6 +73,8 @@ export function summarize(out,rows,guns,seen,photos,meta) {
       row.trace.up,row.trace.down,row.trace.ok?'OK':'NG',row.custom,obs.size,dot,mark,frame,
       photo?.center,photo?.pattern,photo?.edge,status,[...problems].join('|'),photo?.file,photo?.red];
     info.rec=rec;
+    if (row.original && row.group==='loadout') fixed.push([row.key,gun.name,row.zoom,row.before,...row.original,
+      dot,mark,frame,obs.size,status]);
     if (problems.size) exceptions.push(info);
   }
   const fields=['状態キー','銃名','兵科','主照準','ブースター','補助','切替番号','選択中','倍率','ADS入りstep','解除step','切替','全カスタム数','表示検査数','点','照準像','枠','中心画素','模様画素','周辺画素','判定','指摘','基準画像','中心赤画素'];
@@ -82,11 +85,13 @@ export function summarize(out,rows,guns,seen,photos,meta) {
       status:countBy(list,'status'),problems:countBy(problems,'reason')};
     csv(out,group+'.csv',fields,list.map(x=>x.rec));
   }
+  if (fixed.length) csv(out,'fixed.csv',['状態キー','銃名','倍率','T23指摘','旧点','旧照準像','旧枠',
+    '点','照準像','枠','表示検査数','判定'],fixed);
   csv(out,'exceptions.csv',['区分',...fields],exceptions.map(x=>[x.group,...x.rec]));
   csv(out,'missing.csv',['key','未実行'],missing);
   csv(out,'measurements.csv',['key','条件','実倍率','完了','ADS遷移','銃の描画遷移','reticle','scope','モデル','補助','蝶番','拡大中','熱線','枠の左右上下px','指摘'],detail);
   csv(out,'guns.csv',['id','名前','区分','種別','兵科','照準構成数','状態数'],guns.map(g=>[g.id,g.name,g.group,g.category,g.classes.join('/'),g.configs||0,rows.filter(r=>r.id===g.id).length]));
-  gallery(out,total);
+  gallery(out,total,meta.task,meta.build?.version);
   summary.missing=missing.length;
   return {summary,checked};
 }

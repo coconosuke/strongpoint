@@ -22,7 +22,8 @@ const SIZES = [
 ];
 const phases=[0,.5,.7,.8,.85,.9,.95,1,.95,.9,.85,.8,.7,.5,0];
 const qualities=['low','medium','high','custom'];
-const dir=path.join(ROOT,'test-results/T23');
+const t24=process.argv.includes('--t24') ? await import('./t24.mjs') : null;
+const dir=path.join(ROOT,'test-results',t24?'T24':'T23');
 mkdirSync(dir,{recursive:true});
 const out=process.env.T23_RESUME || mkdtempSync(path.join(dir,'run-'));
 console.log(out);
@@ -34,10 +35,13 @@ for(const row of rows) {
   const gun=guns.find(g=>g.id===row.id);
   row.slot=gun.slot;row.cls=gun.classes[0]||'assault';
 }
+const options=t24?.register(rows);
+if (t24) save('options.json',options);
 const scope=process.env.T23_SAMPLE==='1';
 const indices=rows.map((_,i)=>i).filter(i=>!scope || rows[i].id==='m4a1'||rows[i].id==='g17'||rows[i].id==='at308');
 const cells=qualities.flatMap(quality=>SIZES.map(size=>({quality,size,id:quality+'-'+size.id})));
-const meta=resume('meta.json') || {commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),start:new Date(),phases,scope,cells,errors:[]};
+const meta=resume('meta.json') || {commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),start:new Date(),phases,scope,cells,errors:[],task:t24?'T24':'T23'};
+assert.equal(meta.task||'T23',t24?'T24':'T23');
 if (meta.scope!==scope) throw Error('部分実行と全実行の混在');
 assert.deepEqual(meta.phases,phases);
 assert.deepEqual(meta.cells.map(({quality,size,id})=>({quality,size,id})),cells);
@@ -88,6 +92,10 @@ try {
   await page.waitForFunction(()=>__app.game?.p?.alive && __app.game.p.ws.st==='ready' &&
     +getComputedStyle(document.querySelector('#fade')).opacity<0.05,null,{timeout:180000});
   await page.evaluate(install,{rows,phases});
+  if (t24) {
+    meta.menu=await page.evaluate(t24.optionMarkup,options);
+    if (meta.menu.errors.length) process.exitCode=1;
+  }
   const screen=async({quality,size})=>{
     await page.setViewportSize({width:size.w,height:size.h});
     return page.evaluate(q=>window.t23.screen(q),{quality,size});
@@ -138,6 +146,17 @@ try {
   const {checked,summary}=summarize(out,rows,guns,seen,photos,meta);
   if(!scope) summary.custom=await customCSV(rows,filepath('custom.csv.gz'),checked);
   if (summary.missing || summary.errors.length || summary.custom?.failed) process.exitCode=1;
+  if (t24) {
+    const report=t24.verify(rows,seen,checked,options);
+    if (!meta.menu) report.errors.push(['一覧','未点検']);
+    else for (const item of meta.menu.errors) report.errors.push(['一覧',...item]);
+    save('t24.json',report);
+    summary.t24={choices:options.length,panels:meta.menu?.panels,items:meta.menu?.choices,
+      loadoutChanges:report.changes.filter(([group])=>group==='loadout').length,
+      reserveChanges:report.changes.filter(([group])=>group==='reserve').length,
+      shapes:report.shapes.length,errors:report.errors.length};
+    if (report.errors.length) process.exitCode=1;
+  }
   meta.end=new Date();
   save('meta.json',meta); save('summary.json',summary); console.log(summary);
 }

@@ -3,13 +3,13 @@ import {writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {ATTACH} from '../src/engine/data/weapons.js';
 
-export function gallery(out,total){
+export function gallery(out,total,task='T23',version='0.1.127'){
   const labels={};
   for (const slot of ['sight','cant','boost']) for(const [key,v] of Object.entries(ATTACH[slot])) labels[key]=v.name;
   const data=JSON.stringify(total.map(x=>[x.group,...x.rec])).replaceAll('<','\\u003c');
   writeFileSync(path.join(out,'index.html'),`<!doctype html><html lang="ja"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>STRONGPOINT — T23 照準点検</title>
+<title>STRONGPOINT — ${task} 照準点検</title>
 <style>
 *{box-sizing:border-box}body{background:#121816;color:#eeeae0;max-width:1300px;margin:auto;padding:2vw;font:15px/1.65 system-ui,sans-serif}
 h1{margin:0;font-size:clamp(22px,4vw,38px)}h2{font-size:18px;margin:10px 0 0}
@@ -18,7 +18,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0}select,
 button{cursor:pointer}button:disabled{opacity:.4}article{background:#202925;padding:14px;min-width:0}img{width:100%;display:block;aspect-ratio:400/390;object-fit:contain}
 b{color:#9eded0}b.warn{color:#ffab7b}code{font-size:12px;overflow-wrap:anywhere;color:#c4c6b5}p{max-width:78ch}#num{margin-left:auto}
 </style>
-<small>STRONGPOINT　/　T23　/　0.1.127</small>
+<small>STRONGPOINT　/　${task}　/　${version}</small>
 <h1>照準の表示点検</h1>
 <p>射撃場の画面中央を切り出した画像。低画質・844×390・ADS完了時。表示検査数は画質4条件と画面10条件の組み合わせ。選択外の銃は別枠です。D は赤点、H はホロ、I は補助の白点。山形と主の機械照準に赤点はありません。ほかの付属品の個別描画状況は custom.csv.gz を参照してください。</p>
 <nav><select aria-label="範囲" id="group"><option value="loadout">現行LOADOUT</option><option value="reserve">選択外の銃</option></select>
