@@ -1,6 +1,13 @@
 # STRONGPOINT 引き継ぎ
 
-設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.120、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.128、COMPAT 9**。公開済み。**第2段階は自動合格・実機判定保留**。
+
+## 0.1.128 公開記録（COMPAT 9）
+
+- 依頼者承認のwip `aa35099e89a7ba38b12422085a95b1aae45070b5` から [main `8ffca3c123dd1bd6457fe1a17754aadd7becb70e`](https://github.com/coconosuke/strongpoint/commit/8ffca3c123dd1bd6457fe1a17754aadd7becb70e) へ公開。[GitHub Pagesのデプロイ](https://github.com/coconosuke/strongpoint/actions/runs/50708470374/job/156473407551) は **2026-12-21 10:35:54 JST**（01:35:54 UTC）に成功。[公開README](https://github.com/coconosuke/strongpoint/blob/8ffca3c123dd1bd6457fe1a17754aadd7becb70e/README.md) は v0.1.128、[公開URL](https://coconosuke.github.io/strongpoint/) はデプロイログと一致。
+- 公開前にVERSION 0.1.128、COMPAT 9、ビルド `c3c28ecc07` を確認。基準コミットで全体試験を再実行し **115/115合格**、単体381/381合格。別集計の旧実時間条件ではSP-079が不合格（最終観測1,767.7 ms、12ステップ、0.115 m）。現行判定は16,157.1 ms、130ステップ、11.749 mで席移動・降車も合格。機能・試験基準の変更なし。
+- 配布ソースから復元した330ファイルは基準のwipと一致。公開前の配布物、公開後のorigin/main、Pages配布アーカイブ（ID `17399272650`）の全10ファイルがバイト単位で一致。アーカイブのSHA-256もGitHubの記録と一致。
+- 公開URLはこの環境のプロキシが接続を拒否（HTTP 403、Chromiumでもトンネル接続失敗）。実配信URLの画面は直接未確認。Pages配布アーカイブをローカルHTTPSで起動し、0.1.120からの通常更新後・オフライン再読み込み後の両方でタイトル画面の「互換9 · v0.1.128」を確認。Service Worker更新後は旧キャッシュが消え、`hardentry-c3c28ecc07` のみ残った。本人のiPhoneでの更新・照準の確認は保留。
 
 ## 0.1.120 公開記録（COMPAT 9）
 
