@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2026-12-21T01:16:25.696Z）
+STRONGPOINT ソース一式（2026-12-21T07:55:44.288Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 299468
+@@@@ FILE DESIGN.md text 300546
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -28,7 +28,7 @@ STRONGPOINT ソース一式（2026-12-21T01:16:25.696Z）
 - T20（0.1.124、wip、COMPAT 9）。ヒットマーカーの既定色は通常が白 `#FFFFFF`、頭が橙 `#FF6200`、キルが赤 `#FF2A1F`。防具の青 `#3D7DFF` と敵表示の橙 `#FF8A24` は維持。頭部命中で倒したときは従来どおりキルを優先する。G10では敵色とキル色の両方から離れる橙を選定。[明暗背景と保存の検証方法](tests/README.md#t20-ヒットマーカーの色)。
 - 頭の色が未設定のときだけ新しい既定色を使う。旧版の黄 `#FFE600` は旧既定と手動選択を区別できないのでどちらも保持。設定 → HUD → ヒットマーカーの色（頭）で橙も選べる。個人が複数の項目を同じ色にした場合も自動変更しない。
 - T18（0.1.122、wip、COMPAT 9）。修理中の照準下は対象の耐久率だけを整数%で表示。対象を失ったら消す。操作案内・熱・足回りの状態表示を撤廃。過熱や冷却、性能、音は維持する。0.1.107の記録のうち修理HUDの記述を更新。
-- T19（同版）。分隊長の要請は無線機の絵を維持し、その下に分隊ポイントを0から全桁表示する。加点・消費後は次のHUD更新で体力欄とともに分隊の実残高に合わせる。[T18・T19の検証手順](tests/README.md#t18t19-修理対象と要請ポイント)。
+- T19（0.1.131で表示箇所を変更）。分隊ポイントは体力の上だけに0から全桁表示し、加点・消費後は次のHUD更新で分隊の実残高に合わせる。要請ボタンは無線機だけ。アイコンの中にも下にも数字を置かない。[T18・T19の検証手順](tests/README.md#t18t19-修理対象と要請ポイント)。
 - T19追補（0.1.123、wip、COMPAT 9）。無線機本体が10画面中7画面で上部スコアと重なっていたため、既定位置を左上のビーコン下（x=218、y=90）にする。保存したボタン位置・大きさ・透明度を優先し、既存の配置を自動移動しない。
 - 分隊長の煙幕要請はClaudeが独自に追加したもので、軍事シミュレーターとしての必要性やリアリティが未検証のため、本人の決定で0.1.123から廃止。要請一覧・250ポイント消費・遅延発煙・要請表示から外す。個人用の発煙弾、補給地点の緑煙は別の機能として維持する。
 - 実機フィードバック（0.1.119、wip、COMPAT 9）。タッチの見回しは指の微小な変位も比例入力に含める。同時刻の代表点が整数で最後の個別点に1 CSS px未満の小数差がある軸は個別点を採用。通常解除時だけ未反映の終点差を一度取り込む。届かなかった座標の推定、速度依存補正は行わない。倍率別固定感度・補助・ジャイロは維持。[微小入力試験](tests/README.md#高倍率での微小な視点移動)。
@@ -37,12 +37,15 @@ STRONGPOINT ソース一式（2026-12-21T01:16:25.696Z）
 - **T21 安全領域（0.1.125、wip、COMPAT 9）**。完了条件に「**10画面条件＋安全領域で隠れ0**」を含める。iPhoneのDynamic Islandを含め、機種を問わずノッチ、パンチホール、ホームバー、角丸などでUIやテキストが一部でも隠れないこと。画面の向きと切り欠きの左右も確認する。
 - 安全領域の基準はCSSの `env(safe-area-inset-*)`。縦持ち時はステージと同じ向きに4辺を変換する。出撃装備の見本・名称・性能表は回転前のステージ内の座標を共用する。既定HUDで情報と操作を分離し、個人の編集位置や非表示指定は書き換えない。端末余白が変わると端を基準とする項目もその分だけ移動する。
 - 本人決定。視点で動く拠点・敵などの印は位置を固定し、付随する文字と文字背景を安全領域に寄せる。動く印と固定HUDとの交差は、固定HUD同士の重なりと別に扱う。画面外の目標を新しい画面端マーカーにしない。円形メニューは操作起点・選択方向を維持して文字の札を配置する。
-- 重複する情報は今回削除しない。分隊ポイントは無線機で消費前に確認し、体力欄で加点と残高を確認する。T19の両表示を維持する。重複候補と削除時の選択肢はHANDOFF.md、検査範囲は[試験手順](tests/README.md#t21-hudと安全領域)に記載。
+- T21で保留した分隊ポイントの重複は本人の訂正に従い0.1.131で解消。他の表示は維持。重複候補と削除時の選択肢はHANDOFF.md、検査範囲は[試験手順](tests/README.md#t21-hudと安全領域)に記載。
 - **T22 HUD編集（0.1.126、COMPAT 9）**。本人決定で編集単位は歩兵・地上運転・地上同乗を維持。現行9車種48席の対応は[T83.a一覧](T83a-HUD.md)を参照。配置の保存キーと構造を維持し、個別設定済みの組を自動的に統合しない。位置・大きさ・濃さはキルログを含め再起動後も復元し、同じ画面条件で中心の位置差1 CSS px以内。
 - 項目が重なる場合も編集欄の一覧から選べる。歩兵共通は「歩兵と同期」「乗り物で同期」「この組だけ」、車両専用は後二者を選ぶ。同期中は参照先の配置を編集する。同期を切る時は現在の共通配置を引き継ぐ。乗る・降りるは同じボタンIDでも歩兵と車両で別配置。
 - 車両の「すべて同期」は同じ組で2回押して実行。両組の対応項目に限り、歩兵共通は歩兵の値、車両専用は既存の車両共通値を優先。共通値がなければ選んだ組の配置を使う。同乗から実行した運転専用の矢印は運転の値を使う。同期対象外の値変更0。非表示・ダッシュ位置・未使用の操作方式や未実装の組は書き換えない。
 - **G13決定・T83.a〜e（0.1.127、COMPAT 9）**。A「配置のみ共有」。[84件の許可一覧](T83a-HUD.md)にある位置・大きさ・濃さ・同期関係のみ。キルログは枠だけ。倍率別感度・HUD全体倍率・共通の濃さ・ジャイロ・補助・その他設定は含めない。速度依存感度補正は禁止された入力仕様で共有対象外。
 - **[配置コード形式1](T83-HUD.md)**。HUD編集画面で本人のコピー操作時にだけ書き出す。全データ引き継ぎHE1とは分離。受信側で検証し、変換と同期関係を確認した上で一括保存し、成功時だけ切り替える。新たな重なりや画面外は適用を止め、勝手に再配置しない。旧版の移行試験には本人決定により専用の試験データを使う。
+- **0.1.130〜133（wip、COMPAT 9）**。[操作・計測・出典](tests/feedback-133.md)。ブースターは拡大時に接眼筒、内縁の陰影、台座・蝶番・調整部を表示し、元の窓と照準点を残す。等倍では接眼筒を消す。世界の倍率は従来どおり。
+- **可変倍率と補助照準の併用**。既存の倍率ボタン（HUD編集・共有ID `zoom`、PCはB）を短く押すと主照準の倍率だけを巡回。360 msの長押しで横・上の補助照準に移り、再度長押しでその銃の直前の倍率に戻る。補助中の短押しは無効。固定倍率＋補助、ブースター、双眼鏡は従来の単押しを維持。
+- **再タッチ**。指を離した後に補間の残りが次の接触へ尾を引かないようにする。同時刻・同位置で一意に対応するタッチの小数座標を利用し、同じ変位を二重加算しない。同一射撃ボタンの保持は最後の指まで。フレーム間引きは設定上限の周期を基準にし、処理の経過時間は実測値を使う。感度・補助・ジャイロは変更しない。
 - 今の作戦・対戦・訓練は大規模戦に一本化（ここまでの物は前段階のノウハウ。使える物は使い、要らない物は削る）。人数は3通りとも（小・中・大）。最初から全部入れたいが、段階に分けるかは任せる。名前は「大規模戦」（ユーザーの案。iPhone の「Warbits」や Steam の「WarBit」と近いことは伝えた。いつでも変えられるよう名前は version.js の1か所）。
 - 守ること: 参考にするのは遊びの仕組みだけ。
 - 段階: 1 歩兵の大規模戦（M1 世界と歩く・撃つ ✔ → M2 コンクエスト（拠点・チケット）とボット・展開の板 ✔ → メニューとモードの入れ替え ✔（0.1.15: タイトルは 大規模戦 だけ。PLAY＝コンクエスト・ドミネーション・TDM、SHOOTING RANGE、出撃の画面と兵科6つ） → M3 兵科の道具と分隊（分隊長・ラリーポイント・衛生の蘇生と医療キット・弾薬箱・RPG・双眼鏡の印） → M4 ボットの建物の中・3つの人数と重さの調整）、2 乗り物（軽車両・トラック・装甲車 → 戦車・ヘリ。入ったら歩兵だけのコンクエストを足す）、3 破壊（建物の壁・物を爆発物で壊す・崩れる・土のうを積む）、4 大人数向けのオンライン（人どうし＋足りない人数はボット）。ボットを M2 に前倒しした（相手がいないと拠点の奪い合いが遊べないため）。
@@ -799,7 +802,7 @@ STRONGPOINT ソース一式（2026-12-21T01:16:25.696Z）
   - ボタンの下の文字（降りる・拾う・視点など）を消した（HUD の設定の間は出す）。投げ物・道具・包帯は名前を丸の中の下に、絵は上に。
   - 射撃ボタンの絵を弾（弾頭と薬莢）に、色はほかのボタンと同じに（前は照準の丸と十字で、構えのボタンと見分けにくかった）。分隊長の要請の絵を野戦の無線機（箱・アンテナ・電波）に（前は照準の十字）。
   - オープンドットサイト → リフレックスサイト。形も低い台の前に薄い板の枠が 1 枚立つだけに（前は四角い筒）。
-  - ブースター（3 倍・6 倍）を使っている間: 筒の黒い輪にせず、元のドット・ホロの窓は描いたまま世界だけ倍率で寄せる（目の前のブースターの筒は描かない）。
+  - ブースター（3 倍・6 倍）を使っている間: 0.1.130で方針を更新。元のドット・ホロの窓を保ち、拡大中だけ接眼筒を重ねる。
   - 装甲車（8 輪の 2 種）の運転・砲の席も、構えのボタンで砲の照準をのぞく（3 倍）。
   - 銃の艶: 樹脂の本体の銃（G36 型・UMP 型・MP7 型・P90 型・AUG 型・Tavor 型・Vector 型・MP9 型・EVO 型・KSG 型・USP 型・Five-seveN 型・Glock 型）の本体と、すべての銃の銃床・弾倉は樹脂の照り（前は塗装の照りで金属のように見えた）。銃身・遊底など金属の部品は前のまま。
   - 4 輪の装甲車（ロシア型）の横の小さい窓 4 枚を窓の表に入れた（前は穴の形だけで、弾は車体に当たって割れなかった）。
@@ -1183,7 +1186,7 @@ export class Diagnostics {
   }
 }
 
-@@@@ FILE src/app/game.js text 281009
+@@@@ FILE src/app/game.js text 281828
 // 1回の試合: エンジンを進め、入力を命令にし、出来事を音・効果・HUDへ。カメラ（一人称）と描画。
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
@@ -1206,7 +1209,7 @@ function beamOf(wi) { const x = wi && wi.att && ATTACH.side[wi.att.side]; return
 function binocZoom(p) { const ws = p && p.ws; return ws && ws.slot === 2 && ws.gear === 'binoc' && GEAR.binoc ? (p.ads > 0.5 ? GEAR.binoc.zooms[ws.bz ?? GEAR.binoc.zi] : 1) : 0; }
 const AA_WAR = { off: [1], weak: [0.85], mid: [0.75], strong: [0.65], max: [0.55] };
 import { sideOf, isOpen } from '../engine/doors.js';
-import { WEAPONS, warW, ATTACH, attachOptions, zoomOf, opticOf, zoomsOf, swayCamK, scopePip, BOOST_OK, cantOK } from '../engine/data/weapons.js';
+import { WEAPONS, warW, ATTACH, attachOptions, zoomOf, opticOf, auxIndex, zoomsOf, swayCamK, scopePip, BOOST_OK, cantOK } from '../engine/data/weapons.js';
 import { GEAR, LONG } from '../engine/data/equipment.js';
 import { MAPS } from '../engine/maps/index.js';
 import { MISSIONS } from '../engine/data/missions.js';
@@ -1713,7 +1716,14 @@ export class Match {
         // 射撃モード（フル・バースト・単発）。倍率は別のボタン（11-19 14:03）
         // 戦車の砲手: 弾の切り替え（徹甲 → 榴弾 → 同軸の機関銃）
         case 'fmode': if (k === 'down') { if (this._tankGunner()) this.acts.push({ a: 'vehAmmo' }); else this.acts.push({ a: 'mode', zoom: false }); } break;
-        case 'zoom': if (k === 'down') this.acts.push({ a: 'zoom' }); break;
+        case 'zoom': {
+          const wi = p?.ws && p.ws.slot !== 2 && curWeapon(p);
+          if (wi && auxIndex(wi.att) >= 0) {
+            if (k === 'tap') this.acts.push({ a: 'zoom' });
+            if (k === 'long' || (k === 'longup' && e.key)) this.acts.push({ a: 'zoom', aux: true });
+          } else if (k === 'down') this.acts.push({ a: 'zoom' });
+          break;
+        }
         // 敵に印をつける（大規模戦。PC は中ボタン）
         case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) this.acts.push({ a: 'spot' }); break;
         // 指示・要請（土のう など）: ずらすか長押しで、その指で選ぶ（投げ物の円と同じ）。12-10 18:58「タップで全画面になるのなくていい」:
@@ -1877,7 +1887,7 @@ export class Match {
     ww[0] += ((dt > 0 ? wy / dt : 0) - ww[0]) * kk; ww[1] += ((dt > 0 ? wp / dt : 0) - ww[1]) * kk; this._aimW = ww;
     const o = binocZoom(p) ? BINOC_OPTIC : opticOf(wi);
     const a = Math.max(0, Math.min(1, (p.ads - 0.7) / 0.25)), k = a * a * (3 - 2 * a);
-    if (!o.scope || k <= 0 || this._pipMode || o.flip || o.boost) { this._scopeFx = null; return; }
+    if (!o.scope || k <= 0 || this._pipMode || o.flip) { this._scopeFx = null; return; }
     const R = Math.min(H, Wd) * (0.3 + 0.13 * k); // 接眼レンズの像の半径（目に寄るほど大きい）
     const m = Math.min(1, (p.spd || 0) / 2.4), ph = p.phase || 0;
     let dx = ww[0] * 0.05 * R + Math.sin(ph) * m * 0.05 * R + (swx / 0.5) * 0.06 * R;
@@ -1887,7 +1897,9 @@ export class Match {
     const d = Math.hypot(dx, dy), mx = 0.14 * R;
     if (d > mx) { dx *= mx / d; dy *= mx / d; }
     const off = Math.min(d, mx) / R;
-    this._scopeFx = { k, r: R, dx, dy, e: R * (0.02 + 0.22 * off) };
+    // 拡大鏡では元の3D窓の見かけの大きさも変える。横に広い反射照準は控えめに寄せる。
+    const magnify = o.boost ? 1 + k * (o.kind === 'srs' ? 0.48 : o.kind === 'holo' ? 0.55 : 0.98) : 1;
+    this._scopeFx = { k, r: R, dx, dy, e: R * (0.02 + 0.22 * off), magnify };
   }
 
   // のぞくのをやめる（1回だけ送る）
@@ -3306,7 +3318,10 @@ export class Match {
     this._unlerp(keep);
     this.av.hideCam = this.camView; // 見ているカメラ自身は描かない
     const fp = !this.dead && p.alive && !(p.down && !S.pvp) && !(drone && drone.alive) && this.camView == null && !p.peek && !this.debugCam && !p.tk && !(p.veh && (seatView(S, p) !== 'arms' || !this._fpOn(p)));
-    if (fp) this.vm.update(p, cam, dt, { pip: !!this._pipMode, vmFov: (st.vmFov || 54) * DEG, aspect: r.canvas.width / Math.max(1, r.canvas.height) }); else this.vm.on = false;
+    // 武器の投影だけを接眼倍率に合わせる。世界の画角・弾道・照準点の計算には使わない。
+    let vmFov = (st.vmFov || 54) * DEG;
+    if (this._scopeFx?.magnify > 1) vmFov = 2 * Math.atan(Math.tan(vmFov / 2) / this._scopeFx.magnify);
+    if (fp) this.vm.update(p, cam, dt, { pip: !!this._pipMode, vmFov, aspect: r.canvas.width / Math.max(1, r.canvas.height) }); else this.vm.on = false;
     // スコープの中の像: レンズの画面の上の位置と大きさ。像の向きは銃の向き（揺れ・反動の跳ねも映る）
     this._pip = null;
     { const L = fp && this._pipMode && p.ads > 0.3 ? this.vm.out.lens : null, wi2 = curWeapon(p);
@@ -3421,7 +3436,7 @@ export class Match {
     r.render({
       cam, doors: S.doors, lights, dt,
       post: { smoke: smk, exposure: this.exposure * (st.bright || 1) * (S.war ? 1 : 1), nvg: nvg && !p.peek, thermal: (fp && p.alive && p.ads > 0.7 && !binocZoom(p) && !!opticOf(curWeapon(p)).thermal) || (!!this.cmdrTh && S.war && p.alive && !!p.veh && seatView(S, p) === 'cmdr'), flash, damage: Math.max(this.dmgK * 0.8, lowHp), supp: Math.max(this.suppK * 0.8, oobK * 0.7), gas, o2fx: this._o2fx, drown: this._drownP, blur: Math.max(this.blurK, gas * 0.5, (this._drownP || 0) * 0.35 + (this._o2fx || 0) * 0.12, p.stun > 0 ? 0.4 : 0, flash * 0.6), vig: (p.peek ? 0.15 : (st.vignette === false ? 0.08 : 0.32)) + 0.22 * (this.hpK || 0), grade: S.war ? this._grade(st) : null, glare, sat: (st.sat ?? 1.08) * (S.war ? WAR_GRADE.sat : 1) * (1 - 0.85 * oobK) * (1 - 0.45 * (this.hpK || 0)) * (1 - 0.7 * (this.deathK || 0)), peek: p.peek ? (p.peek.k === 'mirror' ? 2 : 1) : 0 },
-      vm: fp ? { fov: (st.vmFov || 54) * DEG, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
+      vm: fp ? { fov: vmFov, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
     if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
@@ -3676,6 +3691,7 @@ export class Match {
     if (v.zoneOK) { const zs = attackZones(this.w, this.def); v.zoneLabel = (zs[p.zone ?? 0] || zs[0] || {}).name || ''; if (zs.length < 2) v.zoneOK = false; }
     // 照準器の今の状態（倍率を切り替えると、模様・スコープの像・広い視野が変わる）
     if (wi) { const g = gunModel(wi.id, wi.att); if (g && g.pts.optic) { const o = opticOf(wi), key = wi.att.sight + o.kind + o.zoom; if (!this._opt || this._opt.key !== key || this._opt.base !== g.pts.optic) this._opt = { key, base: g.pts.optic, v: { ...g.pts.optic, kind: o.kind, scope: o.scope && !o.boost, wide: o.wide, zoom: o.zoom } }; v.optic = this._opt.v; } }
+    v.boosterFx = this.vm?.on && this.vm.boostIn && this._scopeFx?.magnify > 1 ? this._scopeFx : null;
     v.retOff = this._retOff; v.scopeFx = this._scopeFx; v.pipFx = this._pip ? this._pip.css : null;
     if (this.droneId != null || this.camView != null) v.hideCross = true;
     // 案内
@@ -3919,11 +3935,11 @@ export class Match {
   _squadPoints() {
     return this.S.m.sqp?.[this.p.team + ':' + this.p.squad] ?? 0;
   }
-  // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ。札は分隊ポイント
+  // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ
   _callBtn() {
     const S = this.S, p = this.p, m = S.m;
     if (!S.war || !m || p.sqIdx !== 0 || !p.alive || p.down || p.veh || !CALLIN_ORDER.some(k => callinOK(S, k))) return null;
-    return { lb: String(this._squadPoints()) };
+    return true;
   }
   _callMenu(e) {
     const S = this.S, p = this.p, m = S.m, pts = (m.sqp || {})[p.team + ':' + p.squad] || 0, cd = m.bombCd && m.bombCd[p.team] > S.t ? Math.ceil((m.bombCd[p.team] - S.t) * S.dt) : 0;
@@ -4281,7 +4297,7 @@ export function glintSize(d, px, k = 1, lens = GLINT.lens, pxB = px) {
   return { core, halo };
 }
 
-@@@@ FILE src/app/main.js text 24881
+@@@@ FILE src/app/main.js text 25366
 // アプリ全体: 起動・画面の切り替え・試合の開始と終了・保存・画面の作り直し（WebGLが落ちたとき）
 import { Diagnostics } from './diagnostics.js';
 import { Stage } from '../ui/stage.js';
@@ -4414,7 +4430,7 @@ class App {
     document.addEventListener('visibilitychange', () => {
       this.diagnostics.visibilityChanged();
       if (document.visibilityState === 'hidden') { this.hidden = true; if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame(); this.audio.suspend(); this._releaseWake(); }
-      else { this.hidden = false; this.audio.resume(); this.last = performance.now(); if (this.net || this.mode === 'game') this._requestWake(); }
+      else { this.hidden = false; this.audio.resume(); this.last = performance.now(); this._due = null; if (this.net || this.mode === 'game') this._requestWake(); }
     });
     // 背景化だけでは実行停止と決めつけない。停止通知のある区間だけを別計測する。
     document.addEventListener('freeze', () => {
@@ -4500,11 +4516,17 @@ class App {
 
   loop = (now) => {
     requestAnimationFrame(this.loop);
-    if (this.ctxLost || this.hidden || this.freeze) { this.last = now; return; }
+    if (this.ctxLost || this.hidden || this.freeze) { this.last = now; this._due = null; return; }
     const raw = (now - this.last) / 1000;
     let cap = this.fpsCap();
     if (this.mode === 'title' || this.mode === 'menu') cap = 30;
-    if (raw < 1 / cap - 0.003) return;
+    // 直前の実時刻だけで間引くと、長短が交互のとき短いこまを毎回捨ててしまう。
+    // 上限の周期を基準に判定。長い停止の負債は追わない。dt は実際の経過時間のまま。
+    const period = 1000 / cap;
+    const due = this._cap === cap && this._due != null ? this._due : this.last + period;
+    if (now < due - 3) return;
+    this._cap = cap;
+    this._due = (now - due >= period ? now : due) + period;
     this.last = now;
     const dt = Math.min(0.1, raw);
     if (this.mode === 'game' && !this.paused && raw < 0.5) this._dynStep(raw);
@@ -4653,7 +4675,7 @@ class App {
     this.hud.show(true);
     this.diagnostics.interrupt();
     this.input.reset(); this.input.enabled = true;
-    this.last = performance.now();
+    this.last = performance.now(); this._due = null;
     this._requestWake();
   }
   pauseGame() {
@@ -10630,11 +10652,11 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.128';
+export const VERSION = '0.1.133';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
-@@@@ FILE src/engine/data/weapons.js text 69438
+@@@@ FILE src/engine/data/weapons.js text 69675
 // 銃のデータ（実銃の諸元＋ゲームの扱い）。資料室はここから作る。
 // rpm: 発射速度（毎分）、vel: 銃口の弾の速さ m/s、kg: 重さ、mag: 装弾数、spare: 予備の弾倉の数
 // ads/draw: 構える・持ち替えの時間（秒）、move: 移動の速さの倍率
@@ -11184,6 +11206,11 @@ export function sightModes(att) {
   if (ct && cantOK(sid)) out.push({ zoom: 1.05, kind: ct.ret, scope: false, cant: att.cant, roll: ct.roll || 0 });
   _modes.set(key, out);
   return out;
+}
+// 可変倍率＋補助照準のときだけ操作を分離。補助照準は常に末尾。
+export function auxIndex(att) {
+  const modes = sightModes(att), last = modes.length - 1;
+  return last > 1 && modes[last].cant ? last : -1;
 }
 export function zoomsOf(att) { const m = sightModes(att); return m.length > 1 ? m.map(q => q.zoom) : null; }
 export function modeOf(wi) { const m = sightModes(wi && wi.att); return m[((wi && wi.zi) || 0) % m.length]; }
@@ -19246,9 +19273,9 @@ export function tkPlan(tk, s, state, D) {
   return P;
 }
 
-@@@@ FILE src/engine/weapon.js text 33306
+@@@@ FILE src/engine/weapon.js text 33668
 // 銃の動き: 撃つ・弾倉（1本ずつ残弾）・通常/速いリロード・1発ずつ込める・ポンプ・持ち替え・反動・散らばり
-import { WEAPONS, AMMO, ATTACH, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
+import { WEAPONS, AMMO, ATTACH, auxIndex, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
 import { LONG, HAND_LONG, GEAR } from './data/equipment.js';
 import { curWeapon, curW, magCap } from './actor.js';
 import { spawnBullet, eyeOf, startMelee } from './combat.js';
@@ -19425,7 +19452,18 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
     else if (ac.a === 'zoom' && ws.slot === 2 && ws.gear === 'binoc') { const Z = GEAR.binoc.zooms; ws.bz = ((ws.bz ?? GEAR.binoc.zi) + 1) % Z.length; ev.push({ e: 'zoom', id: a.id, z: Z[ws.bz], binoc: true }); }
     // 倍率を切り替えられる照準器: 倍率のボタン。
     //  古い手元（'mode' に zoom: true）も受ける
-    else if ((ac.a === 'zoom' || (ac.a === 'mode' && ac.zoom === true)) && W && wi && zoomsOf(wi.att)) { const zs = zoomsOf(wi.att); wi.zi = ((wi.zi || 0) + 1) % zs.length; ev.push({ e: 'zoom', id: a.id, z: zs[wi.zi], sight: wi.att.sight }); }
+    else if ((ac.a === 'zoom' || (ac.a === 'mode' && ac.zoom === true)) && W && wi && zoomsOf(wi.att)) {
+      const zs = zoomsOf(wi.att), aux = auxIndex(wi.att), i = wi.zi || 0;
+      if (aux < 0) wi.zi = (i + 1) % zs.length;
+      else if (ac.aux) {
+        if (i === aux) wi.zi = (wi.primaryZi || 0) % aux;
+        else { wi.primaryZi = i; wi.zi = aux; }
+      } else {
+        if (i === aux) continue; // 補助使用中の短押しでは記憶した倍率を変えない
+        wi.zi = (i + 1) % aux;
+      }
+      ev.push({ e: 'zoom', id: a.id, z: zs[wi.zi], sight: wi.att.sight });
+    }
     else if (ac.a === 'mode' && W && wi && W.modes.length > 1 && ws.st === 'ready') { wi.mode = (wi.mode + 1) % W.modes.length; ev.push({ e: 'fmode', id: a.id, m: W.modes[wi.mode] }); }
     else if (ac.a === 'pickmag') pickMagNear(S, a, ev);
     else if (ac.a === 'pickdep') pickDepNear(S, a, ev);
@@ -21894,7 +21932,7 @@ function lerp(a, b, k) { return a + (b - a) * k; }
 function lerpA(a, b, k) { let d = b - a; const T = 2000 * Math.PI; d = ((d + T / 2) % T + T) % T - T / 2; return a + d * k; }
 function lerpPhase(a, b, k) { let d = b - a; if (d < -300) d += 628.3; if (d > 300) d -= 628.3; return a + d * k; }
 
-@@@@ FILE src/render/actors.js text 32665
+@@@@ FILE src/render/actors.js text 32686
 // 人・持っている銃・落ちている物を描く（renderer のフックに入れる）
 import { MELEE_SLOT } from '../engine/data/melee.js';
 import { personMeshData, lookFor, boneMatrices, SV } from './people.js';
@@ -22070,7 +22108,7 @@ export class ActorView {
       // 近接武器（構えている・銃から 1 回振っている）は右手に
       else if (!(me && me.noGun) && a.inv && a.inv.mel && a.ws && (a.ws.slot === MELEE_SLOT || (a.melee && a.melee.k) || (a.tk && a.tk.r === 'a')) && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'mel:' + a.inv.mel, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw, m: res.mel || null }; }
       // 包帯を巻いている間: 右手に包帯の巻き（12-11 09:26）
-      if (!held && a.act && a.act.k === 'bandage' && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'bandRoll', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
+      if (!(me && me.noGun) && !held && a.act && a.act.k === 'bandage' && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'bandRoll', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
       // 濡れ（12-11 05:22）: 水から出て 8 秒は濡れたまま、そこから 60 秒で乾く（uWet: 濡れた高さの世界の y・強さ）
       let wet = null;
       if (a.wetT != null && a.wetH) { const k = Math.min(1, 1 - ((S.t - a.wetT) * S.dt - 8) / 60); if (k > 0) wet = [a.y + a.wetH, k]; }
@@ -30521,7 +30559,7 @@ export class WarVehicles {
   }
 }
 
-@@@@ FILE src/render/viewmodel.js text 66934
+@@@@ FILE src/render/viewmodel.js text 68444
 // 一人称の腕と銃: 腰だめ↔ADS（照準の線を目に合わせる）、揺れ（向きの慣性・歩き・呼吸）、撃った跳ね、リロード・ポンプ・持ち替え・ローレディ・ダッシュ・投げ物
 import { MeshBuilder, hex, mulc } from './build.js';
 import { LAYER } from './textures.js';
@@ -30738,7 +30776,7 @@ export class ViewModel {
     const pip = !!(o.pip && os && os.scope && os.zoom < PIP_MAX_ZOOM && P.optic.zb != null);
     this.pip = pip;
     // ブースターを使っている（12-11 11:17「ブースター使ってる時の枠がスコープみたくなっていて、もとのサイトの枠がなくなってる」）:
-    //  銃とホロ・ドットの窓は描いたまま（筒の黒い輪にしない）、世界だけ倍率で寄せる。目の前のブースターの筒は描かない（中から外側は見えない）
+    //  銃とホロ・ドットの窓を残す。接眼部に目を寄せたときは、外から見た筒の代わりにHUDで内側の縁を描く。
     const boosted = !!(os && os.scope && (os.flip || os.boost));
     this.boostIn = boosted && a.ads > 0.5;
     this.scoped = !!(os && os.scope && a.ads > 0.9 && !pip && !boosted);
@@ -30888,6 +30926,14 @@ export class ViewModel {
       const c = P.cant.p, dist = c[2] - P.cant.eye;
       for (let i = 0; i < 3; i++) { const d = -gR[i] * c[0] + gU[i] * c[1] + gF[i] * c[2]; const tg = [cx, cy, cz][i] + F[i] * dist - d; org[i] += (tg - org[i]) * ck; }
     }
+    // 横の補助照準や倒した拡大鏡では、使っていない接眼部も目の前に残る。
+    // 最後端と近平面(10 mm)の間に揺れの余裕を取り、視線に沿って構えだけを前へ出す。
+    if (P.optic && ((P.cant && ck > 0.001) || (P.flipPivot && !this.boostIn))) {
+      const rear = (P.boost || P.optic).zb;
+      const depth = (org[0] - cx) * F[0] + (org[1] - cy) * F[1] + (org[2] - cz) * F[2];
+      const push = 0.025 - (depth + rear);
+      if (push > 0) for (let i = 0; i < 3; i++) org[i] += F[i] * push;
+    }
     const M = this.M;
     M[0] = -gR[0]; M[1] = -gR[1]; M[2] = -gR[2]; M[3] = 0;
     M[4] = gU[0]; M[5] = gU[1]; M[6] = gU[2]; M[7] = 0;
@@ -30926,7 +30972,7 @@ export class ViewModel {
     }
     // 腕: 肩（カメラ空間）→ 手
     const shR = camP(0.17, -0.25, -0.08), shL = camP(-0.17, -0.24, -0.05);
-    let hR, hL, handUp = null;
+    let hR, hL, handUp = null, holdR = 0, holdL = 0;
     if (nade) {
       const th = clamp(a.throwT || 0, 0, 1);
       // 11-19 23:27: 投げ物を持っている時も、銃と同じ歩き・走り・呼吸・見回しの揺れを手に（前は手が画面に貼りついて動かず、安っぽかった）。
@@ -31033,10 +31079,8 @@ export class ViewModel {
       }
       if (kind !== 'hammer' && kind !== 'melee') { this.nadeM = this.Mm; this.Mm.set([-qR[0], -qR[1], -qR[2], 0, qU[0], qU[1], qU[2], 0, qF[0], qF[1], qF[2], 0, mAt[0], mAt[1], mAt[2], 1]); }
     } else {
-      // 拳銃（11-20）: 手首を握りの後ろへ（手の箱は手首から前へ伸びるので、前は手が握りの前の引き金の下に浮いていた）。
-      //  右手は手のひらが握りの背に当たり指が前へ回る。左手は右手の左下から包む（右手の指の上に左の指）
-      const GR = pistol ? [P.gripR[0] - 0.004, P.gripR[1] - 0.004, P.gripR[2] - 0.03] : P.gripR;
-      const GL = pistol ? [P.gripL[0] + 0.022, P.gripL[1] - 0.014, P.gripL[2] - 0.024] : P.gripL;
+      // 握りの中心。手首は手のひらの厚みと長さだけ、この点から外・後ろへ置く。
+      const GR = P.gripR, GL = P.gripL;
       hR = toW(GR);
       hL = toW(GL);
       // 手の甲の向き（11-20）: 前は両手とも甲が真上（手のひらが下）で、握りの上に平たい箱が載ったように見えた。
@@ -31044,12 +31088,16 @@ export class ViewModel {
       //  縦のグリップは右手と同じに縦に握る、ほかは前の筒を左下から支える（甲は左下・指は右の側へ回る）
       if (!P.rocket && !P.heavy) {
         const mix = (a, ka, b, kb, c, kc) => norm3([a[0] * ka + b[0] * kb + c[0] * kc, a[1] * ka + b[1] * kb + c[1] * kc, a[2] * ka + b[2] * kb + c[2] * kc]);
-        const bR = mix(gR, 0.9, gU, 0.42, gF, 0);
-        let bL = pistol ? mix(gR, -0.82, gU, -0.5, gF, 0.08) : P.vgrip ? mix(gR, -0.92, gU, 0.2, gF, 0) : mix(gR, -0.55, gU, -0.84, gF, 0);
+        const bR = mix(gR, 1, gU, 0.1, gF, 0);
+        let bL = pistol ? mix(gR, -1, gU, -0.25, gF, 0) : P.vgrip ? mix(gR, -0.92, gU, 0.2, gF, 0) : mix(gR, -0.55, gU, -0.84, gF, 0);
         // リロードで弾倉を持つ間の左手は、手のひらを上へ（下から差し込む。甲は下）
         const rk = rel >= 0 && !P.tube ? (rel < 0.12 ? sm(rel / 0.12) : rel < 0.75 ? 1 : 1 - sm((rel - 0.75) / 0.2)) : 0;
         if (rk > 0) { const dn = mix(gR, -0.3, gU, -0.95, gF, 0); bL = norm3([bL[0] + (dn[0] - bL[0]) * rk, bL[1] + (dn[1] - bL[1]) * rk, bL[2] + (dn[2] - bL[2]) * rk]); }
         handUp = [bR, bL];
+        if (wi) {
+          holdR = 1 - boltHand;
+          holdL = P.tube && rel >= 0 ? 0 : 1 - rk;
+        }
       }
       if (rel >= 0 && P.rocket) {
         // 左手: 前の握り → ポーチ（左下）→ 弾頭を持って筒の先へ → 押し込む → 前の握りへ
@@ -31080,7 +31128,11 @@ export class ViewModel {
         const c = Math.cos(pumpRot), sn = Math.sin(pumpRot), b = P.boltPt;
         hR = lerpV(hR, toW([b[0] * c - b[1] * sn, b[0] * sn + b[1] * c, b[2] + pumpOff]), boltHand);
       }
-      if (this.sprK > 0.5 && pistol) hL = camP(-0.15, -0.35, 0.2);
+      if (pistol && this.sprK > 0) {
+        const drop = sm(this.sprK);
+        hL = lerpV(hL, camP(-0.15, -0.35, 0.2), drop);
+        holdL *= 1 - drop;
+      }
       if (shieldHand) hL = shieldHand;
     }
     // ---- 動作の手（三人称の姿勢と同じ動き）。手を当てる所（世界の点）があれば、手はそこへ（腕の長さまで）
@@ -31145,22 +31197,35 @@ export class ViewModel {
       hL = lerpV(hL, tL, kk); hR = lerpV(hR, tR, kk);
       if (this.freeK > 0.9) this.gm = null; // 銃は吊った（画面の外）
     }
-    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); }
+    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
     // 蹴る: ひざを上げ、かかとから扉へ（当たる瞬間に画面の下へブーツが入る）
     if (ap === 'kick') { const e = Math.sin(Math.PI * clamp((actT - 0.3) / 0.38, 0, 1)); tool = { k: 'boot', at: camP(0.08, -0.6 + 0.38 * e, 0.4 + 0.36 * e), f: F, u: U, r: R }; }
     // ノブへ左手を伸ばす → 扉を押す・引く
-    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); }
-    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); }
-    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); }
+    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
+    // 手を離す動作では、握りに合わせる重みを各動作と一緒に戻す。
+    holdR *= 1 - this.freeK;
+    holdL *= 1 - this.freeK;
+    if (shieldHand) holdL = 0;
+    // 前腕をそのまま延ばすと指が銃の反対側へ出る。銃の軸に手の向きを合わせ、
+    // 遠い前床では握りを後退させず、届かない分だけ肩を前に出してからひじを解く。
+    const wrist = (sh, h, up, weight, offset) => {
+      for (let i = 0; i < 3; i++) h[i] += (offset * up[i] - 0.052 * gF[i]) * weight;
+      const d = Math.hypot(h[0] - sh[0], h[1] - sh[1], h[2] - sh[2]);
+      if (d > 0.585) for (let i = 0; i < 3; i++) sh[i] += (h[i] - sh[i]) * (1 - 0.585 / d) * weight;
+    };
+    if (holdR) wrist(shR, hR, handUp[0], holdR, 0.033);
+    if (holdL) wrist(shL, hL, handUp[1], holdL, pistol ? 0.017 : P.vgrip ? 0.033 : 0.022);
     // 腕の長さまで（肩から 0.6m。ひざをついて前へかがむ動作は体ごと伸ばすので少し長く）
     const armMax = ap === 'kneel' || ap === 'grab' || ap === 'place' ? 0.68 : 0.585;
     const clampArm = (sh, h) => { const d = [h[0] - sh[0], h[1] - sh[1], h[2] - sh[2]], l = Math.hypot(d[0], d[1], d[2]), mx = armMax; return l > mx ? [sh[0] + d[0] * mx / l, sh[1] + d[1] * mx / l, sh[2] + d[2] * mx / l] : h; };
     hL = clampArm(shL, hL); if (!this.gm || this.freeK > 0.5) hR = clampArm(shR, hR);
-    this._arms(shR, hR, shL, hL, gF, gU, R, U, tool, this.freeK > 0.5 ? null : handUp);
+    this._arms(shR, hR, shL, hL, gF, gU, R, U, tool, this.freeK > 0.5 ? null : handUp, holdR, holdL);
   }
 
   // handUp: 手の甲の向き（右・左）。箱や双眼鏡を横から持つ時は、手のひらを内へ向ける
-  _arms(shR, hR, shL, hL, gF, gU, R, U, tool, handUp) {
+  _arms(shR, hR, shL, hL, gF, gU, R, U, tool, handUp, holdR, holdL) {
     const B = new MeshBuilder();
     let bandageDraw = null;
     // 動作の道具（結束バンド・ピック・ウェッジ・C2・包帯・ブーツ…）
@@ -31222,7 +31287,9 @@ export class ViewModel {
       B.tube(lerpV(el, hd, 0.8), wr, 0.041, 0.04, 9, LAYER.cloth, sleeveD, { caps: true });
       B.tube(wr, hd, 0.032, 0.03, 8, LAYER.rubber, this.glove);
       // 手: 手のひら（平たい箱）・握った指（下へ巻く）・親指（銃の横へ）。手袋の縫い目の濃い帯
-      const f = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
+      const hold = side === 1 ? holdR : holdL;
+      const fore = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
+      const f = hold === 1 ? gF : hold ? norm3(lerpV(fore, gF, hold)) : fore;
       const uu = hu || gU;
       let r = norm3([uu[1] * f[2] - uu[2] * f[1], uu[2] * f[0] - uu[0] * f[2], uu[0] * f[1] - uu[1] * f[0]]);
       const u = norm3([f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]]);
@@ -31230,7 +31297,8 @@ export class ViewModel {
       hbox(at(0.035, 0, 0), r, u, f, 0.04, 0.022, 0.042, this.glove, 0.012);
       hbox(at(0.07, -0.022, 0), r, u, f, 0.038, 0.026, 0.02, gloveD, 0.011);
       hbox(at(0.008, 0.004, 0), r, u, f, 0.037, 0.024, 0.008, gloveD, 0.006);
-      B.tube(at(0.02, 0.01, -0.034 * side), at(0.07, 0.006, -0.03 * side), 0.012, 0.01, 6, LAYER.rubber, this.glove, { caps: true });
+      const thumb = handUp && this.gm ? side : -side;
+      B.tube(at(0.02, 0.01, 0.034 * thumb), at(0.07, 0.006, 0.03 * thumb), 0.012, 0.01, 6, LAYER.rubber, this.glove, { caps: true });
       side = -1;
     }
     // 包帯: 左の前腕（実際のひじ eL → 手 hL）の巻いた所（太さは袖より少し大きい・巻いた分だけ長く）、右手の巻き、巻きから腕へ伸びる帯
@@ -31571,7 +31639,7 @@ export function attFx(k, v, wid) {
   return t.join('　');
 }
 
-@@@@ FILE src/ui/book.js text 10701
+@@@@ FILE src/ui/book.js text 10855
 // 資料室（手順書と資料）。中身はゲームのデータ（id付き）から作るので、仕様とずれない。
 import { onTap } from './input.js';
 import { Scroller, esc } from './widgets.js';
@@ -31610,6 +31678,7 @@ export class Book {
     const rows = [
       ['移動', '画面左をドラッグ（固定も可）。対戦では上に倒しきるとダッシュ。'],
       ['視点', '画面右をドラッグ。射撃ボタンを押したままでも動かせる。'],
+      ['倍率', '可変倍率と補助照準の併用時は短押しで主照準の倍率変更、長押しで補助照準と元の倍率を往復。'],
       ['射撃', '大きい丸。左側にも表示できる。'], ['ADS', '照準ボタン。切替／長押し（設定）。'],
       ['リロード', 'タップで通常（弾倉を残す）、長押しで高速（弾倉を捨てる）。'],
       ['しゃがむ', 'タップでしゃがみ、長押しで伏せ。'], ['リーン', '左右の矢印。体を出さずに角をのぞく。'],
@@ -31973,7 +32042,7 @@ export class DeployScreen {
   }
 }
 
-@@@@ FILE src/ui/hud.js text 104408
+@@@@ FILE src/ui/hud.js text 105016
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
 import { STICK_DEF, BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
@@ -32037,6 +32106,8 @@ export class Hud {
     r.innerHTML = '';
     // スコープの像（外側の黒）はいちばん下に置く。上に置くと、ミニマップ・体力・弾数・味方・方位などが黒に隠れていた（11-12 22:05）
     this.scope = el('div', 'hud-scope', '<div class="ret"></div>'); r.appendChild(this.scope);
+    this.booster = el('div', 'hud-booster', '<i class="foot"></i><i class="hinge"></i><i class="dial"></i>');
+    r.appendChild(this.booster);
     // 大規模戦: 世界の上の印（拠点・味方）を描く透明な画面と、出撃の場所を選ぶ板
     this.ov = document.createElement('canvas'); this.ov.className = 'hud-ov'; r.appendChild(this.ov); this.ovCtx = this.ov.getContext('2d');
     this.deployEl = el('div', 'hud-deploy'); r.appendChild(this.deployEl);
@@ -32463,6 +32534,21 @@ export class Hud {
     }
     // レンジファインダー: 照準の下に距離
     { const rm = v.rangeM == null ? '' : v.rangeM + ' m'; if (this.cache.rf !== rm) { this.cache.rf = rm; this.rfEl.textContent = rm; this.rfEl.classList.toggle('on', !!rm); } }
+    // 拡大鏡は目のずれに少し追従。前方の照準器の点・ホロは独立して残す。
+    const bf = v.boosterFx;
+    if (bf) {
+      const x = (bf.dx * 0.4).toFixed(1), y = (bf.dy * 0.4).toFixed(1), k = bf.k.toFixed(3);
+      const key = x + ',' + y + ',' + k;
+      if (this.cache.booster !== key) {
+        this.cache.booster = key;
+        this.booster.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px) scale(' + (0.7 + 0.3 * bf.k) + ')';
+        this.booster.style.opacity = k;
+        this.booster.classList.add('on');
+      }
+    } else if (this.cache.booster) {
+      this.cache.booster = null;
+      this.booster.classList.remove('on');
+    }
     const retOn = !!(optic && ads > 0.85 && !optic.scope);
     { const rc = 'hud-reticle' + (retOn ? ' on ' + optic.kind : ''); if (this.cache.retC !== rc) { this.cache.retC = rc; this.reticle.className = rc; } }
     // 等倍の照準器: 揺れのうち銃が受け持つ分だけ、点が真ん中からずれる（弾が飛ぶ所。game.js _aimFx）
@@ -32665,14 +32751,10 @@ export class Hud {
           if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; this.seatsEl.innerHTML = seatMapHTML(V); }
         }
       }
-      const balance = v.call?.lb ?? '';
-      if (this.cache.call !== balance) {
-        this.cache.call = balance;
+      // 残高は体力の上の sqPoints だけに表示する。
+      if (this.cache.call !== v.call) {
+        this.cache.call = v.call;
         this.btn.call.classList.toggle('na', !v.call);
-        const label = this.btn.call.querySelector('.lb');
-        label.textContent = balance;
-        // 桁を省略せず、6桁から数字だけを横に詰める。
-        label.style.setProperty('--fit', Math.min(1, 5 / Math.max(1, balance.length)));
       }
       if (this.btn.rally) { const rk = (v.rally ? 1 : 0) + '|' + (v.rally && v.rally.ok ? 1 : 0) + '|' + (v.rally ? v.rally.lb : ''); if (this.cache.rally !== rk) { this.cache.rally = rk; this.btn.rally.classList.toggle('na', !v.rally); this.btn.rally.classList.toggle('dis', !!v.rally && !v.rally.ok); this.btn.rally.querySelector('.lb').textContent = v.rally ? v.rally.lb : ''; } }
       // 乗り越えのボタンは文字を出さない（11-12 の要望）。大規模戦は越える物がなくても跳ぶ。
@@ -33578,7 +33660,7 @@ export const BTN = {
   comm: { name: '要請（弾薬・衛生兵など。円で選ぶ）', ax: 'l', ay: 't', x: 170, y: 90, s: 40, icon: 'comm', warOnly: true },
   rally: { name: 'ビーコンを置く（分隊長・分隊ポイント 200）', ax: 'l', ay: 't', x: 204, y: 40, s: 40, icon: 'rally', warOnly: true },
   // 分隊長の要請（12-04 16:22）: 土のう・HESCO・補給の投下・爆撃（分隊ポイント。war/callin.js）
-  call: { name: '要請（分隊長・分隊ポイント）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
+  call: { name: '要請（分隊長）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
   // 乗り物（12-04）: 近くに乗れる車がある間「乗る」、乗っている間「降りる」と「席」（空いた次の席へ）
   veh: { name: '乗る・降りる（近くに味方の車がある間）', ax: 'r', ay: 'b', x: 300, y: 200, s: 52, icon: 'veh', warOnly: true },
   // 見え方（車の外から・自分の目）。運転・車の中の席の間
@@ -33589,7 +33671,7 @@ export const BTN = {
   vR: { name: '右へ（ハンドル）', ax: 'l', ay: 'b', x: 160, y: 78, s: 72, icon: 'arR', warOnly: true, vehOnly: true, arrow: true },
   vF: { name: '前へ（アクセル）', ax: 'r', ay: 'b', x: 226, y: 150, s: 72, icon: 'arU', warOnly: true, vehOnly: true, arrow: true },
   vB: { name: '後ろへ（ブレーキ・後退）', ax: 'r', ay: 'b', x: 226, y: 62, s: 72, icon: 'arD', warOnly: true, vehOnly: true, arrow: true },
-  zoom: { name: 'スコープの倍率', ax: 'r', ay: 't', x: 258, y: 92, s: 36, icon: 'zoom', zoomOnly: true },
+  zoom: { name: '倍率・補助照準', ax: 'r', ay: 't', x: 258, y: 92, s: 36, icon: 'zoom', zoomOnly: true },
   light: { name: 'ライト', ax: 'r', ay: 't', x: 170, y: 92, s: 36, icon: 'light' },
   nvg: { name: '暗視装置', ax: 'r', ay: 't', x: 126, y: 92, s: 36, icon: 'nvg', noWar: true },
   pause: { name: 'メニュー', ax: 'r', ay: 't', x: 30, y: 28, s: 38, icon: 'pause' },
@@ -33608,7 +33690,7 @@ export const INFO = {
   obj: { name: '目的', ax: 'c', ay: 't', x: 0, y: 46, s: 30, w: 300 },
   // 12-04: 右上の空いた帯（方位・得点の右、メニューの左）。前の場所（右 128・上 150）は大規模戦の投げ物・道具のボタンと名前に重なっていた
   feed: { name: 'キルログ・出来事', ax: 'r', ay: 't', x: 166, y: 36, s: 64, w: 228 },
-  vitals: { name: '体力', ax: 'c', ay: 'b', x: -230, y: 22, s: 30, w: 150 },
+  vitals: { name: '体力・分隊ポイント', ax: 'c', ay: 'b', x: -230, y: 22, s: 30, w: 150 },
   ammo: { name: '弾', ax: 'c', ay: 'b', x: 210, y: 26, s: 38, w: 110 },
   subs: { name: '字幕', ax: 'c', ay: 'b', x: 0, y: 78, s: 30, w: 340 },
   // 乗り物（12-04）: 乗っている間の車の名前・席・速さ・傷み（乗り物の HUD だけ）
@@ -34104,7 +34186,7 @@ export const ITEM_ICONS = {
   atmine: shift(GAD_ICON.atmine, 0, 1),
 };
 
-@@@@ FILE src/ui/input.js text 38722
+@@@@ FILE src/ui/input.js text 40524
 // 入力: タッチ（スティック・視点・ボタン、2本指以上の同時操作）、長押し、円形メニュー、ジャイロ、キーボードとマウス
 // タップは pointerup で判定し、続く click は捨てる（iPhoneは2本目の指に click が来ない）
 import { sprintZone } from './stick.js';
@@ -34200,8 +34282,8 @@ export class Input {
     } catch (e) { p.ux = p.x0; p.uy = p.y0; p.ur = UNDER_D; }
   }
   _releaseHold(p) {
-    // 交差中に同じ矢印に指が重なっても、最後の指が離れるまで入力と表示を保つ。
-    if (SLIDE_TO.has(p.btn)) {
+    // 同じ矢印・射撃ボタンの上に指が重なっても、最後の指が離れるまで保持。
+    if (SLIDE_TO.has(p.btn) || p.btn === 'fire' || p.btn === 'fireL') {
       for (const other of this.ptr.values()) {
         if (other !== p && other.kind === 'btn' && other.btn === p.btn) return;
       }
@@ -34340,13 +34422,13 @@ export class Input {
       this.ptr.delete(e.pointerId);
       if (!p) return;
       // 指を離した位置だけに残る差も一度だけ渡す。取消・投げ物・見回し無効のボタンは除外。
-      if (!cancel && p.pt === 'touch' && (p.kind === 'look' || (p.kind === 'btn' &&
-          (p.btn === 'fire' || p.btn === 'fireL') && !p.nade && this.S.fireLook !== false))) {
+      if (!cancel && this._isLookTouch(p)) {
         const [ux, uy] = this.stage.toStage(e.clientX, e.clientY);
         // 最後の代表座標がそのまま再送された軸では、既に採用した小数位置を保つ。
         const dx = ux === p.rawX ? 0 : ux - p.x, dy = uy === p.rawY ? 0 : uy - p.y;
         if (dx || dy) this._lookDelta(p, dx, dy, evT(e));
       }
+      this._finishLook(p);
       if (p.kind === 'stick') {
         // ダッシュの所で離した: 「ダッシュの固定」がオンなら走り続ける
         const lock = !cancel && this.sprintArm && this.S.stickLock === true;
@@ -34391,8 +34473,8 @@ export class Input {
     //  （「離した」の出来事が届かなかった時の救い。スティックが残って効かなくなるのを防ぐ）
     this._touchN = 0;
     const tcount = (e) => { this._touchN = e.touches ? e.touches.length : 0; };
-    window.addEventListener('touchstart', (e) => { tcount(e); this._touchT = performance.now(); }, { passive: true, capture: true });
-    window.addEventListener('touchmove', tcount, { passive: true, capture: true });
+    window.addEventListener('touchstart', (e) => { tcount(e); this._touchT = performance.now(); this._preciseTouch(e, true); }, { passive: true, capture: true });
+    window.addEventListener('touchmove', e => { tcount(e); this._preciseTouch(e, false); }, { passive: true, capture: true });
     const tend = (e) => {
       tcount(e);
       if (this._touchN !== 0) return;
@@ -34430,11 +34512,49 @@ export class Input {
     a.addEventListener('contextmenu', (e) => e.preventDefault());
     a.addEventListener('wheel', (e) => { if (this.enabled && document.pointerLockElement) this.edges.push({ b: e.deltaY > 0 ? 'wpn2' : 'wpn1', k: 'tap', wheel: true }); }, { passive: true });
   }
+  _isLookTouch(p) {
+    return p.pt === 'touch' && (p.kind === 'look' || (p.kind === 'btn' &&
+      (p.btn === 'fire' || p.btn === 'fireL') && !p.nade && this.S.fireLook !== false));
+  }
+  _finishLook(p) {
+    if (!p.lookMoved) return;
+    for (const other of this.ptr.values()) if (other.lookMoved) return;
+    this.lk.finish();
+  }
+  // PointerEvent の代表点だけが整数の場合。同じ時刻・同じ位置の接触が一意に対応するときに限り、
+  // Touch の小数部分を補う。移動時は同じ identifier で照合し、個別点の小数を上書きしない。
+  _preciseTouch(e, start) {
+    if (!this.enabled || !this.ptr.size || !e.changedTouches) return;
+    for (const touch of e.changedTouches) {
+      if (Number.isInteger(touch.clientX) && Number.isInteger(touch.clientY) && !start) continue;
+      const [x, y] = this.stage.toStage(touch.clientX, touch.clientY);
+      let found;
+      for (const p of this.ptr.values()) {
+        if (!this._isLookTouch(p)) continue;
+        if (start) {
+          if (p.lookMoved || p.touchId != null || p.t0 !== e.timeStamp) continue;
+        } else if (p.touchId !== touch.identifier || p.rawT !== e.timeStamp) continue;
+        if (Math.abs(x - p.x) >= 1 || Math.abs(y - p.y) >= 1) continue;
+        if (found) { found = null; break; }
+        found = p;
+      }
+      if (!found) continue;
+      const p = found;
+      if (start) {
+        p.touchId = touch.identifier;
+        p.rawX = p.x; p.rawY = p.y;
+      }
+      const dx = Number.isInteger(p.x) && !Number.isInteger(x) ? x - p.x : 0;
+      const dy = Number.isInteger(p.y) && !Number.isInteger(y) ? y - p.y : 0;
+      if (!start && (dx || dy)) this._lookDelta(p, dx, dy, evT(e));
+      p.x += dx; p.y += dy;
+    }
+  }
   // 見回しの指の動きを足す（11-26）: 重いこまで間の動きがまとめて届いたときは、まとめられた一つ一つ（時刻つき）を足す
   //  （時刻で直線に求める lookres.js が、こまの間の指の動きを正しくたどれる。動いた合計は同じ）
   _lookAdd(e, p, sx, sy) {
     const cs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-    if (p.pt === 'touch') { p.rawX = sx; p.rawY = sy; }
+    if (p.pt === 'touch') { p.rawX = sx; p.rawY = sy; p.rawT = e.timeStamp; }
     for (let i = 0; cs && i < cs.length; i++) {
       const c = cs[i], [cx, cy] = this.stage.toStage(c.clientX, c.clientY);
       // 同時刻の代表点だけが整数になった軸は、個別点の小数を優先する。1点だけでも対象。
@@ -34462,7 +34582,7 @@ export class Input {
     for (const [pid, p] of this.ptr) {
       if (p.pt !== 'touch') continue;
       if (kind && p.kind !== kind) continue;
-      this.ptr.delete(pid); this.diag.stale++;
+      this.ptr.delete(pid); this._finishLook(p); this.diag.stale++;
       if (p.kind === 'btn') { this._releaseHold(p); this.edges.push({ b: p.btn, k: 'cancel', sub: p.el ? p.el.dataset.sub || null : null }); if (this.onBtn) this.onBtn(p.btn, 'cancel', p); }
       if (p.kind === 'radialTap' || (this.radial && this.radial.pid === pid)) this.closeRadial();
     }
@@ -34873,7 +34993,7 @@ export function loApply(profile, cls, b, sub, cur) {
   return null;
 }
 
-@@@@ FILE src/ui/lookres.js text 4985
+@@@@ FILE src/ui/lookres.js text 5548
 // タッチの見回しの取り出し（11-19 23:27 の要望: エイム・カメラの緻密さ・正確さ・なめらかさ）
 // 指の位置を時刻つきで記録し、こまごとに「今より D だけ前」の指の位置を前後の記録から直線で求め、前のこまとの差を出す。
 //  D は指の位置が届く間隔より短く、こまの直前に届く端末では数 ms。遅れは D だけで、指を止めるとぴたりと止まる
@@ -34924,12 +35044,24 @@ export class LookResampler {
     else P.push({ t, x: this.cx, y: this.cy });
     if (P.length > 32) P.splice(0, P.length - 32);
   }
+  // 最後の見回し指が離れたら補間区間を閉じる。未反映の実変位は次の描画で一度だけ渡す。
+  finish() {
+    // 最終の移動と解除が一緒に届いた場合、初回の取り出しまで通常の補間を保つ。
+    // 例: 60Hz入力・120Hz描画で最後の移動だけ2倍にしない。
+    if (!this.pts.length || !(this.prevTime >= this.pts.at(-1).t)) return;
+    this.pts.length = 0;
+    this.age = this.peak = 0;
+  }
   // こまの時刻 now（ms）で、前のこまからの動きを取り出す
   take(now) {
     const P = this.pts;
     this.frameMs = this.prevTime == null ? Infinity : now - this.prevTime;
     this.prevTime = now;
-    if (!P.length) return [0, 0];
+    if (!P.length) {
+      const rest = this.pending();
+      this.ox = this.cx; this.oy = this.cy;
+      return rest;
+    }
     const last = P[P.length - 1];
     // 初動は実際に届いた時刻から始める。入力間隔を過ぎた古い点は遅れの推定に使わない。
     // 連続入力中は間隔の揺れで毎こま補間時刻が動かないよう、直近の山を50ms保つ。
@@ -35708,7 +35840,7 @@ export function objectives(mission) {
   return base.concat(extra, ['（副目的）拘束した人・倒れた人をTOCへ報告する', '（副目的）落ちた武器と証拠を回収する']);
 }
 
-@@@@ FILE src/ui/stage.js text 3832
+@@@@ FILE src/ui/stage.js text 3952
 // 横向きのゲーム画面（ステージ）。縦持ちのときは90度回して表示し、座標を直す。
 // 安全領域: 端末から通知された4辺をそのまま確保する。切り欠きの位置を向きから推定しない。
 export class Stage {
@@ -35780,7 +35912,8 @@ export class Stage {
   // 画面の座標 → ステージの座標
   toStage(cx, cy) {
     if (!this.rotated) return [cx, cy];
-    return [cy, this.viewport().W - cx];
+    // layoutで実際に適用した回転の原点を使う。入力ごとの安全領域・スタイル再取得を避ける。
+    return [cy, this.h - cx];
   }
 }
 
@@ -35797,7 +35930,7 @@ export function sprintZone(dx, dy, spr, armed) {
   return armed ? (dy < -(spr - SPRINT_ZONE.drop) && ang <= SPRINT_ZONE.keep) : (dy < -spr && ang <= SPRINT_ZONE.start);
 }
 
-@@@@ FILE src/ui/style.css text 108213
+@@@@ FILE src/ui/style.css text 109880
 /* STRONGPOINT — 見た目の決まり（色・枠・書体）。12-10 18:48「作風、グラフィックに合わせて…より硬派かつ洗練されたものに。もちろん利便性と視認性は保ちながら」:
    色は戦場の物から: 暗いスレート（つや消しの鋼・野戦の板）・骨の白（文字）・苔の灰（補足）・カーキ（押す所・選んだ物）・オリーブ（線）。
    味方は水色・敵は橙（12-10 20:51）。押す所のカーキは敵の橙と見分けやすい低い彩度。飾りは面取りした角（ロゴの文字と同じ）を大事な所だけに。
@@ -36197,6 +36330,30 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-reticle.on.holo::before { content: ''; position: absolute; left: -17px; top: -17px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,70,50,.92); box-shadow: 0 0 3px rgba(255,70,50,.8); }
 .hud-reticle.on.holo::after { content: ''; position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,70,50,.95); box-shadow: 0 0 4px rgba(255,70,50,.6); }
 .hud-reticle.on.iron::before { content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: rgba(255,255,255,.5); }
+/* 拡大鏡。手前の接眼筒と縁の陰影を、元の3D窓とHUDの印の間に置く。
+   中心は透明。筒の外も周囲が見える明るさを残す。 */
+.hud-booster { display: none; position: absolute; pointer-events: none; left: 50%; top: 50%;
+  width: calc(min(var(--sw), var(--sh)) * .78); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 46%, rgba(14,45,50,.07) 62%,
+    rgba(4,17,23,.38) 75%, rgba(20,40,44,.72) 80%, #071014 83%, #020506 86%,
+    #30363a 86.6%, #090c0e 87.8%, #050609 90%, transparent 90.5%);
+  box-shadow: 0 0 0 max(var(--sw), var(--sh)) rgba(4,9,12,.38), 0 2px 7px #000a; }
+.hud-booster.on { display: block; }
+.hud-booster::before { z-index: 1; content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 90%, #07090b 90.5%, transparent 91.5%, transparent 96%, #080a0c 98%, #141619 100%),
+    repeating-conic-gradient(#0004 0deg 1deg, transparent 1.3deg 3deg),
+    linear-gradient(145deg,#646970,#303337 32%,#17191d 64%,#0b0e11);
+  mask-image: radial-gradient(closest-side, transparent 89.4%, black 90%); }
+/* 下の台座、左の蝶番、右の調整ねじ */
+.hud-booster .foot { position: absolute; left: 16%; right: 16%; top: 85%; height: 45%;
+  clip-path: polygon(0 0,7% 0,23% 20%,34% 24%,66% 24%,77% 20%,93% 0,100% 0,91% 36%,91% 100%,9% 100%,9% 36%);
+  background: linear-gradient(90deg,#0d1012 13%,#2c2e30 16%,#16171a 21%,#0d0e0f 74%,#23272b 85%,#060708 88%); }
+.hud-booster .hinge { position: absolute; left: -4%; top: 59%; width: 12%; height: 18%;
+  border-radius: 12% 0 0 20%; background: linear-gradient(#101216 8%,#41444b 10%,#202225 22%,#0b0d10 66%,#06070a 80%,#16181b 83%); }
+.hud-booster .dial { position: absolute; top: 41%; left: 98%; height: 18%; width: 8%; border-radius: 10% 23% 23% 10%;
+  background: linear-gradient(90deg,#101214 40%,#35393c 41%,#0b0b0e 50%,transparent 52%,#0003 90%,#05070a),
+    repeating-linear-gradient(#323539 0 2px,#101114 2px 4px); }
+#hud.peeking .hud-booster, #hud.downed .hud-booster, #hud.inveh .hud-booster { display: none; }
 /* スコープの像: 接眼レンズの丸い視界（半径 --sr）。目と筒の軸のずれ（--scx・--scy）で丸がずれ、縁がぼやけて暗くなる（--se。スコープの影）。
    内側の縁ほど少し暗い（筒の中）。ずれても照準の模様は画面の真ん中（弾が飛ぶ所）のまま。値は game.js _aimFx → hud.js */
 .hud-scope { position: absolute; inset: 0; display: none; pointer-events: none; --sr: calc(min(var(--sh), var(--sw)) * 0.43); --scx: 0px; --scy: 0px; --se: 6px;
@@ -36451,6 +36608,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-obj.compact-score .wb { gap: 2px; padding-inline: 3px; }
 .hud-obj.compact-score .wb .fl { width: 17px; height: 20px; }
 .hud-obj.compact-score .wb .tk { min-width: 1.9em; }
+.hud-obj.compact-score .wb .wt { white-space: nowrap; }
 .hud-obj .wb .fl.o0, .tab-obj .wb .fl.o0, .dps-score .wb .fl.o0 { color: var(--ally); border-color: var(--ally); } .hud-obj .wb .fl.o1, .tab-obj .wb .fl.o1, .dps-score .wb .fl.o1 { color: var(--enemy); border-color: var(--enemy); }
 .hud-obj .wb .fl.ct, .dps-score .wb .fl.ct { animation: flagBlink .8s steps(2) infinite; }
 .hud-obj .wb .fl.goal::after { content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); border: 4px solid transparent; border-bottom-color: var(--accent); }
@@ -36676,13 +36834,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .wlo .lk-row .chips.swatches .chip span { display: none; }
 
 /* 戦闘中の品名はDOMに入れない。残数は右上に絶対配置し、絵は他の丸ボタンと同じ中央。 */
-#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]):not([data-btn="call"]) .lb { display: none; }
-/* 要請の残高は品名ではない。無線機の下に独立させ、タッチ領域を広げない。 */
-#hud:not(.editing) .hb[data-btn="call"] .lb {
-  top: calc(100% + max(5px, var(--bs) * .18)); bottom: auto; pointer-events: none;
-  transform: translateX(-50%) scaleX(var(--fit, 1)); font: 800 clamp(11px, var(--bs) * .3, 16px)/1.1 var(--f-head);
-  font-variant-numeric: tabular-nums; color: var(--accent2); background: rgba(12,15,13,.78); border-radius: 3px; padding: 1px 4px;
-}
+#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]) .lb { display: none; }
 #hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
 #hud.editing .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }
 /* T22。重なった項目やログが空のときも一覧から選べる。見本は編集中だけ。 */
@@ -44985,7 +45137,7 @@ export function los(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 49584
+@@@@ FILE tests/README.md text 50596
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -45257,7 +45409,7 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 
 - seed 7のコンクエストで出撃し、実際のHUDを使う。試験ページ内だけ試合の自動進行を止め、各状態を設定してから `Match._hud(0)` を1回呼んだ直後に、DOMの内容、可視性と画面上の矩形を検査する。画面サイズと端末の余白は全体試験と同じ10条件。縦持ちの回転も含む。撮影時に3D背景が消えることがあるため、画像はHUD確認用とする。
 - T18は1画面18件。実装の `stepActs` による修理と解除を確認する。ほかに対象なし、A→B→A、丸め境界、0%と100%、過熱と冷却、破壊、復活、車両一覧からの除去、持ち替えを再生。表示は耐久率の整数と%だけ、対象なしなら非表示かつ文字列は空。熱・対象・修理時間の状態を表示処理が書き換えないことも検査する。修理中の加点表示との矩形の重なりは別途検査。
-- T19は1画面20件。初期残高0、モードの加点処理、通知と最終残高の食い違い、補給の消費処理（300→0）、1〜8桁、分隊員と分隊長の切替、ドミネーションとコンクエストを検査する。モードの切替は表示用の状態を与えて行う。要請ボタンの数字と体力欄の合計を分隊の実残高に照合する。TDMの非表示も別途確認。
+- T19は1画面20件。初期残高0、モードの加点処理、通知と最終残高の食い違い、補給の消費処理（300→0）、1〜8桁、分隊員と分隊長の切替、ドミネーションとコンクエストを検査する。モードの切替は表示用の状態を与えて行う。体力の上の数字を分隊の実残高に照合し、要請ボタン内と下に数字がないことを検査する。TDMの非表示も別途確認。
 - 残高の矩形と無線機の絵、他の表示中のボタン、上部スコア、方位、ミニマップ、表示中の分隊行とログとの重なり、画面外へのはみ出しを検査。11 CSS px未満の文字、桁数によるボタン移動・伸縮、無線機のSVG変更、HUD設定変更も不合格。0.1.123から、ボタン本体と同じ固定表示群の交差も不合格。上部スコアとの交差は `scoreOverlap` にも残す。視点で動くワールド上の目標マーカーは対象外。
 - 旧既定座標（266, 40）を大きさ0.9倍・透明度0.65でページ内の設定に指定し、回転を戻した座標・大きさ・透明度と設定値を照合してから元に戻す。保存位置がスコアと交差しても自動補正しない。
 - 要請メニューの項目と順序をコンクエスト4種・ドミネーション3種で照合。個人装備の発煙弾が残り、旧煙幕要請は300ポイント所持時にも拒否され、消費・予約・航空機・目標の印が発生しないことを検査する。
@@ -45278,7 +45430,7 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 - seed 7、小規模コンクエストの本陣から分隊長で出撃し、通常進行を止める。SP-100〜109の10条件に、左右非対称のDynamic Island、右ノッチ、左と上のパンチホール、縦の非対称余白、上下を替えた縦、角丸用の四辺余白の8条件を追加。寸法は `tests/t21.mjs` の `SIZES`。後者は検査用の仮想条件で、機種固有の実測値ではない。
 - Chromiumの `Emulation.setSafeAreaInsetsOverride` でCSSへ4辺の値を渡す。ゲームのテスト用余白を解除し、端末値の取得を確認。ゲーム側が算出した余白を正解として流用せず、回転前の端末座標と指定した矩形を直接照合する。切り欠きの全幅を含む帯を避けるので、その辺上で切り欠きの位置が変わっても同じ判定になる。
 - HUD、出撃、出撃装備、一時停止、地図、結果、タイトル、PLAY、設定6タブの14画面で既存の `layoutCheck` を実行。幅超過1px超・文字欠けなどを調べ、実表示のテキストと操作部も端末矩形で検査する。スクロール先は表示枠を確認。方位帯の端で流れる目盛りは意図したクリップ。固定HUDは丸と矩形を区別し、同じ操作部に属する残数などは親と一体の表示として判定する。
-- 通常出撃時の必須34要素は操作ボタン、残数、要請残高、地図、スティック、スコア、方位、体力、分隊ポイント、射撃モード、弾数、弾倉。残高は7桁を使用。要請・連絡・投げ物・道具の各円で札と選択起点を調べ、キルログ1行、リロード・弾倉整理も確認。個人配置は7項目の上書き例で位置・拡大率・透明度・非表示と設定の不変性を検査する。
+- 通常出撃時の必須33要素は操作ボタン、残数、地図、スティック、スコア、方位、体力、分隊ポイント、射撃モード、弾数、弾倉。残高は7桁を使用。要請・連絡・投げ物・道具の各円で札と選択起点を調べ、キルログ1行、リロード・弾倉整理も確認。個人配置は7項目の上書き例で位置・拡大率・透明度・非表示と設定の不変性を検査する。
 - 視点で動く印の検査は固定HUDと別集計。拠点、敵、敵発見、救護、要請、支援、距離札、分隊名の8種類を四隅で独立に描き、倍率0.7・1・1.6でCanvasの実際の文字の範囲を測る。1条件当たり文字156件、印の位置は拠点や敵などの円弧・頂点96件。文字の外接矩形と固定HUDとの交差は1描画につき1回、対象とともに `marks.crossings` に別記する。四隅に同時に大人数が集まったときの印同士の重なりや実機のOS固有の表示はこの試験では判定しない。
 
 ## T22 HUD編集・同期・再起動
@@ -45310,6 +45462,16 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 
 - [測定方法と結果](t24.md)。ビルド後に `node tests/t23.mjs --t24` を単独実行。既存115件と独立し、ブラウザの指定は全体試験と共通。
 - T23の固定表と照合し、一覧の選択先、倍率表示、枠の輪郭、中心の見通しを含めて検査する。未点検・不一致は失敗。出力先は `test-results/T24/run-*/`。修正前の指摘と今回の対応は `fixed.csv`。
+
+## T25 一人称の手・体・姿勢
+
+- `node tests/t25.mjs` で銃・装備ごとの姿勢と描画用の面を検査する。結果は `test-results/T25/mesh/`。
+- `node tools/build.mjs` の後、`node tests/t25-browser.mjs` で配布版の画像、歩兵と全席の本人表示を記録する。結果は `test-results/T25/browser/`。
+- [点検の範囲と旧版比較](baselines/T25-0.1.129/README.md)。いずれも既存115件と別に実施。
+
+## 0.1.130〜133の実機報告に対する回帰検査
+
+[計測条件・結果・出典](feedback-133.md)。ビルド後に `node tests/touch-return.mjs` で再接触、射撃の継続、倍率ボタンの短押し・長押し、描画機会の選択を確認する。`node tests/t23.mjs --t24` では従来の全状態に対し接眼筒の表示区間も検査する。可変倍率と補助照準を併用する構成は、主照準だけの巡回と各倍率からの補助照準往復をADS・非ADSの両方で照合する。
 
 @@@@ FILE tests/aim-40.mjs text 9482
 // 当て直しの時刻境界と、同じ角度に対するWebGLの投影誤差を別々に測る。
@@ -46966,6 +47128,176 @@ try {
     "errors": 0
   }
 }
+@@@@ FILE tests/baselines/T25-0.1.129/README.md text 9108
+# T25　一人称の手・体・姿勢
+
+旧版は wip `af7451d`（0.1.128、ビルド `c3c28ecc07`）。変更版は 0.1.129、COMPAT 9、ビルド `d20bcfa686`。画面内の持ち方と本人表示だけを変更した。参考は [DESIGN.md の手の持ち方](../../../DESIGN.md#L420)、[自分の体の表示](../../../DESIGN.md#L576) と旧版の同一構成。報告の元写真は本人も所持していない。写真と同じ事象か、銃・姿勢がどれかは未確認。外部作品を意匠の基準には使用していない。
+
+## 点検単位
+
+| 区分 | 銃 | 照準・切替 | 握りを含む組み合わせ | 銃口・側面・弾倉も含む組み合わせ |
+|---|---:|---:|---:|---:|
+| LOADOUT | 35 | 874 | 4,250 | 587,877 |
+| 選択外の手持ち銃 | 22 | 110 | 421 | 55,743 |
+| 合計 | 57 | 984 | 4,671 | 643,620 |
+
+- T23と同じカタログから、銃・主照準・拡大鏡・補助照準・切替番号・握り・銃口・側面・弾倉を列挙。`makeWeapon` で意図した組み合わせになることを全件検査。ストック・仕上げは現行LOADOUTの変更項目に含まれない。車載専用6種は手持ち銃に数えず、該当車種の席で本人の腕と装備の出し分けを検査。
+- 握りと照準の座標を共有するものをまとめ、実際の `ViewModel.update` と `draw` が送る頂点・行列・三角形を取得する。銃口と側面は組で、交換弾倉と延長筒は別に生成。基礎形状と握りの座標が変わらないことを照合し、追加分は本体または弾倉と同じ行列で近平面を検査。別パーツを同時に装着した全件の個別画像ではない。
+- 全4,671通りで腰だめ、歩行、しゃがみ、伏せ、跳躍、銃下げ、走行、引きずり、発砲、ADS発砲、ADS 5％刻み、銃床攻撃、収納、取り出し、弾倉整理、再装填を採取。適用できる銃では二脚、ポンプ、ボルト、盾、短銃の走り始めと停止、レンズ内拡大表示（武器画角45・54・70度）も採取。
+- 銃の握りと独立した動作・装備は共通検査。28動作各4点、押す・拾う、水泳20点、長物5種、投てき・治療・補給・修理・双眼鏡・大ハンマー・C4・地雷の16種、近接5種の通常・即時・とどめ各41点、ダウン・死亡。包帯や設置物などは操作時の手を検査。スプレーとケミライトに専用の手持ち形状はなく、予備テーザーの銃は選択外に計上。
+- Chromiumの射撃場、844×390、低画質、seed 3。57丁の全グリップ140組で腰だめとADSの280枚、M4A1を起点に11場面を撮影。手・腕の描画命令、本人用の非表示設定、装備の二重描画、GLエラーを自動確認。画像の目視は代表例に限定。
+- 歩兵は6兵科×立・しゃがみ・伏せ×上下4方向×左右・正面×体表示2種。車両は9車種48席×視点指定2種×体表示2種×上下2方向。座席によって視点指定が無効な場合も本来の視点で判定。通常のカメラと描画準備を通し、本人の可視メッシュは骨行列適用後に世界側の近平面（80 mm）を検査する。本人が非表示の席・姿勢は描画の抑止を確認する。
+
+## 判定と修正
+
+[銃別集計](guns.csv) の before は旧版、after は変更版。failed は1件以上の検出がある姿勢の数。複数の検出は重複する。握りの位置は意図しない突出を検知するための幾何検査で、旧版の全警告が画面で見えるとは限らない。
+
+| 記号 | 判定 | 変更点 |
+|---|---|---|
+| opposite / axis | 手のひら中心／中心を通る長軸の端が、銃の反対側に出る。Rは右、Lは左 | 以前は握りを手首の位置にして前腕の向きに手を伸ばしていた。握り方別に手首を外・後方へずらし、握るときは手の長軸を銃身に合わせる |
+| reach / lateral | 握りに対して前後42 mm（手のひら半長）超、または横断面で48 mm超。計算誤差は0.01 mm | 遠い前床では手を引き戻す代わりに届かない分だけ肩を出す。ポンプの移動分を含める |
+| release / jump | 短銃の片手保持・盾で左手が握りから80 mm未満。60 Hzで走行に入り停止する間に1こまで左手が手のひら1枚分（84 mm）超移動 | 走行の重み0.5で瞬時に切り替わっていたため、手を離す量と向きを連続的に変える。装填・ボルト・道具操作は手を離す側を握りに固定しない |
+| sight:arms | ADS中心線が手・袖を横切る | 握りの位置・向きの修正で解消 |
+| near | 描画面と近平面（10 mm）の交線が画面内を通る。武器画角70度・画面比932/430までの矩形で検査 | 横の補助照準・横に倒す拡大鏡で接眼部の後端が近すぎるときだけ、視線方向に構えを前へ出す。軸上で25 mmを確保 |
+| bandRoll | 本人の非表示の腕にも包帯を生成していた | 一人称の腕に描くときは、他の装備と同じく本人の体側の巻きを抑止。他人から見える巻きは維持 |
+
+## 再現手順
+
+リポジトリ直下で実行。Chromiumの準備は [試験の説明](../../README.md) に従う。旧版検査は異常を記録した場合に終了コード1になる。中断して結果がない場合は比較を進めない。
+
+```sh
+D=test-results/T25
+mkdir -p "$D/ref/tests"
+git archive af7451d src package.json tests/t23-catalog.mjs | tar -x -C "$D/ref"
+cp tests/t25.mjs tests/t25-mesh.mjs "$D/ref/tests/"
+node "$D/ref/tests/t25.mjs" "$D/before"
+node tests/t25.mjs "$D/mesh"
+node tests/t25-report.mjs "$D/before" "$D/mesh" "$D/tables"
+node tools/build.mjs
+node tests/t25-browser.mjs "$D/browser"
+```
+
+`tables/mapping.csv.gz` は全組み合わせ、`grips.csv` は握り別。各版の `poses.json` は姿勢ごとの指摘、腰だめとADSの右・左の順に握り基準の差（左・上・前 mm、銃身との角度°）を記録。`hidden` はスコープ像等に切り替えて手を描かない状態。`equipment.json` は共通動作、`photos.json` は画像、本人と席の結果。
+
+## 実測と限界
+
+- 同じ257,401点（現行232,417、選択外23,816、共通1,168）で比較。うち6,458点はスコープ像・双眼鏡・ダウン・死亡などで一人称モデルが描画されないことを確認。旧版の幾何検査で少なくとも1項目を検出した姿勢は249,371点。新版は0点。接触が必要な指と握りのかみ合わせや、画面に入らない銃床の位置は不具合に数えていない。
+- MP5標準・アイアンADSでは左の手のひらが銃の中心線より右16.46 mm、長軸と銃身の角度47.92度。修正後は左12.05 mm、0.00度。旧版で照準右下に斜めに出る手が修正後は出ない。短銃型34構成の走行開始・停止で左手が1こまで動いた最大値は311.91→79.43 mm、84 mm超は68→0点。
+- 近平面の交差はTavor・AT308の補助照準38構成94点、倒した6倍拡大鏡123構成219点からそれぞれ0点。手・袖の中心遮りは scarh のアイアン（握りなし・二脚）と選択外 sawedoff のアイアンの3構成4点から0点。包帯の重複は撮影した1場面で1→0件。
+- 試験作成中、包帯時にも銃を要求し旧版の撮影が一度中断した。両手作業は銃を吊るため、銃なしと腕の描画を検査して取り直した。選択外の短銃型2丁の走行と引きずりで4点を両手保持と誤判定。さらに走り始め1・2こま目の計68点で、左手を離し終えた条件を適用していた。短銃型は移行前後の両手保持、移行中の連続性、走行中の片手保持に分けて両版を再測定した。既存試験への変更はない。
+- 未点検は定義した構成の列挙・点検対応で0件。画像の内訳は57丁×各握りの140組を1照準状態ずつ撮影。残り4,531組の個別撮影は未実施。銃口・側面・弾倉の全組み合わせを1構成1枚で比較すると643,480構成は個別撮影なし。両者は集計単位が異なり重複する。手を離す動作中は手の位置の握り判定を行わない。連続時間の全瞬間、任意の複合操作・地形・体格や着せ替え、車内物との全接触、実機での見た目は保証範囲外。元写真1件とiPhone実機の照合は未実施。
+
+## 既存試験
+
+[新旧集計](summary.json)。配布コードのコミットは `d6a1a38`。
+
+- 全体試験初回は環境の再起動でSP-019まで19件合格後に中断、完走扱いに含めない。再開後に先頭から実行し、全体115/115・単体381/381合格。32対32は2.44 ms、64対64は5.08 ms。SP-079は現行走行14,193.4 ms・130ステップ・11.749 mで席移動・降車も合格。別集計の旧2,200 ms条件は最終観測2,046.2 ms・21ステップ・0.340 mで不合格。SP-068の旧実時間2条件は合格。
+
+@@@@ FILE tests/baselines/T25-0.1.129/guns.csv base64 4953
+Z3JvdXAsaWQscmlncyx2YXJpYW50cyxzYW1wbGVzLGJlZm9yZV9mbGFncyxiZWZvcmVfZmFpbGVkLGFmdGVyX2ZsYWdzLGFmdGVyX2ZhaWxlZAptb3VudCxtMmhiLDAsMCwwLHNlYXQsLHNlYXQsCm1vdW50LG0yNDIsMCwwLDAsc2VhdCwsc2VhdCwKbW91bnQsa3BiMzAsMCwwLDAsc2VhdCwsc2VhdCwKbW91bnQsbTY4LDAsMCwwLHNlYXQsLHNlYXQsCm1vdW50LHQxMjUsMCwwLDAsc2VhdCwsc2VhdCwKbW91bnQsa29yZCwwLDAsMCxzZWF0LCxzZWF0LApsb2Fkb3V0LG1rMTgsMzQyLDUwMjc0LDE4NjY5LGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG5lYXI6ZmxpcHxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwxODIxMyxPSywwCmxvYWRvdXQsaGs0MTYsNDA4LDU5OTc2LDIyMTk2LGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG5lYXI6ZmxpcHxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwyMTU4OCxPSywwCmxvYWRvdXQsZzM2Yyw2MCw4ODIwLDMyMjYsYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMzE1MCxPSywwCmxvYWRvdXQsc2NhcmwsMzQyLDUwMjc0LDE4NjY5LGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG5lYXI6ZmxpcHxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwxODIxMyxPSywwCnJlc2VydmUsc2E1OCwzNDIsNTAyNzQsMTg2NjksYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8bmVhcjpmbGlwfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDE4MjEzLE9LLDAKbG9hZG91dCxtNGExLDQwOCw3OTk2OCwyMjE5NixheGlzOkx8YXhpczpSfGxhdGVyYWw6THxuZWFyOmZsaXB8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMjE1ODgsT0ssMApsb2Fkb3V0LG1jeCwzNDIsNTAyNzQsMTg2NjksYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8bmVhcjpmbGlwfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDE4MjEzLE9LLDAKbG9hZG91dCxhdWcsNjgsOTk5NiwzNjg4LGF4aXM6THxheGlzOlJ8bmVhcjpmbGlwfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UiwzNTkyLE9LLDAKbG9hZG91dCx0YXZvciw0MDgsNTk5NzYsMjIxOTYsYXhpczpMfGF4aXM6UnxuZWFyOmJvZHl8bmVhcjpmbGlwfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDIxNTg4LE9LLDAKbG9hZG91dCxzY2FyaCw0NTAsNjYxNTAsMjQzMDMsYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8bmVhcjpmbGlwfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMfHNpZ2h0OmFybXMsMjM2MTksT0ssMApsb2Fkb3V0LGhrNDE3LDQ1MCw2NjE1MCwyNDMwMyxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxuZWFyOmZsaXB8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMjM2MTksT0ssMApsb2Fkb3V0LGF0MzA4LDgyLDM0NDQsNTA0MSxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxuZWFyOmJvZHl8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsNDg1MixPSywwCmxvYWRvdXQsbXA1LDI1LDMxNTAsMTI5NSxheGlzOkx8YXhpczpSfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDEyODAsT0ssMApyZXNlcnZlLG1wNXNkLDUsMTA1LDI1OSxheGlzOkx8YXhpczpSfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDI1NixPSywwCmxvYWRvdXQsdW1wNDUsMTAwLDEwNTAwLDU0MDUsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw1MzE1LE9LLDAKbG9hZG91dCxtcHgsMTAwLDEyNjAwLDU0MDUsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw1MzE1LE9LLDAKbG9hZG91dCxtcDcsNSwzNTAsMjU5LGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSLDI1NixPSywwCmxvYWRvdXQsdmVjdG9yLDEwMCwxMDUwMCw1NDA1LGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsNTMxNSxPSywwCnJlc2VydmUsbXA1ayw1LDYzMCwyNTksYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlIsMjU2LE9LLDAKcmVzZXJ2ZSxtcDksNSw0MjAsMjU5LGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSLDI1NixPSywwCnJlc2VydmUsZXZvMywyNSwzMTUwLDEyOTUsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwxMjgwLE9LLDAKbG9hZG91dCxtNHN1cGVyLDMsODQsMTUwLGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDE1MCxPSywwCnJlc2VydmUscjg3MCwzLDg0LDE3NyxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwxNzcsT0ssMApyZXNlcnZlLGtzZyw5LDEyNiw1MzEsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw1MzEsT0ssMApsb2Fkb3V0LHNhaWdhLDMsODQsMTUwLGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDE1MCxPSywwCnJlc2VydmUsc3BhczEyLDMsODQsMTc3LGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDE3NyxPSywwCnJlc2VydmUsYmVhbiwxLDEsNTksYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsNTksT0ssMApyZXNlcnZlLHBlcHBlcmJhbGwsMSwxLDUwLGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsNTAsT0ssMApsb2Fkb3V0LGcxNywzLDE2OCwzNDIsYXhpczpMfGF4aXM6UnxqdW1wOkx8b3Bwb3NpdGU6UnxyZWFjaDpSLDMwNixPSywwCnJlc2VydmUsbTQ1YTEsMywxMjYsMzQyLGF4aXM6THxheGlzOlJ8anVtcDpMfG9wcG9zaXRlOlJ8cmVhY2g6UiwzMDYsT0ssMApyZXNlcnZlLHVzcCwzLDEyNiwzNDIsYXhpczpMfGF4aXM6UnxqdW1wOkx8b3Bwb3NpdGU6UnxyZWFjaDpSLDMwNixPSywwCnJlc2VydmUsZml2ZXNldmVuLDMsMTI2LDM0MixheGlzOkx8YXhpczpSfGp1bXA6THxvcHBvc2l0ZTpSfHJlYWNoOlIsMzA2LE9LLDAKcmVzZXJ2ZSxweXRob24sMSwxLDExNCxheGlzOkx8YXhpczpSfGp1bXA6THxvcHBvc2l0ZTpSfHJlYWNoOlIsMTAyLE9LLDAKbG9hZG91dCxtMTcsMywxNjgsMzQyLGF4aXM6THxheGlzOlJ8anVtcDpMfG9wcG9zaXRlOlJ8cmVhY2g6UiwzMDYsT0ssMApsb2Fkb3V0LGcxOSwzLDE2OCwzNDIsYXhpczpMfGF4aXM6UnxqdW1wOkx8b3Bwb3NpdGU6UnxyZWFjaDpSLDMwNixPSywwCmxvYWRvdXQsbTkyLDMsMTY4LDM0MixheGlzOkx8YXhpczpSfGp1bXA6THxvcHBvc2l0ZTpSfHJlYWNoOlIsMzA2LE9LLDAKbG9hZG91dCxkZWFnbGUsMywzLDM0MixheGlzOkx8YXhpczpSfGp1bXA6THxvcHBvc2l0ZTpSfHJlYWNoOlIsMzA5LE9LLDAKcmVzZXJ2ZSx0YXNlciwxLDEsMTExLGF4aXM6THxheGlzOlJ8anVtcDpMfG9wcG9zaXRlOlIsOTcsT0ssMApsb2Fkb3V0LGFrbSwyLDI5NCwxMDksYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMTA2LE9LLDAKbG9hZG91dCxha3M3NHUsMiwyOTQsMTA5LGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMTA2LE9LLDAKbG9hZG91dCxnMywxMzgsMjAyODYsNzM1NSxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw3MTI3LE9LLDAKbG9hZG91dCxza3MsMSw0OSw1MCxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw1MCxPSywwCmxvYWRvdXQsbWluaTE0LDEsMTQ3LDUwLGF4aXM6THxheGlzOlJ8bGF0ZXJhbDpMfG9wcG9zaXRlOkx8b3Bwb3NpdGU6UnxyZWFjaDpMLDUwLE9LLDAKbG9hZG91dCx2ejU4LDQ1LDY2MTUsMjQ3NSxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCwyNDAzLE9LLDAKbG9hZG91dCxycGssMiw5OCwxMDksYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMTA2LE9LLDAKbG9hZG91dCxtMjQ5LDM0MiwxNjc1OCwxODY2OSxheGlzOkx8YXhpczpSfGxhdGVyYWw6THxuZWFyOmZsaXB8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMTgyMTMsT0ssMApsb2Fkb3V0LGJpem9uLDEsMzUsNTAsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlJ8cmVhY2g6TCw1MCxPSywwCnJlc2VydmUsc2tvcnBpb24sMSwxMDUsNTAsYXhpczpMfGF4aXM6UnxvcHBvc2l0ZTpMfG9wcG9zaXRlOlIsNTAsT0ssMApyZXNlcnZlLHV6aSwxLDQyLDUwLGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsNTAsT0ssMApyZXNlcnZlLHRlYzksMSwxOCwxMTEsYXhpczpMfGF4aXM6UnxqdW1wOkx8b3Bwb3NpdGU6UnxyZWFjaDpSLDk5LE9LLDAKcmVzZXJ2ZSxtYWMxMCwxLDcwLDUwLGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSLDUwLE9LLDAKbG9hZG91dCxwOTAsMSwzNSw1MCxheGlzOkx8YXhpczpSfG9wcG9zaXRlOkx8b3Bwb3NpdGU6Uiw1MCxPSywwCnJlc2VydmUsc2F3ZWRvZmYsMSwxLDUwLGF4aXM6THxheGlzOlJ8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHNpZ2h0OmFybXMsNTAsT0ssMApyZXNlcnZlLG01OTAsMyw4NCwxNzcsYXhpczpMfGF4aXM6UnxsYXRlcmFsOkx8b3Bwb3NpdGU6THxvcHBvc2l0ZTpSfHJlYWNoOkwsMTc3LE9LLDAKcmVzZXJ2ZSxnMTgsMywxNjgsMzQyLGF4aXM6THxheGlzOlJ8anVtcDpMfG9wcG9zaXRlOlJ8cmVhY2g6UiwzMDYsT0ssMApsb2Fkb3V0LG0xOTExLDMsMTgsMzQyLGF4aXM6THxheGlzOlJ8anVtcDpMfG9wcG9zaXRlOlJ8cmVhY2g6UiwzMDYsT0ssMApsb2Fkb3V0LG1ha2Fyb3YsMSwzLDExNCxheGlzOkx8YXhpczpSfGp1bXA6THxvcHBvc2l0ZTpSfHJlYWNoOlIsMTAxLE9LLDAK
+@@@@ FILE tests/baselines/T25-0.1.129/summary.json text 1772
+{
+  "0.1.128": {
+    "VERSION": "0.1.128",
+    "COMPAT": 9,
+    "groups": {
+      "loadout": {
+        "states": 874,
+        "variants": 587877,
+        "rigs": 4250,
+        "affected": 4250,
+        "gripCases": 4250
+      },
+      "reserve": {
+        "states": 110,
+        "variants": 55743,
+        "rigs": 421,
+        "affected": 421,
+        "gripCases": 421
+      }
+    },
+    "poses": 257401,
+    "hidden": 6458,
+    "failures": 249371,
+    "fails": {
+      "opposite:R": 230462,
+      "axis:R": 248560,
+      "reach:L": 63137,
+      "axis:L": 135477,
+      "opposite:L": 105963,
+      "lateral:L": 9316,
+      "near:flip": 219,
+      "near:body": 94,
+      "sight:arms": 4,
+      "reach:R": 33,
+      "jump:L": 68
+    },
+    "maxSprintStepMm": 311.91,
+    "mp5IronAdsMmDeg": [
+      [
+        17.48,
+        30.29,
+        -1.4,
+        92.3
+      ],
+      [
+        -16.46,
+        20.1,
+        23.46,
+        47.92
+      ]
+    ]
+  },
+  "0.1.129": {
+    "VERSION": "0.1.129",
+    "COMPAT": 9,
+    "groups": {
+      "loadout": {
+        "states": 874,
+        "variants": 587877,
+        "rigs": 4250,
+        "affected": 0,
+        "gripCases": 0
+      },
+      "reserve": {
+        "states": 110,
+        "variants": 55743,
+        "rigs": 421,
+        "affected": 0,
+        "gripCases": 0
+      }
+    },
+    "poses": 257401,
+    "hidden": 6458,
+    "failures": 0,
+    "fails": {},
+    "maxSprintStepMm": 79.43,
+    "mp5IronAdsMmDeg": [
+      [
+        -32.84,
+        3.28,
+        -17,
+        0
+      ],
+      [
+        12.05,
+        -18.41,
+        -17,
+        0
+      ]
+    ]
+  },
+  "browser": {
+    "version": "0.1.129",
+    "compat": 9,
+    "hash": "d20bcfa686",
+    "captures": 291,
+    "infantry": 432,
+    "seats": 384,
+    "errors": []
+  }
+}
+
 @@@@ FILE tests/cases.md text 16504
 # 既存115件とT03の対応表
 
@@ -47090,6 +47422,103 @@ try {
 | 113 | SP-113 | 起動 | テスト中にブラウザのエラーが出ない |  |
 | 114 | SP-114 | アプリ版 | アプリ版のページもタイトルまで動く（題名は STRONGPOINT） |  |
 | 115 | SP-115 | 保存 | 古い版の保存から上がる（視野角は横の角度へ直す・名前と記録は残る・遊びかけの保存は捨てる） |  |
+
+@@@@ FILE tests/feedback-133.md text 13409
+# ホーム画面版の入力と照準・分隊表示の確認
+
+2026-12-21 JST。基準は wip `c07bbf3`（0.1.129）。配布候補は `4b0704c`（0.1.133、COMPAT 9、ビルド `5c1f27c286`）。mainには未反映。今回のエイム報告で分かっているのはホーム画面版での発生まで。実機の版番号、FPS、入力時系列は不明。
+
+## 再タッチ、微小移動、タッチ切れ
+
+0.1.121 の `f12e7ba` から今回の基準まで、`input.js`、`lookres.js`、`Match._look`、`App.loop` の該当処理に変更なし。0.1.130〜132も感度と補間を変更していない。次の条件で現象を再現した。本人の端末で同じ経路が動いたかは未確認。
+
+- 最後に指を動かした後、描画で取り出しきれなかった変位を離した後も複数フレームに配分していた。右へ1pxずつ2回動かし、2回目の0.25ms後に読み、0.5ms後に離した。次の読み取りに残っている量は+0.575px。旧版では+0.075pxしか出ず、次の接触の−0.01pxに+0.5pxが混入して**+0.49px**。修正後は離した後の読み取りで+0.575px、次の接触で**−0.01px**。動いている他の指の履歴は閉じない。最終移動と解除が同時に来たときは最後の一歩も補間する。描画を一度も挟まない離し・当て直しは両方の実移動が合算される。前の移動を捨てて新しい指だけに合わせる処理はしない。
+- 接触が整数座標、移動が小数座標の場合、最初の差に丸め誤差が丸ごと入る。Pointer と Touch が同時刻で、各軸の差が1px未満の一意の接触なら小数で起点を補う。移動では同じ接触番号かつ同時刻の場合だけ、整数の軸に差分を補う。個別の小数点は優先し、別時刻の移動や予測値を足さない。両方整数の場合は失われた小数を復元できない。
+- 同じ射撃ボタンに2本の指が触れたとき、一方の解除・OS取消で全体の保持が消えた。左右それぞれのボタンで最後の指まで保持する。右射撃で継続0/2→2/2、最終解除後の残留0/2。指を離した時にOSが送らなかった入力は未検証。
+
+### 再生試験
+
+`node tools/build.mjs` の後に `node tests/touch-return.mjs`。修正前は `52ac935` を別ディレクトリに展開し、同じ試験ファイルとその版のビルドを使用。Playwright Chromium。DOMイベント・時刻を合成し、実装の Input.take と Match._look を通す。補助とジャイロを試験内だけオフ、固定感度は既定値。FPS相当の周期は15・30・60・120、入力は±0.01・±0.125 CSS pxを16回、見回し領域と射撃、座標3経路、腰だめとADS 5倍率。各イベントで配信された実座標差と回転量を比較する。最後に余計な移動がないことも含め、1条件17回、全576条件。
+
+|座標の条件|修正前の一致|修正後の一致|初動の逆転|初動がゼロ|
+|---|---:|---:|---:|---:|
+|Pointerの小数のみで足りる|192/192|192/192|0→0|0→0|
+|整数の代表点と小数の個別移動点、Touchで起点を取得|0/192|192/192|192→0|0→0|
+|整数のPointer、小数のTouch|0/192|192/192|0→0|192→0|
+
+60fps相当、再接触の実位置500.75、代表点501、右へ0.01pxずつ。小数の個別移動点を使う場合の水平角変化（µrad）。右スワイプはゲーム座標で負。旧版の移動量は−0.24、+0.01、+0.01px。修正後は全て+0.01px。
+
+|照準|旧1回目|旧2〜3回目の各回|修正後1〜3回目の各回|
+|---|---:|---:|---:|
+|腰だめ|+1248|−52|−52|
+|1倍|+936|−39|−39|
+|6倍|+374.4|−15.6|−15.6|
+|15倍|+149.76|−6.24|−6.24|
+|20倍|+112.32|−4.68|−4.68|
+|40倍|+56.16|−2.34|−2.34|
+
+- 受け取った座標に対する修正後の最大角誤差は4.34×10⁻¹⁹ rad以下。Touchの座標自体が単精度のとき、狙い値0.01pxに対して0.010009765625、0.009979248046875、0.010009765625pxと届いた。入力端での誤差を別扱いとした。速度依存補正・感度・補助・ジャイロ、設定や保存キーは変更なし。
+- `node tests/aim-precision.mjs` は585/585と境界5/5。Chromiumの実タッチ注入でも0.125px刻み16点で計2px。`node tests/aim-recontact.mjs` は1,230/1,230と境界5/5。7.5・30・120px/sで各倍率の総回転差は4.49×10⁻¹²%以下。`node tests/aim-jitter.mjs` の18条件は停止・逆転ともに0。
+- **残件**。`node tests/aim-40.mjs` は前後とも終了1。回転総量・停止1,800/1,800、投影360/360。各フレームの変動5%未満は1,200/1,800（一定1,020/1,080、周期変更180/720）。120fps描画時の接触後17msで120→120Hz、17.001・18・24・80msで120→60Hz、17ms以上で60→120Hzの各ケースに残る。次の入力周期が確定する前の配分には限界があり、全条件で滑らかと判定できない。初動の逆転・無反応の検査とは分けて扱う。
+
+## 描画と操作の遅れ
+
+前フレームの実時刻から毎回期限を計算すると、長い間隔の後に短い間隔が来るたび短い側だけが落ちた。上限周期から次の期限を進める。1周期以上の遅れは取り戻そうとせず、停止や復帰時には期限をリセット。3msの許容、設定上限、経過時間、解像度制御の閾値は維持。縦持ちの入力変換では、既に画面に適用した回転原点を使用。座標変換240回のビューポート再取得は240→0。
+
+配布版のループに10秒分の描画機会を合成した結果。時刻のずれは奇数番にだけ加算。処理対象に選ばれた回数であり、実機の描画FPS・GPU負荷の実測とは別。
+
+|機会/秒|上限|時刻のずれ|修正前→後|
+|---:|---:|---:|---:|
+|60|60|0ms|600→600|
+|60|60|3.6ms|300→600|
+|120|120|3.2ms|600→1,200|
+|90|60|0ms|450→600|
+|120|60|0ms|600→600|
+|60|30|0ms|300→300|
+
+## 表示・倍率操作
+
+- **0.1.130**。拡大鏡の使用中は銃の外側の筒が非表示になり、通常のスコープ像からも除外されていた。元の3D窓とレティクルを残し、接眼筒を独立した層で描く。内側の陰影、滑り止め、調整部、蝶番、台座と薄暗い周辺視野を追加。ADSの0.7〜0.95で現れ、横へ倒すと消える。銃の投影だけを反射1.48、ホロ1.55、丸型1.98倍に調整し、世界の画角と弾道は維持。844×390のM4A1で窓の水平開口幅（左右の遮蔽までの距離の和から中心の重複1を除く）は反射3倍80→118、ホロ6倍50→78、丸型6倍57→112、倒したホロ42→42描画px。
+- **0.1.131**。本人の訂正に従い分隊残高は体力の上だけ。アイコン上下・内側に数字を重ねない。375×667のドミネーションで上部の制限時間・目標が折り返し、スコア帯と無線機が約2.25px重なっていた。狭い既定スコア帯のこの行だけ改行を防止。座標の変更なし。`node tests/t18-t19.mjs` で10画面、各20件、0から8桁・加点・消費・次のHUD更新・カスタム位置・無線機の絵を照合。
+- **0.1.132**。可変倍率と横・上の補助を併用する55構成165状態は、既存の編集可能な倍率ボタンで操作。短押しで主倍率のみ切替、360msの長押しで補助へ、もう一度長押しで同じ銃の元の倍率へ。補助中の短押しは倍率を変えない。PCはB。80・359msの短押し、360・510msの長押し、80msで取消の5件を確認。固定倍率と補助、ブースター、双眼鏡は従来の単押し。共有ID `zoom`、`call`、`i_vitals` を維持。許可のあった専用試験の重複残高・順送りだけを新仕様に合わせ、既存115件のID・期待値は変更なし。
+
+## 初回の指摘と再検証
+
+- T19の旧版は10画面中375×667で上記の重なり1件。変更途中に縦向き3条件で各20件の誤検出あり。画面を90度回しているときの上下比較をステージ基準に直すと重なり1件が残り、スコアの折返し対策後に解消。
+- 入力試験の初回は旧版で384/576不一致。初稿では理想座標とTouchが実際に渡す座標を区別せず、修正試作でも96/576不一致。実入力から算出した期待値で前後を測り直した。照合許容1×10⁻⁹ radは同じ。旧版の再測定用ディレクトリは初回に試験一覧ファイル不足で起動前に停止し、同一版の一覧を復元後に実行。
+- 初回の補間試作では、移動と解除が同時到着した最後の点まで一括反映し、aim-40の均一性が720/1,800に低下した。最後の移動を一度取り出すまでは補間するよう直し、元の1,200/1,800に戻した。
+
+## 調査資料
+
+調査日はいずれも2026-12-21 JST。照準の構造と分類を参考にした。ゲーム固有の絵や名称を転用せず、他ゲームの実際のボタン操作とは区別した。
+
+- BattleBit Remastered コミュニティ資料「[配件／瞄具／中距离／演示／Echo](https://github.com/WavesMan/BBR_wiki/blob/b1024850f8cc391372aa32590aa18fb106bc3364/配件/瞄具/中距离/演示/Echo.png)」。中距離照準の内縁の陰影と外周視野。拡大鏡そのものの実測ではない。
+- BattleBit Community Server API「[AttachmentType.cs](https://github.com/MrOkiDoki/BattleBit-Community-Server-API/blob/7ec9846687b970c2136fc98008224690898f11b2/BattleBitAPI/Common/Enums/AttachmentType.cs)」。主・上・斜めの装着区分。
+- Battlefield 4 関連のコミュニティ資料 BF4Intel「[MAGNIFIER 2X](https://github.com/ninetwozero/com.ninetwozero.bf4intel/blob/3b57ae48a6e581d9dddf066ebd29107ac1198158/BF4Intel/src/main/res/drawable/acc_magnifier.png)」「[weapon_accessory_strings.xml](https://github.com/ninetwozero/com.ninetwozero.bf4intel/blob/3b57ae48a6e581d9dddf066ebd29107ac1198158/BF4Intel/src/main/res/values/weapon_accessory_strings.xml)」。筒の段差・調整部・支持部、拡大鏡・斜め照準・可変倍率の区分。
+- W3C「[Pointer Events – Coalesced events](https://github.com/w3c/pointerevents/blob/gh-pages/index.html)」、WebKit「[PointerEvent.cpp](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/dom/PointerEvent.cpp)」。代表点と個別点の扱い、移動イベントの個別点の時系列を確認。本人のiOSの配信順序は未取得。
+
+## 最終ビルドの専用検査
+
+Chromium上で実行。照準と接触・HUDの専用試験は一部同時に実行したため、所要時間は性能値に使わない。全体試験は専用試験が終了してから単独実行。
+
+|コマンド|結果|
+|---|---|
+|`node tests/t23.mjs --t24`|現行35丁874/874、選択外110/110一致。4画質×10画面×ADS往復15点で現行524,400点、選択外66,000点。後付け3倍39・6倍30・一体型3倍11で接眼筒を確認し、折り畳みや他のサイトでの誤表示0。通常描画984画像で照準の有無を比較。選択肢8,815件、輪郭2,840件、誤り0。|
+|`node tests/t05.mjs`|3D描画あり。2〜5本指48/48系列、396/396イベント、消失・残留・二重発火0。|
+|`node tests/t07.mjs`|画面端・指の交差・OS取消など26/26、106観測点。|
+|`node tests/t18-t19.mjs`|10画面200/200、分隊ポイントと要請ボタンの指摘0。|
+|`node tests/t21.mjs`|10画面＋追加安全領域8条件、エラー0。|
+|`node tests/t83.mjs`|84項目×10画面で画面外・重なり0。期待中心との差は最大0.02244 CSS px以下。再起動前後の中心差・大きさ差は0px。通信0件。|
+
+照準の全カスタム587,877状態で構成、倍率、ADS遷移・切替を検査し不一致0。照準以外の部品だけが異なる587,003状態はT23時の本人指定どおり個別描画未実行。専用試験の全件一致とiPhoneでの見え方・操作感の確認は区別する。
+
+## 全体試験と実機での次の確認
+
+2026-12-21 16:26:36〜16:47:41 JST、`node tests/run_all.mjs`。Node 24.22.3、Playwright 1.62.1、Chromium 156.0.8078.79。初回115/115、単体381/381、終了0。SP-022・023の1ステップは3.18・6.78ms。SP-114はアプリ版のタイトルに「互換9 · v0.1.133」を確認。
+
+旧実時間条件の別集計は**2件不合格**。SP-068は押下後250ms指定で294.4ms、0ステップ。移動後100ms指定は106.6ms、4ステップで合格。SP-079は2,200ms以内の最終観測で2,145.9ms、17ステップ、0.225m。現行判定では下投げ成立、走行は17,946.1ms、129ステップ、11.582mで席移動と降車も成立した。再試験による置換なし。
+
+iPhone 17 Proのホーム画面版では、版番号とFPSが分かる録画で、腰だめ・1・6・15・20・40倍の微小な左右往復、離して反対に動かす初動、射撃しながらの指の交差、端末回転、低FPS時の追従を確認する。普段の設定と、補助・ジャイロを一時的にオフにした比較は分ける。3倍・6倍の筒と赤点、等倍への復帰、可変倍率の各段から補助へ往復、0と加点・消費後の体力欄も確認する。未公開のため、現在のmainではこの差分は検証できない。
 
 @@@@ FILE tests/lib/browser.mjs text 4873
 // テスト用のブラウザ。ビルドしたページを開き、フォントは手元の同じ字幅のものに差し替える。
@@ -52701,7 +53130,7 @@ try {
   if (report.runs.some(r => r.errors.length)) process.exitCode = 1;
 } finally { save(); await env.close(); }
 
-@@@@ FILE tests/t18-t19.mjs text 12739
+@@@@ FILE tests/t18-t19.mjs text 13012
 // T18・T19。配布版の実HUDに、1回の更新ごとに異なる対象・残高を渡す。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52805,7 +53234,7 @@ async function measure({ size, icon }) {
     if (delta) g._events([{ e: 'sqp', team: p.team, sq: p.squad, n, pts: delta }]);
     g._hud(0);
     const value = String(m.sqp[key] ?? 0), actual = lb.textContent, total = vitals.querySelector('b').textContent;
-    const r = box(lb), rect = box(btn), overlaps = [];
+    const r = box(vitals), rect = box(btn), overlaps = [];
     if (eligible) {
       for (const e of hud.root.querySelectorAll('.hb:not([data-btn="call"]), .hud-obj .wb, .hud-compass, .hud-mm, .hud-squad .sq, .hud-feed > *')) {
         if (!visible(e)) continue;
@@ -52816,11 +53245,12 @@ async function measure({ size, icon }) {
       if (intersects(r, box(svg))) overlaps.push('icon');
       if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) overlaps.push('viewport');
     }
-    const fontPx = parseFloat(getComputedStyle(lb).fontSize);
-    const ok = (eligible ? visible(lb) && fontPx >= 11 && actual === value && visible(svg) && svg.innerHTML === expectedSvg.innerHTML &&
+    const fontPx = parseFloat(getComputedStyle(vitals.querySelector('b')).fontSize);
+    const ok = (eligible ? visible(svg) && svg.innerHTML === expectedSvg.innerHTML &&
       ['x', 'y', 'width', 'height'].every(k => rect[k] === anchor[k]) : !visible(btn) && actual === '') &&
-      visible(vitals) && total === value && !overlaps.length;
-    points.push({ name, value, actual, total, fontPx, visible: visible(lb), overlaps, ok });
+      !visible(lb) && actual === '' && btn.textContent.trim() === '' &&
+      visible(vitals) && fontPx >= 11 && total === value && (hud.stage.rotated ? r.left >= box(hud.info.vitals.querySelector('.hp')).right - 1 : r.bottom <= box(hud.info.vitals.querySelector('.hp')).top + 1) && !overlaps.length;
+    points.push({ radio:rect, score:box(hud.info.obj.querySelector('.wb')), name, value, actual, total, fontPx, visible: visible(lb), overlaps, ok });
     if (!ok) errors.push('T19 ' + name + ' ' + overlaps.join('/'));
   }
   checkPoints('zero', null);
@@ -53138,7 +53568,7 @@ try {
   await env.close();
 }
 
-@@@@ FILE tests/t21.mjs text 17298
+@@@@ FILE tests/t21.mjs text 17204
 // T21。端末側の安全領域と実際の表示位置をステージ側の計算から独立に照合。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53211,7 +53641,6 @@ function audit({ size, screen }) {
       add(e, id, !e.classList.contains('hb-wpn'));
       add(e.querySelector('.ct'), id + '.count', true);
     }
-    add(hud.btn.call.querySelector('.lb'), 'call.points');
     add(hud.info.minimap, 'map', true);
     add(hud.stickEl, 'stick', true);
     for (const [id, selector] of Object.entries({ score: '.hud-obj .wb', compass: '.hud-compass', hp: '.hud-vitals .hp',
@@ -53219,9 +53648,9 @@ function audit({ size, screen }) {
       add(hud.root.querySelector(selector), id);
     }
     const required = ['fire','fireL','nade.count','gad.count','heal.count','ads','reload','crouch','vault','melee','leanL','leanR','nade','heal','gad','fmode','light','pause',
-      'spot','comm','rally','call','call.points','wpn1','wpn2','map','stick','score','compass','hp','points','ammo.mode','ammo.count','ammo.mags'];
+      'spot','comm','rally','call','wpn1','wpn2','map','stick','score','compass','hp','points','ammo.mode','ammo.count','ammo.mags'];
     for (const id of required) if (!items.some(e => e.id === id)) issues.push(['missing', id]);
-    if (hud.btn.call.querySelector('.lb').textContent !== '1234567' || hud.info.vitals.querySelector('.sqp b').textContent !== '1234567')
+    if (hud.btn.call.textContent.trim() !== '' || hud.info.vitals.querySelector('.sqp b').textContent !== '1234567')
       issues.push(['missing', 'points value']);
   }
   // 操作部と文字の実表示範囲。スクロール先の未表示部分はスクロール枠との交差で判定する。
@@ -53818,7 +54247,7 @@ try {
   rmSync(tmp, { recursive: true, force: true });
 }
 
-@@@@ FILE tests/t23-catalog.mjs text 6192
+@@@@ FILE tests/t23-catalog.mjs text 6756
 // T23。照準の状態キーは銃・主照準・拡大鏡・補助照準・切替番号。装備可能な兵科を併記する。
 import assert from 'node:assert/strict';
 import { createWriteStream } from 'node:fs';
@@ -53856,22 +54285,41 @@ function exercise(gun,wi,modes,only=null) {
   a.warCls=gun.classes[0]||'assault';
   const step = (ads,cycle=false) => {
     S.t++;
-    stepWeapon(S,ground,a,{ads,act:cycle?[{a:'zoom'}]:[]},S.dt,[]);
+    stepWeapon(S,ground,a,{ads,act:cycle?[{a:'zoom',aux:cycle==='aux'}]:[]},S.dt,[]);
   };
   const trace=[];
+  const last=modes.length-1, split=last>1 && !!modes[last].cant;
+  function cycle(ads,i) {
+    step(ads,true);
+    if (!split) return (wi.zi||0)===(i+1)%modes.length;
+    if (i===last) {
+      const kept=wi.zi===last;
+      step(ads,'aux');
+      return kept && wi.zi===last-1;
+    }
+    const next=wi.zi===(i+1)%last;
+    wi.zi=i;
+    step(ads,'aux');
+    const out=wi.zi===last && opticOf(wi).cant===wi.att.cant;
+    step(ads,'aux');
+    return next && out && wi.zi===i && opticOf(wi).zoom===modes[i].zoom;
+  }
   for (const [i,m] of modes.entries()) {
     if (only!==null && i!==only) continue;
+    if (split) {
+      wi.zi=Math.min(i,last-1);
+      if (i===last) step(false,'aux');
+    }
     let up=0,down=0;
     while (a.ads<1 && up<90) {step(true);up++;}
     const o=opticOf(wi);
     const entered = a.ads===1 && wi.zi===i && o.zoom===m.zoom && o.kind===m.kind;
-    step(true,true);
-    const cycled = (wi.zi||0)===(i+1)%modes.length;
+    const cycled=cycle(true,i);
     wi.zi=i;
     while (a.ads>0 && down<90) {step(false);down++;}
     const left=a.ads===0;
-    step(false,true);
-    trace.push({up,down,ok:entered && left && cycled && (wi.zi||0)===(i+1)%modes.length});
+    const hip=cycle(false,i);
+    trace.push({up,down,ok:entered && left && cycled && hip});
   }
   return trace;
 }
@@ -53996,7 +54444,7 @@ get('prev').onclick=()=>{offset-=per;render()};get('next').onclick=()=>{offset+=
 </script></html>`);
 }
 
-@@@@ FILE tests/t23-page.mjs text 5910
+@@@@ FILE tests/t23-page.mjs text 6005
 // 射撃場での計測。配布物の Match、Hud、ViewModel を使用。ページを閉じれば計器も消える。
 export async function install({rows,phases}) {
   const {m4lookAt,m4persp,m4mul} = await import('/src/render/math.js');
@@ -54095,7 +54543,7 @@ export async function install({rows,phases}) {
       switchable:!h.btn.zoom.classList.contains('na')
     };
     const rays=probe(info);
-    const trace=[],models=[];
+    const trace=[],models=[],eyepiece=[];
     const scoped=!!vm.scoped, boostIn=!!vm.boostIn;
     const options={pip:!!g._pipMode,vmFov:frame.vm.fov,aspect:r.canvas.width/r.canvas.height};
     const reticle=h.reticle.className, scope=h.scope.className;
@@ -54106,9 +54554,10 @@ export async function install({rows,phases}) {
       models.push(!vm.on?'-':vm.scoped?'S':vm.boostIn?'B':'V');
       g._hud(0);
       trace.push(observe());
+      eyepiece.push(h.booster && shown(h.booster)?1:0);
     }
     const full=trace[phases.indexOf(1)];
-    return {...info,key:row.key,reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
+    return {...info,key:row.key,eyepiece:eyepiece.join(''),reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
       base:P.optic?.kind||'',aux:!!P.cant,flip:!!vm.gm.flip,boostIn,models:models.join(''),
       scoped,thermal:!!frame.post.thermal};
   }
@@ -54311,7 +54760,7 @@ akm、aks74u、rpk の side3 は2.8倍になり、山形と丸枠が出ない。
 - `run-85EXhM` は3丁・112状態・1条件だけの予備確認。全件の結果には加算していない。全パーツ動作試験の準備時に二脚の足場判定でテスト用の地形が未設定のため停止。試験側に平地を渡してから全件を測定した。
 - `run-6rqu88` は38条件終了後の環境切替で中断し、同じビルドで残り2条件・基準画像・全パーツ動作を実行。再開時にメタデータへ描画バッファ寸法が反映されなかったため、再開処理を直してカスタム画質のiPad横とPCを再測定した。両条件とも984状態のJSONは記録済みの初回と完全一致。画像の差分値も保持。全体試験の初回不合格と単独再試験の詳細は [HANDOFF.md](../HANDOFF.md) に記載。
 
-@@@@ FILE tests/t23.mjs text 8319
+@@@@ FILE tests/t23.mjs text 8745
 // T23。点検対象を先に確定。途中終了・部分実行した場合も未実行を母数から落とさない。
 import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
 import path from 'node:path';
@@ -54464,6 +54913,14 @@ try {
     const report=t24.verify(rows,seen,checked,options);
     if (!meta.menu) report.errors.push(['一覧','未点検']);
     else for (const item of meta.menu.errors) report.errors.push(['一覧',...item]);
+    // 既存の窓枠・レティクル検査とは独立に、接眼筒の出入りを全段階で確認。
+    for (const r of rows) {
+      const active=(r.integrated || r.boost!=='none') && r.index===0;
+      const trace=phases.map(a=>active && a>.7?1:0).join('');
+      for (const o of seen.get(r.key)||[]) {
+        if (o.eyepiece!==trace) report.errors.push(['接眼筒',r.key,o.cell,o.eyepiece,trace]);
+      }
+    }
     save('t24.json',report);
     summary.t24={choices:options.length,panels:meta.menu?.panels,items:meta.menu?.choices,
       loadoutChanges:report.changes.filter(([group])=>group==='loadout').length,
@@ -54699,6 +55156,549 @@ export async function optionMarkup(options) {
   }
   return {panels,choices,errors};
 }
+
+@@@@ FILE tests/t25-browser.mjs text 7949
+// 配布版の射撃場で同じ構えを再生。シミュレーションを止めた状態で通常描画する。
+import {launch,openPage,waitTitle,INIT} from './lib/browser.mjs';
+import {crosses} from './t25-mesh.mjs';
+import {guns} from './t23-catalog.mjs';
+import {makeWeapon} from '../src/engine/actor.js';
+import {WEAPONS,attachOptions} from '../src/engine/data/weapons.js';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const dir=process.argv[2]||'test-results/T25/browser';
+mkdirSync(dir,{recursive:true});
+const env=await launch(), records=[];
+try {
+  const {page,logs}=await openPage(env,'dist/claude/preview.html',{w:844,h:390,mobile:true,touch:true,init:INIT});
+  await waitTitle(page);
+  const build=await page.evaluate(()=>{__app._seed=()=>3;__app.startWar({wmode:'range'});return window.__BUILD});
+  console.log(build);
+  await page.waitForFunction(()=>__app.game?.p?.alive && __app.game.p.ws.st==='ready' && +getComputedStyle(document.querySelector('#fade')).opacity<0.05,null,{timeout:180000});
+  await page.evaluate(()=>{
+    const a=__app,g=a.game,p=g.p,vm=g.vm;
+    a.freeze=true;
+    Object.assign(a.settings,{minimap:false,autoRes:false,scale:1,quality:'low'});a.applySettings(false);
+    const render=g.r.render.bind(g.r);
+    let frame;
+    g.r.render=f=>{frame=f};
+    window.pose=({wi,slot,ads,st,t,act,fireK,sprint,spd,low,pitch,lean,body,gear,long})=>{
+      g.pitch=pitch;
+      Object.assign(p,{ads,st:0,act:act||null,fireK,sprint,spd,low,pitch,lean});
+      a.settings.fpBody=body;
+      p.inv.long=long||'none';
+      Object.assign(p.ws,{slot,gear,st,t,rd:1,sx:0,sy:0,rp:0,ry:0});
+      if(wi)p.inv.w[slot]=wi;
+      for(let i=0;i<2;i++) {vm.t=0;g._render(i?1/60:1.5,{})}
+      g._hud(0);render(frame);
+      const gl=g.r.gl;
+      if(gl.getError()||gl.isContextLost()||!vm.on)throw Error('描画失敗');
+      return {held:g.av.list.find(e=>e.a===p)?.held?.id,body:g.av.self?.hide,scoped:vm.scoped,gun:vm.gm?.g.wid,indices:vm.armN};
+    };
+  });
+  const photo=async(id,mode='hip',grip='none',sight='iron',opt={})=>{
+    const wi=makeWeapon({id,grip,sight,side:'none',...opt.att});
+    wi.zi=opt.zi||0;
+    const key=[id,grip,sight,mode].join('-');
+    const pose={wi,slot:WEAPONS[id].cat==='pistol'?1:0,ads:0,st:'ready',t:0,fireK:0,spd:0,sprint:false,low:0,pitch:0,lean:0,body:true,...opt};
+    const r=await page.evaluate(q=>window.pose(q),pose);
+    assert.ok(r.indices>0);
+    if(mode==='bandage')assert.equal(r.gun,undefined);
+    else if(pose.slot<2)assert.equal(r.gun,id);
+    assert.equal(wi.att.grip,grip);
+    assert.equal(wi.att.sight,sight);
+    await page.screenshot({path:dir+'/'+key+'.png'});
+    records.push({key,...r});
+    console.log(key);
+  };
+  for(const {id,group} of guns) if(group!=='mount'){
+    for (const grip of attachOptions(id).grip) {
+      const sight=grip!=='none' && attachOptions(id).sight.includes('srs')?'srs':attachOptions(id).sight.includes('iron')?'iron':attachOptions(id).sight[0];
+      await photo(id,'hip',grip,sight);
+      await photo(id,'ads',grip,sight,{ads:1});
+    }
+  }
+  for(const [mode,opt] of Object.entries({
+    reload:{st:'reload',t:.83},insert:{st:'reload',t:.29},fire:{fireK:1},sprint:{sprint:true,spd:5},
+    look:{pitch:-1.35},lean:{lean:1},low:{low:1},rpg:{slot:3,long:'rpg'},box:{slot:2,gear:'ammobig'},
+    repair:{slot:2,gear:'repair'},bandage:{act:{k:'bandage',dur:1,t:.5}}
+  })) await photo('m4a1',mode,'none','iron',opt);
+  await page.evaluate('window.crosses=('+crosses.toString()+')');
+  const {seats,infantry}=await page.evaluate(async()=>{
+    const {makeVehicle,vehEnter,VEH,seatView}=await import('/src/war/vehicles.js');
+    const {CLASSES}=await import('/src/war/classes.js');
+    const {m4lookAt}=await import('/src/render/math.js');
+    const a=__app,g=a.game,{p,S,vm,av}=g, origin=[p.x,p.z,p.yaw],out=[],infantry=[];
+    const gl=g.r.gl,cache=new Map(),viewMatrix=new Float64Array(16);
+    // 実際の頂点バッファに、本人表示用の骨行列を適用して世界の近平面を検査。
+    function bodyNear(me){
+      if(!me?.matsV)return false;
+      const {key}=me.L;
+      if(!cache.has(key)){
+        const m=av.people.get(key);
+        gl.bindVertexArray(m.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER,gl.getVertexAttrib(0,gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING));
+        const v=new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)/4);
+        const i=m.type===gl.UNSIGNED_INT?new Uint32Array(m.n):new Uint16Array(m.n);
+        gl.getBufferSubData(gl.ARRAY_BUFFER,0,v);
+        gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,i);
+        gl.bindVertexArray(null);
+        if(gl.getError()||!v.length||!i.length)throw Error(key);
+        cache.set(key,{v,i,xyz:new Float64Array(v.length/4)});
+      }
+      const {v,i,xyz}=cache.get(key),b=me.matsV,c=g.cam,m=viewMatrix;
+      const cp=Math.cos(c.pitch),sy=Math.sin(c.yaw),cy=Math.cos(c.yaw),sr=Math.sin(c.roll||0);
+      m4lookAt(m,c.x,c.y,c.z,c.x+sy*cp,c.y+Math.sin(c.pitch),c.z+cy*cp,-cy*sr,Math.cos(c.roll||0),sy*sr);
+      for(let j=0,k=0;j<v.length;j+=12,k+=3){
+        const h=v[j+10]*16;
+        const at=d=>b[h+d]*v[j]+b[h+d+4]*v[j+1]+b[h+d+8]*v[j+2]+b[h+d+12];
+        const x=at(0),y=at(1),z=at(2);
+        for(let d=0;d<3;d++)xyz[k+d]=(d===2?-1:1)*(m[d]*x+m[d+4]*y+m[d+8]*z+m[d+12]);
+        if(!Number.isFinite(xyz[k]+xyz[k+1]+xyz[k+2]))throw Error(key);
+      }
+      const h=.08*Math.tan(c.fov/2);
+      return window.crosses(xyz,i,.08,h,h*844/390);
+    }
+    const cls=p.warCls;
+    Object.assign(p,{act:null,ads:0});
+    Object.assign(p.ws,{slot:0,st:'ready'});
+    for(const warCls of Object.keys(CLASSES))for(const st of [0,1,2])for(const pitch of [-1.35,-.7,0,1.1])
+      for(const lean of [-1,0,1])for(const body of [true,false]){
+        Object.assign(p,{warCls,st,pitch,lean});g.pitch=pitch;a.settings.fpBody=body;
+        g._render(1/60,{});
+        const me=av.list.find(e=>e.a===p),near=bodyNear(me);
+        const ok=vm.on && !!me===(body&&st!==2) && !me?.gun && !me?.held && !near;
+        infantry.push({warCls,st,pitch,lean,body,visible:!!me,near,ok});
+      }
+    Object.assign(p,{warCls:cls,st:0,lean:0});g.pitch=0;
+    S.veh=[];
+    for(const [type,d] of Object.entries(VEH)){
+      const v=makeVehicle(S,type,p.team,...origin,g.w);
+      for(let seat=0;seat<d.seats.length;seat++){
+        if(!vehEnter(S,g.w,p,[],{id:v.id,seat,spawn:true}))throw Error(type+'/'+seat);
+        const view=seatView(S,p);
+        for(const fp of [true,false])for(const body of [true,false])for(const pitch of [0,-1.1]){
+          a.settings.fpBody=body;g.vehFP=g.psgFP=fp;g.pitch=p.pitch=pitch;
+          g.adsOn=!fp && view==='tgun';
+          g._render(1/60,{});
+          const me=av.list.find(e=>e.a===p);
+          const first=view==='gun'||(fp && ['third','arms'].includes(view));
+          const hide=av.self?.hide;
+          const near=bodyNear(me);
+          const ok=!near && vm.on===(view==='arms'&&fp) && !!av.self===(first&&body) &&
+            (!first || (!me?.gun && !me?.held && !me?.shield && (!me||body))) &&
+            (!hide || (hide.includes(3)&&hide.includes(4)&&hide.includes(7)===(view!=='third'))) &&
+            [g.cam.x,g.cam.y,g.cam.z,g.cam.yaw,g.cam.pitch].every(Number.isFinite);
+          out.push({type,seat,view,fp,body,pitch,vm:vm.on,hide,near,visible:!!me,ok});
+        }
+        v.seats[seat]=null;p.veh=null;p.vHide=false;p.seatK=0;p.mountW=null;
+      }
+      S.veh=[];
+    }
+    return {seats:out,infantry};
+  });
+  const errors=logs.filter(l=>l.startsWith('pageerror:')||/GL_INVALID|context lost/i.test(l));
+  writeFileSync(dir+'/photos.json',JSON.stringify({build,records,seats,infantry,errors},null,2));
+  assert.deepEqual(errors,[]);
+  assert.equal(seats.length,48*8);
+  assert.deepEqual(infantry.filter(s=>!s.ok),[]);
+  assert.deepEqual(seats.filter(s=>!s.ok),[]);
+  assert.deepEqual(records.filter(s=>s.held),[]);
+} finally {await env.close()}
+
+@@@@ FILE tests/t25-mesh.mjs text 8009
+// ViewModel.draw が送った頂点、面、モデル行列を描画順に収集する。GPU画像とは別の検査。
+import assert from 'node:assert/strict';
+import {gunModel} from '../src/render/guns.js';
+import {attachOptions} from '../src/engine/data/weapons.js';
+import {ActorView} from '../src/render/actors.js';
+import {ViewModel} from '../src/render/viewmodel.js';
+import {MeshBuilder,WV} from '../src/render/build.js';
+
+// カメラ空間。画面外の肩や銃床は近平面の後ろへ回るので、面と近平面の交線を画面矩形で切る。
+export function crosses(xyz,idx,z=.01,h=z*Math.tan(35*Math.PI/180),w=h*932/430) {
+  for(let i=0;i<idx.length;i+=3){
+    const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+    const A=xyz[a+2]-z,B=xyz[b+2]-z,C=xyz[c+2]-z;
+    if ((A>0 && B>0 && C>0)||(A<0 && B<0 && C<0)) continue;
+    const points=[];
+    for(const [j,k] of [[a,b],[b,c],[c,a]]){
+      const d=xyz[j+2]-z,e=xyz[k+2]-z;
+      if(d*e>0)continue;
+      const t=d===e?0:d/(d-e);
+      points.push([xyz[j]+(xyz[k]-xyz[j])*t,xyz[j+1]+(xyz[k+1]-xyz[j+1])*t]);
+    }
+    for(let j=0;j<points.length;j++){
+      const p=points[j],q=points[(j+1)%points.length];
+      let start=0,end=1;
+      for(let k=0;k<2;k++){
+        const v=q[k]-p[k],r=k?h:w;
+        if(!v){if(Math.abs(p[k])>r)end=-1;continue}
+        const lo=(-r-p[k])/v,hi=(r-p[k])/v;
+        start=Math.max(start,Math.min(lo,hi));end=Math.min(end,Math.max(lo,hi));
+      }
+      if(start<=end)return true;
+    }
+  }
+  return false;
+}
+
+// guns.js では照準と握りの後付け部とは別に銃口、側面装備、弾倉を追加する。
+// 側面の基準が銃口の銃もあるので、この2つは直積。交換弾倉は弾倉の行列で動かす。
+const options=new Map();
+function accessories(id){
+  if(options.has(id))return options.get(id);
+  const a=attachOptions(id),base=gunModel(id),parts={body:[],mag:[]};
+  function add(mesh,source,label,skip=0,idx=0){
+    if(source.n===skip)return;
+    const v=source.v.subarray(skip*WV,source.n*WV),i=source.i.slice(idx).map(x=>x-skip);
+    assert.ok(i.every(x=>x>=0 && x<v.length/WV));
+    const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+    for(let j=0;j<v.length;j+=WV)for(let k=0;k<3;k++){
+      lo[k]=Math.min(lo[k],v[j+k]);hi[k]=Math.max(hi[k],v[j+k]);
+    }
+    parts[mesh].push({v,i,lo,hi,label});
+  }
+  function collect(att,label){
+    const g=gunModel(id,att);
+    const signature=p=>[p.gripL,p.gripR,p.sightY,p.eyeZ,p.magWell,p.rail2,p.pumpZ,p.boltPt,p.pistol];
+    assert.deepEqual(signature(g.pts),signature(base.pts));
+    assert.deepEqual(g.body.v.subarray(0,base.body.n*WV),base.body.v.subarray(0,base.body.n*WV));
+    add('body',g.body,label,base.body.n,base.body.i.length);
+    if(att.mag && g.mag){
+      assert.ok(base.mag);
+      add('mag',g.mag,label);
+    }
+  }
+  for(const muzzle of a.muzzle)for(const side of a.side)collect({muzzle,side},muzzle+'/'+side);
+  for(const mag of a.mag)if(mag!=='std')collect({mag},mag);
+  options.set(id,parts);
+  return parts;
+}
+function atNearPlane(m,part){
+  let lo=m[14],hi=lo;
+  for(let k=0;k<3;k++){
+    const a=m[4*k+2]*part.lo[k],b=m[4*k+2]*part.hi[k];
+    lo+=Math.min(a,b);hi+=Math.max(a,b);
+  }
+  return lo<=.01 && hi>=.01;
+}
+
+// 照準の中心線が手・袖の三角形を通っていないか。画面が切れる場合とは別に検査。
+function blocks(xyz,i){
+  const edge=(a,b)=>xyz[a]*xyz[b+1]-xyz[a+1]*xyz[b];
+  for(let j=0;j<i.length;j+=3){
+    const a=i[j]*3,b=i[j+1]*3,c=i[j+2]*3;
+    if(Math.max(xyz[a+1],xyz[b+1],xyz[c+1])<0)continue;
+    const u=edge(a,b),v=edge(b,c),w=edge(c,a);
+    if((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0)){
+      if((u*xyz[c+2]+v*xyz[a+2]+w*xyz[b+2])/(u+v+w)>.01)return true;
+    }
+  }
+  return false;
+}
+
+export function rig(){
+  let vao,model,palms,drawn,issues,aiming;
+  const noop=()=>{}, xyz=new Float64Array(3*65536);
+  const gl={
+    ARRAY_BUFFER:'v',ELEMENT_ARRAY_BUFFER:'i',
+    createVertexArray:()=>({}),createBuffer:()=>({}),
+    bindVertexArray:v=>{vao=v},bindBuffer:noop,enableVertexAttribArray:noop,vertexAttribPointer:noop,uniform1f:noop,
+    bufferData(k,v){if(typeof v!=='number')vao[k]=v},
+    bufferSubData(k,off,v){vm.armVAO[k]=v},
+    uniformMatrix4fv(k,transpose,v){if(k==='model')model=v},
+    drawElements(type,n){
+      const {v,i}=vao,m=model;
+      assert.ok(n===i.length && n>0 && v.length%WV===0);
+      const mesh=vao===vm.armVAO?'arms':vm.nade||['body','mag','pump','flip','legs'].find(k=>vm.gm?.[k]?.vao===vao)||'shield';
+      drawn.push(mesh);
+      check(v,i,m,mesh);
+      if(vm.gm?.g.wid && (mesh==='body'||mesh==='mag')){
+        for(const part of accessories(vm.gm.g.wid)[mesh]){
+          if(atNearPlane(m,part))check(part.v,part.i,m,part.label);
+        }
+      }
+    }
+  };
+  function check(v,i,m,mesh){
+    let near=Infinity,far=-Infinity;
+    for(let j=0,t=0;j<v.length;j+=WV,t+=3){
+      const x=v[j],y=v[j+1],z=v[j+2];
+      xyz[t]=m[0]*x+m[4]*y+m[8]*z+m[12];
+      xyz[t+1]=m[1]*x+m[5]*y+m[9]*z+m[13];
+      const d=xyz[t+2]=m[2]*x+m[6]*y+m[10]*z+m[14];
+      if(!Number.isFinite(xyz[t]+xyz[t+1]+d))throw Error('頂点が非有限値');
+      near=Math.min(near,d);far=Math.max(far,d);
+    }
+    if(aiming && mesh==='arms' && blocks(xyz,i))issues.push('sight:arms');
+    if(near<=.01 && far>=.01 && crosses(xyz,i))issues.push('near:'+mesh);
+  }
+  const av=Object.assign(Object.create(ActorView.prototype),{gl,guns:new Map()});
+  const vm=new ViewModel({gl,hook:noop,_bindLight:noop,P:{world:{u:{uModel:'model'}}},
+    ident:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},av);
+  const bbox=MeshBuilder.prototype.bbox;
+  // 各手の最初の面取り箱が手のひら。描画用の中心と長軸を取り、銃座標へ戻す。
+  function watch(...args){
+    if(this.xf && args[6]===.012)palms.push(this.xf.slice());
+    return bbox.apply(this,args);
+  }
+  const origin={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
+  return (actor,hold,o={})=>{
+    aiming=!!hold&&actor.ads===1;
+    if(!o.advance)Object.assign(vm,{t:0,ph:0,drawK:0,freeK:0,sprK:0,cantK:0,cantR:0,flipK:0,bipK:0,
+      actK:0,lastYaw:null,spdS:undefined,gndK:1,repK:0,healK:0,shotN:0,rollSign:1});
+    palms=[];drawn=[];issues=[];
+    MeshBuilder.prototype.bbox=watch;
+    try {vm.update(actor,origin,o.advance?1/60:1.5,o)} finally {MeshBuilder.prototype.bbox=bbox}
+    vm.draw({});
+    if(vm.scoped||!vm.on){assert.equal(drawn.length,0);return {issues,drawn:['hidden']}}
+    assert.ok(drawn.includes('arms'));
+    let measures;
+    if(hold){
+      assert.ok(vm.gm && drawn.includes('body'));
+      assert.equal(palms.length,2);
+      const m=vm.M,p=vm.gm.g.pts;
+      measures=palms.map((hand,i)=>{
+        const target=i?p.gripL:p.gripR;
+        const delta=[0,4,8].map((j,k)=>1000*((hand[9]-m[12])*m[j]+(hand[10]-m[13])*m[j+1]+
+          (hand[11]-m[14])*m[j+2]-target[k]-(k===2&&i&&!p.bolt?vm.pumpOff:0)));
+        const along=hand[6]*m[8]+hand[7]*m[9]+hand[8]*m[10];
+        const angle=Math.acos(Math.min(1,Math.max(-1,along)))*180/Math.PI;
+        // 短銃の片手走行と盾では左手を放す。構えを維持する右手は引き続き検査。
+        if(i && hold==='right'){
+          if(Math.hypot(...delta)<80)issues.push('release:L');
+          return delta.map(x=>+x.toFixed(2));
+        }
+        if((i && hold==='leftFree')||(!i && hold==='bolt'))return null;
+        const side=i?'L':'R';
+        // 銃のX正は左。手のひらの中心が反対側に出る／握りから手のひら半長以上ずれる。
+        if((i?1:-1)*(delta[0]+1000*target[0])<-.01)issues.push('opposite:'+side);
+        const across=hand[6]*m[0]+hand[7]*m[1]+hand[8]*m[2];
+        if((i?1:-1)*(delta[0]+1000*target[0])-42*Math.abs(across)<-.01)issues.push('axis:'+side);
+        if(Math.abs(delta[2])>42.01)issues.push('reach:'+side);
+        if(Math.hypot(delta[0],delta[1])>48.01)issues.push('lateral:'+side);
+        return [...delta,angle].map(x=>+x.toFixed(2));
+      });
+    }
+    return {issues,drawn,measures,left:palms[1]?.slice(9,12)};
+  };
+}
+
+@@@@ FILE tests/t25-report.mjs text 2696
+// 同じ検査を通した2版の全件を対応付ける。失敗した構成を結果から外さない。
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
+import assert from 'node:assert/strict';
+import {attachOptions} from '../src/engine/data/weapons.js';
+import {guns} from './t23-catalog.mjs';
+
+const [, ,before,after,out]=process.argv;
+mkdirSync(out,{recursive:true});
+const read=(root,file)=>JSON.parse(readFileSync(root+'/'+file+'.json'));
+const prev=read(before,'poses'),next=read(after,'poses');
+const a=read(before,'summary'),b=read(after,'summary');
+assert.deepEqual(a.modes,b.modes);
+assert.equal(prev.length,next.length);
+const codes=r=>[...new Set(Object.values(r.problems).flat())].sort().join('|')||'OK';
+const count=r=>Object.keys(r.problems).length;
+const list=['group,id,sight,boost,cant,index,grip,muzzle,side,mag,before,after'];
+const rig=['group,id,sight,boost,cant,index,grip,variants,samples,before_flags,before_failed,after_flags,after_failed'];
+const summary=['group,id,rigs,variants,samples,before_flags,before_failed,after_flags,after_failed'];
+for(const {id,group} of guns){
+  if(group==='mount'){
+    summary.push([group,id,0,0,0,'seat','','seat',''].join(','));
+    continue;
+  }
+  const opt=attachOptions(id),rows=next.filter(r=>r.key.startsWith(id+'/'));
+  assert.ok(rows.length);
+  const old=[],current=[];
+  let n=0,samples=0,failed=0,failedBefore=0;
+  for(const r of rows){
+    const p=prev[next.indexOf(r)];
+    assert.equal(p.key,r.key);
+    assert.equal(p.count,r.count);
+    assert.equal(p.variants,r.variants);
+    const key=[group,...r.key.split('/')].join(',');
+    const flags=codes(p),flags2=codes(r);
+    old.push(...flags.split('|'));current.push(...flags2.split('|'));
+    failedBefore+=count(p);failed+=count(r);
+    rig.push([key,r.variants,r.count,flags,count(p),flags2,count(r)].join(','));
+    let variants=0;
+    for(const muzzle of opt.muzzle)for(const side of opt.side)for(const mag of opt.mag){
+      list.push([key,muzzle,side,mag,flags,flags2].join(','));
+      variants++;
+    }
+    assert.equal(variants,r.variants);n+=variants;samples+=r.count;
+  }
+  const labels=v=>[...new Set(v)].sort().join('|');
+  summary.push([group,id,rows.length,n,samples,labels(old),failedBefore,labels(current),failed].join(','));
+}
+assert.equal(list.length-1,b.groups.loadout.variants+b.groups.reserve.variants);
+assert.equal(rig.length-1,next.length);
+writeFileSync(out+'/mapping.csv.gz',gzipSync(list.join('\n')+'\n'));
+writeFileSync(out+'/grips.csv',rig.join('\n')+'\n');
+writeFileSync(out+'/guns.csv',summary.join('\n')+'\n');
+for(const s of [a,b])console.log(s.VERSION,s.poses,s.failures,s.fails);
+
+@@@@ FILE tests/t25.mjs text 7434
+// T25 一人称の全構成。通常描画画像は t25-browser.mjs で別途採取する。
+import {mkdirSync,writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {catalog,guns} from './t23-catalog.mjs';
+import {makeWeapon} from '../src/engine/actor.js';
+import {attachOptions,WEAPONS,scopePip} from '../src/engine/data/weapons.js';
+import {GEAR,HAND_LONG} from '../src/engine/data/equipment.js';
+import {MELEE_W,MELEE_SLOT} from '../src/engine/data/melee.js';
+import {ACT_POSE} from '../src/engine/data/acts.js';
+import {VERSION,COMPAT} from '../src/engine/data/version.js';
+import {gunModel} from '../src/render/guns.js';
+import {rig} from './t25-mesh.mjs';
+
+const out=process.argv[2]||'test-results/T25/mesh';
+mkdirSync(out,{recursive:true});
+const run=rig(),rows=catalog(),sets=[],aux=[],samples={},fails={},modes={};
+const report={VERSION,COMPAT,groups:{},poses:0,hidden:0,failures:0,fails,samples,modes};
+const issue=(key,pose,r)=>{
+  report.poses++;
+  const hidden=r.drawn.includes('hidden');
+  if(hidden)report.hidden++;
+  modes[pose]=(modes[pose]||0)+1;
+  for(const code of r.issues){
+    fails[code]=(fails[code]||0)+1;
+    const examples=(samples[code]??=[]);
+    if(examples.length<4)examples.push({key,pose,...r});
+  }
+  if(r.issues.length)report.failures++;
+};
+function actor(wi,slot=0){
+  const a={alive:true,ground:true,ads:0,st:0,low:0,stats:{sh:0},ws:{slot,st:'ready'},inv:{w:[],long:'none'}};
+  if(wi)a.inv.w[slot]=wi;
+  return a;
+}
+const standard=[
+  ['hip',{}],['walk',{spd:2}],['crouch',{spd:1,st:1}],['prone',{spd:.5,st:2}],
+  ['jump',{ground:false,spd:3}],['low',{low:1}],['run',{sprint:true,spd:5}],['drag',{drag:1}],
+  ['fire',{fireK:1}],['adsFire',{ads:1,fireK:1}],
+  ...Array.from({length:20},(_,i)=>(i+1)/20).map(v=>['ads'+v,{ads:v}]),
+  ...[.06,.16,.29,.39].map(t=>['butt'+t,{melee:{t}}]),
+  ...['holster','draw','consol'].map(st=>[st,{},{st,t:.1}])
+];
+function inspect(row,grip){
+  const {id,sight,boost,cant,index}=row,W=WEAPONS[id];
+  const wi=makeWeapon({id,sight,boost,cant,grip,side:'none'});wi.zi=index;
+  const slot=guns.find(g=>g.id===id).slot, key=row.key+'/'+grip;
+  const pistol=!!gunModel(id,wi.att).pts.pistol;
+  const problems={},values={};
+  let count=0;
+  let lastLeft,maxStep=0;
+  const test=(name,data,ws,hold=true,shield=false,options)=>{
+    const a=Object.assign(actor(wi,slot),data);
+    if(shield)a.inv.long='shield';
+    Object.assign(a.ws,ws);
+    // 途中は両端を結ぶ連続性を判定。完全な片手保持は走行定常時と30こま目。
+    const release=pistol&&(a.sprint||a.drag!=null)&&hold===true;
+    const r=run(a,release||shield?'right':hold,options);
+    if(name.startsWith('sprintFrame')){
+      if(lastLeft){
+        const d=1000*Math.hypot(...r.left.map((x,i)=>x-lastLeft[i]));
+        maxStep=Math.max(maxStep,d);
+        // 1こまで手のひら1枚分を超える瞬間移動を検出。
+        if(d>84)r.issues.push('jump:L');
+      }
+      lastLeft=r.left;
+    }
+    issue(key,name,r);count++;
+    if(r.issues.length)problems[name]=r.issues;
+    if(name==='hip'||name==='ads1')values[name]=r.measures||r.drawn;
+  };
+  for(const [name,data,ws] of standard)test(name,data,ws);
+  if(scopePip(wi))for(const fov of [45,54,70])for(const ads of [.8,.9,1])
+    test('pip'+fov+'-'+ads,{ads},{},true,false,{pip:true,vmFov:fov*Math.PI/180,aspect:932/430});
+  if(grip==='bipod')test('bipod',{ads:1,bip:true});
+  for(const v of [0,.1,.12,.2,.34,.35,.45,.57,.58,.67,.75,.9,1]){
+    const shell=!!W.rl.shell;
+    test('reload'+v,{},{st:shell?'shell':'reload',t:(1-v)*(shell?W.rl.shell:1),rd:1},'leftFree');
+  }
+  if(W.pump)for(const v of [0,.16,.26,.46,.5,.64,.74,.87,1])
+    test('pump'+v,{},{st:'pump',t:(1-v)*W.pump},gunModel(id,wi.att).pts.bolt?'bolt':true);
+  if(slot===1)for(const ads of [0,.5,1])test('shield'+ads,{ads},{},true,true);
+  if(pistol)for(let i=0;i<=60;i++){
+    const sprint=i>0 && i<=30;
+    test('sprintFrame'+i,{sprint,spd:sprint?5:0},{},i===0||i===30||i===60?true:'leftFree',false,{advance:i>0});
+  }
+  return {key,group:row.group,count,problems,...values,maxStep:+maxStep.toFixed(2)};
+}
+function extra(key,a){
+  const r=run(a,false);
+  issue('equipment',key,r);aux.push({key,drawn:r.drawn,issues:r.issues});
+}
+const base=()=>actor(makeWeapon({id:'m4a1'}));
+for (const [k,pose] of Object.entries(ACT_POSE))for (const t of [.1,.5,.8,.95]){
+  extra(k+'-'+t,{...base(),act:{k,pose,t,dur:1}});
+}
+for(const k of ['grab','push'])extra('gest-'+k,{...base(),gest:{k,t:.5,dur:1}});
+for(let i=0;i<20;i++)extra('swim-'+i,{...base(),swim:true,swimPh:i*Math.PI/10});
+for(const long of Object.keys(HAND_LONG))for(const t of [0,.1,.25,.5,.55,.65,.8,.95,1]){
+  const a=actor(null,3);a.inv.long=long;
+  if(long==='rpg'||long==='m320'){
+    a.inv.rpg={in:false};a.ws.lt=1-t;a.ws.rd=1;
+    for(const ads of [0,.5,1])extra(long+'-ads'+ads+'-'+t,{...a,ads});
+  } else extra(long+'-'+t,{...a,act:{k:long==='breacher'?'breach':long,dur:1,t}});
+}
+for(const [gear,g] of Object.entries(GEAR)){
+  if(!['nade','ammo','medkit','repair','binoc','hammer','c4','mine'].includes(g.kind))continue;
+  for(let i=0;i<=20;i++){
+    const a=actor(null,2),t=i/20;
+    Object.assign(a.ws,{gear,swing:t*.9,healT:t,healSelf:i%2===0,repT:t,c4m:i>10?'det':'throw'});
+    a.throwT=t;if(gear==='binoc')a.ads=t;
+    extra(gear+'-'+i,a);
+  }
+}
+for(const [k,m] of Object.entries(MELEE_W)){
+  for(const mode of ['normal','quick','take'])for(let i=0;i<=40;i++){
+    const a=mode==='quick'?base():actor(null,MELEE_SLOT),dur=m.dur+(mode==='take'?.4:0);
+    a.inv.mel=k;
+    a.melee={k,t:dur*i/40,dur,quick:mode==='quick',take:mode==='take'};
+    extra(k+'-'+mode+'-'+i,a);
+  }
+}
+for(const name of ['down','dead'])extra(name,{...base(),alive:name!=='dead',down:name==='down'});
+writeFileSync(out+'/equipment.json',JSON.stringify(aux));
+console.log('equipment',aux.length,fails);
+let last;
+for(const row of rows){
+  const a=attachOptions(row.id);
+  if(last!==row.id)console.log(row.id,sets.length,report.poses,Math.round(process.memoryUsage().rss/1e6)+'MB');
+  last=row.id;
+  const s=report.groups[row.group]??={states:0,variants:0,rigs:0,affected:0,gripCases:0};
+  s.states++;
+  for(const grip of a.grip){
+    const record=inspect(row,grip);
+    // 銃口・ライト類・弾倉は握りと照準の座標を変えない。全件を同じ手の試験に対応付ける。
+    const variants=[];
+    for(const muzzle of a.muzzle)for(const side of a.side)for(const mag of a.mag){
+      const {id,sight,boost,cant}=row;
+      const w=makeWeapon({id,sight,boost,cant,grip,muzzle,side,mag});
+      assert.deepEqual([w.att.sight,w.att.boost,w.att.cant,w.att.grip,w.att.side,w.att.mag,w.att.muzzle],
+        [sight,boost,cant,grip,side,mag,WEAPONS[id].integral||muzzle]);
+      variants.push([muzzle,side,mag]);
+    }
+    record.variants=variants.length;
+    s.variants+=record.variants;s.rigs++;
+    if(Object.keys(record.problems).length)s.affected++;
+    if(record.problems.hip||record.problems.ads1)s.gripCases++;
+    sets.push(record);
+  }
+}
+assert.equal(report.groups.loadout.variants,587877);
+assert.equal(report.groups.loadout.rigs,4250);
+assert.equal(report.groups.reserve.rigs,421);
+assert.equal(report.groups.reserve.variants,55743);
+writeFileSync(out+'/poses.json',JSON.stringify(sets));
+writeFileSync(out+'/summary.json',JSON.stringify(report,null,2));
+console.log(report.groups,report.poses,report.failures,fails);
+if(report.failures)process.exitCode=1;
 
 @@@@ FILE tests/t83.mjs text 17348
 // T83.e。配布物の共有UIをオフラインで操作し、ブラウザを終了して同じ保存領域から再起動。
@@ -55109,6 +56109,148 @@ SP-079 の `timing.drive` と `timing.wall` は同じ W 押下からの値。実
 ## iPhoneでの確認
 
 進捗の輪が開始後に現れ、途中で逆戻りせず、完了時に消えるかを見る。走行は発進からの実時間と進み方を通常時・描画負荷の高い場面で比較し、停止時の反応も見る。ソフトウェア描画環境の値だけで実機の速さを判定しない。
+
+@@@@ FILE tests/touch-return.mjs text 7033
+// 実入力経路の境界を合成イベントで再生。フレーム数は処理機会の選択だけを測る。
+import { launch, openPage, waitTitle, INIT } from './lib/browser.mjs';
+import { Match } from '../src/app/game.js';
+import { DEFAULTS, adsSensK } from '../src/app/settings.js';
+import { VERSION } from '../src/engine/data/version.js';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const base='test-results/touch-return';
+mkdirSync(base,{recursive:true});
+const dir=mkdtempSync(base+'/run-');
+console.log(dir);
+const env=await launch();
+try {
+  const {page}=await openPage(env,'dist/claude/preview.html',{w:844,h:390,mobile:true,touch:true,init:INIT});
+  await waitTitle(page);
+  const schedule=await page.evaluate(()=>{
+    const app=window.__app;
+    window.requestAnimationFrame=()=>0;
+    app.mode='probe';
+    return [[60,60,0],[60,60,3.6],[120,120,3.2],[90,60,0],[120,60,0],[60,30,0]].map(([hz,cap,jitter])=>{
+      app.fpsCap=()=>cap;
+      app.freeze=true; app.loop(1000); app.freeze=false;
+      let count=0, max=0;
+      for(let i=1;i<=10*hz;i++) {
+        const t=1000+1000*i/hz+(i%2?jitter:0), prev=app.last;
+        app.loop(t);
+        if(app.last===t){count++; max=Math.max(max,t-prev);}
+      }
+      return {hz,cap,jitter,count,max};
+    });
+  });
+  await page.route('**/probe.html',r=>r.fulfill({contentType:'text/html',body:'<body style="touch-action:none"><button data-btn="fire"></button><button data-btn="zoom"></button></body>'}));
+  await page.goto(env.base+'probe.html');
+  const data=await page.evaluate(async()=>{
+    const {Input}=await import('/src/ui/input.js'), {Stage}=await import('/src/ui/stage.js');
+    const body=document.body, [fire,zoom]=document.querySelectorAll('button');
+    const stage={w:844,h:390,toStage:Stage.prototype.toStage};
+    const input=new Input(stage,body);
+    input.enabled=true;
+    let now=1000;
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>now});
+    function send(type,id,x,area=body,sample,y=150) {
+      const e=new PointerEvent('pointer'+type,{pointerId:id,pointerType:'touch',buttons:1,clientX:x,clientY:y,bubbles:true});
+      Object.defineProperty(e,'timeStamp',{value:now});
+      if(sample!=null) Object.defineProperty(e,'getCoalescedEvents',{value:()=>[{timeStamp:now,clientX:sample,clientY:y}]});
+      area.dispatchEvent(e);
+    }
+    function touch(type,x,area) {
+      const point=new Touch({identifier:17,target:area,clientX:x,clientY:150});
+      const e=new TouchEvent('touch'+type,{touches:type==='end'?[]:[point],changedTouches:[point],bubbles:true});
+      Object.defineProperty(e,'timeStamp',{value:now});
+      area.dispatchEvent(e);
+      return point.clientX;
+    }
+    const cases=[];
+    for(const fps of [15,30,60,120]) for(const source of ['fraction','merged','touch']) for(const step of [.01,-.01,.125,-.125])
+      for(const area of [body,fire]) {
+        input.reset(); now+=200;
+        send('down',7,620,area); now+=10; send('move',7,620-step,area); send('up',7,620-step,area);
+        now+=50; input.take(); now+=2;
+        const origin=step>0?500.75:500.25;
+        const raw=x=>source==='fraction'?x:Math.round(x);
+        send('down',7,raw(origin),area); touch('start',origin,area);
+        // Touch.clientX が float32 の環境でも実際に渡った各差分と比較する。
+        const dx=[],delivered=[];
+        let prev=origin;
+        for(let i=1;i<=16;i++) {
+          now+=1000/fps;
+          const x=origin+i*step;
+          send('move',7,raw(x),area,source==='merged'?x:null);
+          const tx=touch('move',x,area);
+          const actual=source==='touch'?tx:x;
+          delivered.push(actual-prev); prev=actual;
+          now+=.5; dx.push(input.take().lookDX);
+        }
+        send('up',7,raw(origin+16*step),area); touch('end',origin+16*step,area);
+        now+=100; dx.push(input.take().lookDX);
+        cases.push({fps,source,step,fire:area===fire,dx,delivered});
+      }
+    input.reset(); now+=100;
+    send('down',1,500); now+=10; send('move',1,501); now+=6; input.take();
+    now+=4; send('move',1,502); now+=.25; input.take(); now+=.25; send('up',1,502);
+    now+=.5; const lift=input.take().lookDX;
+    send('down',2,700); now++; send('move',2,699.99); now+=4; const restart=input.take().lookDX;
+    const holds=[];
+    for(const k of ['up','cancel']) {
+      input.reset(); send('down',1,500,fire); send('down',2,505,fire); input.take();
+      send(k,1,500,fire); const kept=input.take().fire;
+      send('up',2,505,fire); holds.push({k,kept,end:input.take().fire});
+    }
+    const gestures=[];
+    for(const [ms,k] of [[80,'up'],[359,'up'],[360,'up'],[510,'up'],[80,'cancel']]){
+      input.reset(); now+=100; send('down',1,500,zoom);
+      const edges=input.take().edges;
+      for(let i=0;i<ms;i+=10){now+=Math.min(10,ms-i);edges.push(...input.take().edges);}
+      send(k,1,500,zoom); edges.push(...input.take().edges); gestures.push({ms,k,edges});
+    }
+    let reads=0;
+    const rotated={rotated:true,h:390,viewport:()=>{reads++;return {W:390};}};
+    for(let i=0;i<240;i++) if(Stage.prototype.toStage.call(rotated,100,450)[1]!==290) throw Error('rotation');
+    return {cases,lift,restart,holds,gestures,reads};
+  });
+  const settings={...DEFAULTS,aimAssist:'off',gyro:'off'};
+  const player=wi=>({alive:true,st:0,ads:1,ws:{slot:0},inv:{w:[wi]}});
+  const game=p=>({app:{settings},p,S:{war:true},yaw:0,pitch:0,acts:[]});
+  for(const g of data.gestures) {
+    const m=game(player({att:{sight:'lpvo',cant:'cDot'}}));
+    Match.prototype._edges.call(m,g);
+    g.acts=m.acts;
+  }
+  let bad=0,reverse=0,zeros=0;
+  for(const row of data.cases){
+    row.rotation={};
+    for(const z of [0,1,6,15,20,40]) {
+      const m=game(player({att:{sight:z>1?'scope'+z:'holo'}}));
+      m.p.ads=z?1:0;
+      const factor=-.0052*adsSensK(settings,z||1,m.p.ads)*(row.fire?settings.sensFire||1:1);
+      const expected=factor*row.step;
+      const deltas=row.dx.map(lookDX=>{
+        const prev=m.yaw;
+        Match.prototype._look.call(m,{lookDX,lookDY:0,fire:row.fire},1/row.fps);
+        return m.yaw-prev;
+      });
+      const error=Math.max(...deltas.map((v,i)=>Math.abs(v-(i===16?0:factor*row.delivered[i]))));
+      if(error>1e-9) bad++;
+      if(deltas[0]*expected<0) reverse++;
+      if(!deltas[0]) zeros++;
+      row.rotation[z]={expected,deltas,error};
+    }
+  }
+  const totals={version:VERSION,bad,reverse,zeros,schedule,holds:data.holds,lift:data.lift,restart:data.restart,reads:data.reads,actions:data.gestures.map(g=>g.acts)};
+  writeFileSync(dir+'/results.json',JSON.stringify({totals,...data}));
+  console.log(JSON.stringify(totals));
+  assert.equal(bad,0);
+  assert.ok(data.holds.every(r=>r.kept&&!r.end));
+  assert.ok(Math.abs(data.restart+.01)<1e-8);
+  assert.ok(schedule.every(s=>Math.abs(s.count-s.cap*10)<=1));
+  assert.equal(data.reads,0);
+  assert.deepEqual(totals.actions,[[{a:'zoom'}],[{a:'zoom'}],[{a:'zoom',aux:true}],[{a:'zoom',aux:true}],[]]);
+} finally { await env.close(); }
 
 @@@@ FILE tests/unit/deploy.test.mjs text 7630
 import { test, ok, eq, near } from '../lib/t.mjs';
