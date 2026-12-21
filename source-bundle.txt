@@ -1,4 +1,4 @@
-STRONGPOINT ソース一式（2026-12-21T07:55:44.288Z）
+STRONGPOINT ソース一式（2026-12-21T18:31:15.583Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
@@ -4297,7 +4297,7 @@ export function glintSize(d, px, k = 1, lens = GLINT.lens, pxB = px) {
   return { core, halo };
 }
 
-@@@@ FILE src/app/main.js text 25366
+@@@@ FILE src/app/main.js text 25438
 // アプリ全体: 起動・画面の切り替え・試合の開始と終了・保存・画面の作り直し（WebGLが落ちたとき）
 import { Diagnostics } from './diagnostics.js';
 import { Stage } from '../ui/stage.js';
@@ -4498,7 +4498,7 @@ class App {
     this.lossTimes = this.lossTimes.filter(t => now - t < 120000);
     if (this.lossTimes.length >= 2) {
       const i = QORDER.indexOf(this.settings.quality);
-      if (i > 0) { this.settings.quality = QORDER[i - 1]; saveSettings(this.settings); }
+      if (i > 0) { this.settings.quality = QORDER[i - 1]; saveSettings(this.hud.savedSettings(this.settings)); }
       this.lossTimes = [];
     }
     try {
@@ -4598,7 +4598,7 @@ class App {
     this.audio.setSession(S.playSilent);
     this.fpsEl.hidden = !S.showFps;
     if (this.game) this.game.applySettings && this.game.applySettings();
-    if (persist) saveSettings(S);
+    if (persist) saveSettings(this.hud.savedSettings(S));
     if (this.game && this.mode === 'pause') this.game.redraw();
   }
   saveProfile() { saveProfile(this.profile); }
@@ -4612,7 +4612,7 @@ class App {
     this.hud.show(true);
     this.hud.edit(this.settings, (s) => saveSettings(s), () => { this.hud.show(this.mode === 'game'); this.hud.setMode(prevMode); onDone(); });
   }
-  exportCode() { saveSettings(this.settings); saveProfile(this.profile); saveLoadouts(this.loadouts); return exportCode(); }
+  exportCode() { saveSettings(this.hud.savedSettings(this.settings)); saveProfile(this.profile); saveLoadouts(this.loadouts); return exportCode(); }
   checkCode(code) { return !!parseCode(code); }
   importCode(code) {
     if (!importCode(code)) return false;
@@ -10652,7 +10652,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.133';
+export const VERSION = '0.1.134';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -21638,7 +21638,7 @@ export class GuestSession {
   }
 }
 
-@@@@ FILE src/net/snap.js text 24847
+@@@@ FILE src/net/snap.js text 24903
 // 通信の中身: ホストのエンジンの状態 → 小さな写し（数を丸めた配列）。ゲストは写しから「見せるための状態」を作る。
 // 静かな情報（名前・見た目・装備の種類・目的の一覧）は st、動く情報（位置・姿勢・扉・物・出来事）は g。
 import { createActor, makeWeapon } from '../engine/actor.js';
@@ -21692,7 +21692,7 @@ export function packSnap(S, w, events, mePids, withBlocks) {
     if (wi && wi.lightOn) f |= FL.light; if (a.nvgOn) f |= FL.nvg; if (a.carry === 'defuser') f |= FL.carry; if (a.reported) f |= FL.reported;
     if (a.flash > 0.4) f |= FL.blind; if (a.gas > 0) f |= FL.gas; if (a.spot > 0) f |= FL.spot; if (a.staged) f |= FL.staged; if (a.vault) f |= FL.vault;
     const rel = a.ws.st === 'reload' && a.ws.rd ? Math.round((1 - a.ws.t / a.ws.rd) * 100) : -1;
-    A.push([a.id, r2(a.x), r2(a.y), r2(a.z), r3(a.yaw), r3(a.pitch + (a.ws.rp || 0) * Math.PI / 180), r2(a.st), r2(a.lean), r2(a.mvx || 0), r2(a.mvz || 0), r2(a.phase || 0), r2(a.ads || 0), r2(a.low || 0), f, r2(a.stateT || 0), r2(a.fallYaw || 0), rel, r2(a.fireK || 0), r2(a.throwT || 0), a.ws.slot, Math.round(100 * a.hp / (a.maxHp || 100)), r2(a.spd || 0), SIDE.indexOf(a.pvpSide || ''), a.spotTeam ?? -1, a._lookV || 0, ...actRow(a)]);
+    A.push([a.id, r2(a.x), r2(a.y), r2(a.z), r3(a.yaw), r3(a.pitch + (a.ws.rp || 0) * Math.PI / 180), r2(a.st), r2(a.lean), r2(a.mvx || 0), r2(a.mvz || 0), r2(a.phase || 0), r2(a.ads || 0), r2(a.low || 0), f, r2(a.stateT || 0), r2(a.fallYaw || 0), rel, r2(a.fireK || 0), r2(a.throwT || 0), a.ws.slot, Math.max(a.hp > 0 ? 1 : 0, Math.round(100 * a.hp / (a.maxHp || 100))), r2(a.spd || 0), SIDE.indexOf(a.pvpSide || ''), a.spotTeam ?? -1, a._lookV || 0, ...actRow(a)]);
   }
   const D = S.doors.map(d => { let fl = 0; if (d.locked) fl |= 1; if (d.lockBroken) fl |= 2; if (d.broken) fl |= 4; if (d.wedge) fl |= 8; if (d.bar > 0) fl |= 16; if (d.c2) fl |= 32; if (d.trapSeen) fl |= 64; if (d.trap && d.trap.armed) fl |= 128; return [d.ang.map(r2), fl, d.bar > 0 ? Math.round(d.bar) : 0, d.trap && d.trap.side ? d.trap.side : 0]; });
   const I = S.items.filter(it => !it.gone).map(it => [it.id, it.kind, r2(it.x), r2(it.y), r2(it.z), r2(it.yaw || 0), it.kind === 'weapon' ? attKey(it.w || { id: it.wid, att: {} }) : it.kind === 'evidence' ? it.ek : 0]);
@@ -21753,7 +21753,7 @@ function actRow(a) {
 // 自分の詳しい状態（HUD・一人称の銃に使う）
 function meBlock(a) {
   return {
-    hp: Math.round(a.hp * 10) / 10, mh: a.maxHp, ar: [a.armor.pf, a.armor.pb, a.armor.helm], bl: a.bleed > 0 ? 1 : 0, inj: [a.inj.arm, a.inj.leg],
+    hp: Math.max(a.hp > 0 ? 1 : 0, Math.round(a.hp * 10)) / 10, mh: a.maxHp, ar: [a.armor.pf, a.armor.pb, a.armor.helm], bl: a.bleed > 0 ? 1 : 0, inj: [a.inj.arm, a.inj.leg],
     ws: [a.ws.slot, a.ws.st, r2(a.ws.t || 0), r2(a.ws.rd || 0), a.ws.next ?? -1, a.ws.gear || null],
     w: a.inv.w.map(w => w ? [w.id, w.mags ? w.mags.slice() : null, w.mag, w.ch, w.res, w.mode, w.lightOn ? 1 : 0, w.am, w.cap || 0] : null),
     g: a.inv.gear.map(g => [g.id, g.n]), act: a.act ? [a.act.k, r2(a.act.t), r2(a.act.dur), a.act.tgt ? r2(a.act.tgt[0]) : null, a.act.tgt ? r2(a.act.tgt[1]) : 0, a.act.tgt ? r2(a.act.tgt[2]) : 0, a.act.pose || null, a.act.quick ? 1 : 0, a.act.kind || null] : null,
@@ -31795,7 +31795,7 @@ export function iconSvg(S = 512, maskable = false) {
     '</svg>';
 }
 
-@@@@ FILE src/ui/deployscreen.js text 23661
+@@@@ FILE src/ui/deployscreen.js text 23693
 // 大規模戦の出撃の画面
 // 上の帯（マップ・モード・人数・点）、地図（範囲・拠点・本陣・分隊の仲間。出撃の場所を押して選ぶ）、左に分隊の欄、
 // 下に兵科6つ、左下に LOADOUT（銃を選ぶ）、右下に DEPLOY（数秒待つ。先に押すと時間が来たら出る）。
@@ -31860,7 +31860,7 @@ export class DeployScreen {
     this.mapw = el('div', 'dps-mapw'); root.appendChild(this.mapw);
     this.cv = document.createElement('canvas'); this.cv.className = 'dps-cv'; this.mapw.appendChild(this.cv);
     this.pts = el('div', 'dps-pts'); this.mapw.appendChild(this.pts);
-    // 乗り物に乗って出る（12-04 03:05）: 地図の下に札を並べる（本陣の乗り物は地図の上で重なって押せないので）
+    // 乗り物に乗って出る（12-04 03:05）: 地図の右に札を並べる（本陣の乗り物は地図の上で重なって押せないので）
     this.vehs = el('div', 'dps-vehs dps-scroll'); this.mapw.appendChild(this.vehs);
     this.sq = el('div', 'dps-sq'); root.appendChild(this.sq);
     this.card = el('div', 'dps-card'); root.appendChild(this.card);
@@ -31967,25 +31967,39 @@ export class DeployScreen {
       if (st) { const r = this.previewRect(); if (r) { const l = Math.round(r.left + 4) + 'px', tp = Math.round(r.top + 2) + 'px', w = Math.round(Math.min(252, r.width - 8)) + 'px'; if (this.stats.style.left !== l) this.stats.style.left = l; if (this.stats.style.top !== tp) this.stats.style.top = tp; if (this.stats.style.width !== w) this.stats.style.width = w; } } }
     // 予約をやめられた（選んだ場所が使えなくなった）: 地図の上に「場所を選び直す」・印を点滅
     if (C.pick !== d.pick) { C.pick = d.pick; this.mapw.classList.toggle('pick', !!d.pick); }
-    this._map(d);
+    if (!d.lo) this._map(d);
   }
   // 地図: 範囲に合わせて大きさを決め、拠点・本陣・仲間を描く。出撃の場所は押せる印（DOM）
   _map(d) {
-    // 大きさは配置の大きさ（画面を回していても同じ）
-    const W = Math.max(40, this.mapw.clientWidth), H = Math.max(40, this.mapw.clientHeight);
+    const vo = d.opts.filter(o => o.veh), po = d.opts.filter(o => !o.veh);
+    const kv = vo.map(o => o.id + ':' + o.free + (o.id === d.sel ? '*' : '')).join(',');
+    if (this.cache.vehs !== kv) {
+      this.cache.vehs = kv;
+      this.vehs.classList.toggle('on', vo.length > 0);
+      // 1 台ずつの札（場所の見出しごと）。指で上下にずらせる（input.js の dps-scroll）
+      let last = null;
+      this.vehs.innerHTML = vo.length ? '<span class="t">乗り物</span>' + vo.map(o => { const head = o.at !== last ? `<span class="g">${o.at === 'HQ' ? 'HQ' : '拠点 ' + esc(o.at)}</span>` : ''; last = o.at; return head + `<div class="dps-v${o.id === d.sel ? ' on' : ''}${o.free ? '' : ' full'}" data-btn="dsel" data-sub="${o.id}" role="button" aria-label="${esc(o.label)}${o.num ? ' ' + o.num : ''}に乗って出る（${o.at === 'HQ' ? '本陣' : '拠点 ' + esc(o.at)}・空き ${o.free}/${o.n} 席）"><svg viewBox="0 0 24 24" aria-hidden="true">${VEH_ICON[o.kind] || VEH_ICON.car}</svg><b>${esc(o.label)}${o.num ? `<small>${o.num}</small>` : ''}</b><span>${o.free}/${o.n}</span></div>`; }).join('') : '';
+      // 選んでいる札が見える所まで送る
+      const on = this.vehs.querySelector('.dps-v.on'); if (on && (on.offsetTop < this.vehs.scrollTop || on.offsetTop + on.offsetHeight > this.vehs.scrollTop + this.vehs.clientHeight)) this.vehs.scrollTop = on.offsetTop - 30;
+    }
+    // 車両の列も先に実測し、残りの領域だけで戦域全体と出撃ボタンを収める。
+    const L = this.sq.offsetWidth ? this.sq.offsetLeft + this.sq.offsetWidth + 6 : Math.ceil(parseFloat(getComputedStyle(this.top).paddingLeft));
+    const edge = this.card.offsetLeft - 6, vx = edge - this.vehs.offsetWidth;
+    if (vo.length && this.vehs.style.left !== vx + 'px') this.vehs.style.left = vx + 'px';
+    const Rx = vo.length ? vx - 6 : edge;
+    const W = Rx - L, H = this.mapw.clientHeight;
+    const R = d.rect, pad = 23; // 出撃ボタンの半径（CSS px）
+    if (W <= pad * 2 || H <= pad * 2) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    // 左右の欄にかからない所に範囲を収める（狭すぎるときは全体）
-    const sqW = this.sq.offsetWidth ? this.sq.offsetLeft + this.sq.offsetWidth + 6 : 0;
-    const cdX = this.card.offsetWidth ? this.card.offsetLeft - 6 : W;
-    const [L, Rx] = cdX - sqW > W * 0.4 ? [sqW, cdX] : [0, W];
-    const R = d.rect, pad = 18;
-    const rw = R[2] - R[0] + pad * 2, rh = R[3] - R[1] + pad * 2;
-    const ppm = Math.min((Rx - L) / rw, H / rh);
-    const ox = (L + Rx) / 2 - ((R[0] + R[2]) / 2) * ppm, oz = H / 2 - ((R[1] + R[3]) / 2) * ppm;
+    const ppm = Math.min((W - 2 * pad) / (R[2] - R[0]), (H - 2 * pad) / (R[3] - R[1]));
+    const ox = W / 2 - ((R[0] + R[2]) / 2) * ppm, oz = H / 2 - ((R[1] + R[3]) / 2) * ppm;
     const toXY = (x, z) => [ox + x * ppm, oz + z * ppm];
-    const key = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.mapKey;
+    const key = W + 'x' + H + '|' + L + '|' + Rx + '|' + R.join(',') + '|' + d.mapKey;
     if (this.cache.map !== key) {
       this.cache.map = key;
+      this.cv.style.left = this.pts.style.left = L + 'px';
+      this.pts.style.width = W + 'px';
+      this.mapw.style.setProperty('--map-center', (L + W / 2) + 'px');
       const cv = this.cv;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -32010,19 +32024,6 @@ export class DeployScreen {
     // 出撃の場所の印（押せる）は、場所と選び方が変わったときだけ作り直す（押している間に消えないように）
     //  仲間の印は動くので、作り直さずに位置だけ動かす（11-27: 仲間が動くたびに作り直して、本陣を押した指が消えた印に当たり、
     //  重なった仲間の印が選ばれて本陣から離れた所に出ていた）。仲間の印は下に（本陣・拠点・ビーコンの印が上で、押せる）
-    const vo = d.opts.filter(o => o.veh), po = d.opts.filter(o => !o.veh);
-    const kv = vo.map(o => o.id + ':' + o.free + (o.id === d.sel ? '*' : '')).join(',');
-    if (this.cache.vehs !== kv) {
-      this.cache.vehs = kv;
-      this.vehs.classList.toggle('on', vo.length > 0);
-      // 1 台ずつの札（場所の見出しごと）。指で上下にずらせる（input.js の dps-scroll）
-      let last = null;
-      this.vehs.innerHTML = vo.length ? '<span class="t">乗り物</span>' + vo.map(o => { const head = o.at !== last ? `<span class="g">${o.at === 'HQ' ? 'HQ' : '拠点 ' + esc(o.at)}</span>` : ''; last = o.at; return head + `<div class="dps-v${o.id === d.sel ? ' on' : ''}${o.free ? '' : ' full'}" data-btn="dsel" data-sub="${o.id}" role="button" aria-label="${esc(o.label)}${o.num ? ' ' + o.num : ''}に乗って出る（${o.at === 'HQ' ? '本陣' : '拠点 ' + esc(o.at)}・空き ${o.free}/${o.n} 席）"><svg viewBox="0 0 24 24" aria-hidden="true">${VEH_ICON[o.kind] || VEH_ICON.car}</svg><b>${esc(o.label)}${o.num ? `<small>${o.num}</small>` : ''}</b><span>${o.free}/${o.n}</span></div>`; }).join('') : '';
-      // 選んでいる札が見える所まで送る
-      const on = this.vehs.querySelector('.dps-v.on'); if (on && (on.offsetTop < this.vehs.scrollTop || on.offsetTop + on.offsetHeight > this.vehs.scrollTop + this.vehs.clientHeight)) this.vehs.scrollTop = on.offsetTop - 30;
-    }
-    // 札の列は地図の見える範囲の右の端（右の兵科の欄の左）に寄せる
-    if (vo.length) { const lx = Math.round(Rx - (this.vehs.offsetWidth || 70) - 6) + 'px'; if (this.vehs.style.left !== lx) this.vehs.style.left = lx; }
     // 選んだ乗り物の場所（地図の上の小さな印。押せない）
     const sv = vo.find(o => o.id === d.sel);
     const k2 = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.rect.join(',') + '|' + po.map(o => o.id + (o.id === d.sel ? '*' : '')).join(',') + '|' + (sv ? sv.id : '');
@@ -32042,7 +32043,7 @@ export class DeployScreen {
   }
 }
 
-@@@@ FILE src/ui/hud.js text 105016
+@@@@ FILE src/ui/hud.js text 106614
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
 import { STICK_DEF, BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
@@ -32189,7 +32190,7 @@ export class Hud {
       <label>濃さ <input type="range" min="0.15" max="1" step="0.05" data-k="o"></label></div>
       <label class="sprl" hidden>ダッシュの位置 <input type="range" min="1" max="2.4" step="0.05" data-k="spr"></label>
       <div class="r4" aria-label="配置の共有・選んだ項目の位置調整"><button data-a="copy" aria-label="配置をコピー">配置コピー</button><button data-a="paste" aria-label="配置を読み込む">配置読込</button><button data-n="l" aria-label="左へ 1">◀</button><button data-n="u" aria-label="上へ 1">▲</button><button data-n="d" aria-label="下へ 1">▼</button><button data-n="r" aria-label="右へ 1">▶</button></div>
-      <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="done" class="pri">保存</button></div>`);
+      <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="discard" aria-label="保存せずに戻る">戻る</button><button data-a="done" class="pri">保存</button></div>`);
     this.root.appendChild(this.editBar);
   }
   setSettings(s) {
@@ -32579,7 +32580,7 @@ export class Hud {
     } else if (this.cache.sfx) { this.cache.sfx = null; this.scope.style.opacity = ''; }
     // 体力・防具
     if (p) {
-      const hp = Math.max(0, Math.round(p.hp)), max = p.maxHp || 100;
+      const hp = p.hp > 0 ? Math.max(1, Math.round(p.hp)) : 0, max = p.maxHp || 100;
       const key = hp + '|' + max + '|' + (p.bleed > 0) + '|' + p.inj.arm + p.inj.leg + '|' + (p.armor ? p.armor.pf + ',' + p.armor.pb + ',' + p.armor.helm : '') + '|' + (p.down ? 1 : 0);
       if (this.cache.vit !== key) {
         this.cache.vit = key;
@@ -33095,7 +33096,13 @@ export class Hud {
   }
 
   // ---- HUD の編集
+  // 編集中に画質などが自動保存されても、未確定の配置は含めない。
+  savedSettings(settings) {
+    return this._savedHud ? { ...settings, ...this._savedHud } : settings;
+  }
   edit(settings, onSave, onDone) {
+    const snapshot = () => structuredClone({ hud: settings.hud, hudVeh: settings.hudVeh, hudBarPos: settings.hudBarPos });
+    this._savedHud = snapshot();
     this.editBar?.remove();
     this._createEditBar();
     this.editing = true; this.sel = null;
@@ -33228,9 +33235,9 @@ export class Hud {
       settings.hudBarPos = { x: (sx - gd.dx) / this.stage.w, y: (sy - gd.dy) / this.stage.h };
       placeBar();
     };
-    grip.onpointerup = grip.onpointercancel = (e) => { if (gd && e.pointerId === gd.pid) { gd = null; onSave(settings); } };
+    grip.onpointerup = grip.onpointercancel = (e) => { if (gd && e.pointerId === gd.pid) { gd = null; } };
     // 2回続けて押すと、自動の場所に戻す
-    grip.ondblclick = () => { delete settings.hudBarPos; placeBar(); onSave(settings); };
+    grip.ondblclick = () => { delete settings.hudBarPos; placeBar(); };
     placeBar();
     let drag = null;
     this._editDown = (e) => {
@@ -33258,13 +33265,13 @@ export class Hud {
       delete ov.preset;
       this.layout();
     };
-    this._editUp = (e) => { if (drag && e.pointerId === drag.pid) { drag = null; onSave(settings); } };
+    this._editUp = (e) => { if (drag && e.pointerId === drag.pid) { drag = null; } };
     this.root.addEventListener('pointerdown', this._editDown, true);
     this.root.addEventListener('pointermove', this._editMove, true);
     this.root.addEventListener('pointerup', this._editUp, true);
     this.root.addEventListener('pointercancel', this._editUp, true);
     const inputs = bar.querySelectorAll('input');
-    inputs.forEach(inp => { inp.oninput = () => { if (!this.sel) return; const ov = inp.dataset.k === 'spr' ? own(this.sel) : TW(this.sel); ov[inp.dataset.k] = +inp.value; this.layout(); onSave(settings); }; });
+    inputs.forEach(inp => { inp.oninput = () => { if (!this.sel) return; const ov = inp.dataset.k === 'spr' ? own(this.sel) : TW(this.sel); ov[inp.dataset.k] = +inp.value; this.layout(); }; });
     // 矢印で少しずつ動かす（12-04 11:55「hud は上下左右の矢印を押して少しずつ調整できるように」）: 1 回で 1（画面の点）。
     //  押し続けると 0.35 秒後から続けて動き、だんだん速く（1 秒で 4 ずつ）
     const nudge = (dir) => {
@@ -33283,7 +33290,7 @@ export class Hud {
       this.layout();
     };
     let nudgeT = null, nudgeN = 0;
-    const nudgeStop = () => { if (nudgeT) { clearTimeout(nudgeT); nudgeT = null; onSave(settings); } nudgeN = 0; };
+    const nudgeStop = () => { if (nudgeT) { clearTimeout(nudgeT); nudgeT = null; } nudgeN = 0; };
     bar.querySelectorAll('.r4 button[data-n]').forEach(b => {
       b.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); nudgeStop(); nudgeN = 0; nudge(b.dataset.n); const rep = () => { nudgeN++; nudge(b.dataset.n); nudgeT = setTimeout(rep, 70); }; nudgeT = setTimeout(rep, 350); };
       b.onpointerup = b.onpointercancel = b.onpointerleave = (e) => { e.stopPropagation(); nudgeStop(); };
@@ -33293,12 +33300,13 @@ export class Hud {
     for (const action of ['copy', 'paste']) onTap(btns[action], () => {
       cancelConfirm(); nudgeStop();
       shareLayout(this, settings, action === 'copy', onSave, () => {
+        this._savedHud = snapshot(); // 一括適用は保存が成功している
         this.layout();
         if (this.sel) pick(this.sel);
         else placeBar();
       }, id => defOf(id).name);
     });
-    onTap(btns.hide, () => { if (!this.sel) return; const ov = own(this.sel); ov.hide = !ov.hide; pick(this.sel); this.layout(); onSave(settings); });
+    onTap(btns.hide, () => { if (!this.sel) return; const ov = own(this.sel); ov.hide = !ov.hide; pick(this.sel); this.layout(); });
     // 同期の入・切: 切ると、今の歩兵の値を写してから別々に。入れると、乗り物の HUD で動かした値を捨てて歩兵の値に
     onTap(btns.sync, () => {
       const id = this.sel; if (!id || !vehE()) return;
@@ -33309,14 +33317,14 @@ export class Hud {
       else if (vsyncNow(id)) { copyLayout(allOf(id), v); v.sync = false; v.vsync = false; }
       // この組だけ → 歩兵と同期（共通の項目）／乗り物で同期（乗り物だけの項目）
       else { for (const k of SYNC_KEYS) delete v[k]; if (isCommon(id)) { v.sync = true; delete v.vsync; } else { v.vsync = true; } }
-      pick(id); this.layout(); onSave(settings);
+      pick(id); this.layout();
     });
     // 元に戻す: 同期している項目は、歩兵の HUD の場所・大きさ・濃さも元に戻す（同じ物なので）
     onTap(btns.reset1, () => {
       if (!this.sel) return;
       if (syncedNow(this.sel)) { const i = (settings.hud || {})[this.sel]; if (i) for (const k of SYNC_KEYS) delete i[k]; }
       if (vsyncNow(this.sel)) { const A = (settings.hudVeh || {})[VALL]; if (A) delete A[this.sel]; }
-      delete HH()[this.sel]; pick(this.sel); this.layout(); onSave(settings);
+      delete HH()[this.sel]; pick(this.sel); this.layout();
     });
     // すべて同期（12-04 15:45「歩兵時と乗り物間でも同じやつは全て同期できるように。一括でもできるようにして」）: 乗り物のどの組（地上・空、運転・同乗）でも、
     //  歩兵と共通の項目は歩兵と同期、乗り物だけの項目は乗り物どうしで同期にする（その組だけで動かした場所は捨てる。隠すはそのまま）。2 回押すと実行
@@ -33339,7 +33347,7 @@ export class Hud {
       if (!vehE()) return;
       syncAllLayouts(settings, PROFS.slice(1), this.editProf);
       if (this.sel) pick(this.sel);
-      this.layout(); onSave(settings);
+      this.layout();
     });
     bindDoubleTap(btns.resetAll, 'もう一度押して初期化', () => {
       const H = HH();
@@ -33347,10 +33355,11 @@ export class Hud {
       // 保存を押すまで編集欄を動かさない。次回編集時に自動配置へ戻す。
       delete settings.hudBarPos;
       if (this.sel) pick(this.sel, false);
-      this.layout(); onSave(settings);
+      this.layout();
     });
-    onTap(btns.done, () => {
-      cancelConfirm(); nudgeStop();
+    const stop = () => { cancelConfirm(); nudgeStop(); drag = gd = null; };
+    const finish = () => {
+      this._savedHud = null;
       this._placeEditBar = null;
       this.editing = false; this.editProf = 'inf'; this.vehEl.classList.toggle('on', !!this.vehProf); this.cache.seatsT = null;
       this.cache.vehRoot = null; this.cache.vehOn = null; this.cache.vehT = null; // 乗っている間の見せ方を次のこまで付け直す
@@ -33363,8 +33372,35 @@ export class Hud {
       this.root.removeEventListener('pointerup', this._editUp, true);
       this.root.removeEventListener('pointercancel', this._editUp, true);
       this.layout();
-      onSave(settings);
       onDone();
+    };
+    const showEditDialog = (message, discard) => {
+      const panel = el('dialog', 'tm-panel hud-share hud-leave', `<div class="tm-title">${message}</div>
+        <div class="tm-row"><button class="btn ghost tm-cancel">編集を続ける</button></div>`);
+      panel.onclose = () => panel.remove();
+      onTap(panel.querySelector('.tm-cancel'), () => panel.close());
+      if (discard) {
+        const ok = el('button', 'btn primary tm-ok', '破棄して戻る');
+        panel.querySelector('.tm-row').appendChild(ok);
+        onTap(ok, () => {
+          panel.close();
+          Object.assign(settings, this._savedHud);
+          if (settings.hudBarPos === undefined) delete settings.hudBarPos;
+          finish();
+        });
+      }
+      document.body.appendChild(panel);
+      panel.showModal();
+    };
+    onTap(btns.discard, () => {
+      stop();
+      if (JSON.stringify(snapshot()) === JSON.stringify(this._savedHud)) finish();
+      else showEditDialog('保存していない変更を破棄しますか？', true);
+    });
+    onTap(btns.done, () => {
+      stop();
+      if (onSave(settings) === false) showEditDialog('保存できませんでした', false);
+      else finish();
     });
   }
 }
@@ -35930,7 +35966,7 @@ export function sprintZone(dx, dy, spr, armed) {
   return armed ? (dy < -(spr - SPRINT_ZONE.drop) && ang <= SPRINT_ZONE.keep) : (dy < -spr && ang <= SPRINT_ZONE.start);
 }
 
-@@@@ FILE src/ui/style.css text 109880
+@@@@ FILE src/ui/style.css text 110000
 /* STRONGPOINT — 見た目の決まり（色・枠・書体）。12-10 18:48「作風、グラフィックに合わせて…より硬派かつ洗練されたものに。もちろん利便性と視認性は保ちながら」:
    色は戦場の物から: 暗いスレート（つや消しの鋼・野戦の板）・骨の白（文字）・苔の灰（補足）・カーキ（押す所・選んだ物）・オリーブ（線）。
    味方は水色・敵は橙（12-10 20:51）。押す所のカーキは敵の橙と見分けやすい低い彩度。飾りは面取りした角（ロゴの文字と同じ）を大事な所だけに。
@@ -36582,6 +36618,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-editbar .nm { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar label { flex: 1 1 0; min-width: 0; }
 .hud-editbar label input { flex: 1 1 auto; width: 0; min-width: 40px; }
+.hud-editbar .r3 button[data-a="discard"], .hud-editbar .r3 button[data-a="done"] { flex: 0 0 40px; }
 .hud-editbar .r3 button { padding-inline: 1px; text-wrap: balance; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar button { padding: 0 6px; font-size: 11px; }
 .hud-editbar.mid { top: 50%; transform: translate(-50%, -50%); }
@@ -36666,7 +36703,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .dps-p b { flex: none; }
 .dps-p.mate b { border-radius: 13px; font: 800 11px var(--f-body); background: rgba(58,150,82,.94); border-color: #e6ffe9; white-space: nowrap; }
 .dps-p.bcn b { font: 800 11px var(--f-body); background: rgba(58,150,82,.94); border-color: #e6ffe9; }
-.dps-mapw.pick::before { content: '出撃の場所を選び直す'; position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 2; padding: 4px 12px; border-radius: 4px; background: rgba(160,40,30,.88); color: #fff; font: 800 12px var(--f-body); letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
+.dps-mapw.pick::before { content: '出撃の場所を選び直す'; position: absolute; left: var(--map-center,50%); top: 8px; transform: translateX(-50%); z-index: 2; padding: 4px 12px; border-radius: 4px; background: rgba(160,40,30,.88); color: #fff; font: 800 12px var(--f-body); letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
 .dps-mapw.pick .dps-p b { animation: dpsPick .9s ease-in-out infinite alternate; }
 @keyframes dpsPick { from { box-shadow: 0 0 0 0 rgba(255,255,255,.0), 0 1px 4px rgba(0,0,0,.6); } to { box-shadow: 0 0 0 6px rgba(255,255,255,.45), 0 1px 4px rgba(0,0,0,.6); } }
 /* 乗り物に乗って出る（12-04 03:05）: 地図の下の札。選ぶと地図に乗り物の場所の小さな印 */
@@ -42182,7 +42219,7 @@ export function fuelTank(ww, cx, cz, rot = 0, o = {}) {
 export function trough(ww, cx, cz, rot = 0) { const y = ground(ww, cx, cz, 1.3, 0.4); part(ww, cx, cz, rot, y, -1.3, 0, -0.4, 1.3, 0.6, 0.4, { mat: M.METAL, kind: 'cover', col: '#8a9096', layer: 19, far: true }); }
 export function dungHeap(ww, cx, cz) { const y = ground(ww, cx, cz, 2.5, 2); addBox(ww, { x0: cx - 2.5, z0: cz - 2, x1: cx + 2.5, z1: cz + 2, y0: y - 0.3, y1: y + 0.8, mat: M.FABRIC, kind: 'cover', col: '#4f3f2c', layer: 12, far: true, bev: 0.4 }); addBox(ww, { x0: cx - 1.6, z0: cz - 1.2, x1: cx + 1.4, z1: cz + 1.3, y0: y + 0.8, y1: y + 1.4, mat: M.FABRIC, kind: 'cover', col: '#57452f', layer: 12, far: true, bev: 0.35 }); }
 
-@@@@ FILE src/war/render.js text 74692
+@@@@ FILE src/war/render.js text 74846
 // 大規模戦 の世界の形（描く物）。64m の塊ごとに:
 //   遠い形（いつも持つ）: 地形 8m ごと＋すそ（つなぎ目のすき間を隠す）・簡単な木・箱（建物・塀・岩）
 //   近い形（近づいたときだけ作る）: 地形 2m ごと・道の帯（アスファルトと中央線）・細かい木・箱・階段
@@ -42715,7 +42752,7 @@ function rockMesh(B, b0, col, onGround, ww) {
 function boxMesh(B, ww, b, tops, near) {
   if (b.hide || b.noDraw) return;
   // 斜めに置いた土のう・HESCO（12-11）: 軸にそろえた形を原点で作り、回して置く（当たりの小さな箱は描かない）
-  if (b.vis) {
+  if (b.vis && !Array.isArray(b.vis)) { // 斜めの土のう・HESCO。岩の vis は外接箱の配列なので rockMesh へ
     const V = b.vis, r = mulberry(1000 + b.id * 13), col = jitter(hex(b.col || '#a0a0a0'), r, 0.05);
     const lb = { ...b, x0: -V.L / 2, x1: V.L / 2, z0: -V.T / 2, z1: V.T / 2, vis: null };
     const sv = B.xf; B.xf = xfYaw(V.cx, 0, V.cz, -V.th); B.room = 1;
@@ -42976,7 +43013,7 @@ export function buildWarFarChunk(ww, k) {
     const BR = bldRects(ww);
     for (const b of it[k].boxes) {
       if ((b.kind === 'crate' || b.kind === 'rail' || b.detail) && !b.far || b.kind === 'glass') continue;
-      if (b.bld >= 0 && b.kind !== 'roof') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
+      if (b.bld >= 0 && b.kind !== 'roof' && b.kind !== 'rock') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
       boxMesh(B, ww, b, tops, false); y1 = Math.max(y1, b.y1); y0 = Math.min(y0, b.y0);
     }
     for (const rp of it[k].ramps) if (rp.kind === 'roof' || rp.kind === 'bridge') { smoothRamp(B, rp, hex(rp.col || '#8d8a84'), rp.layer ?? LAYER.concrete); y1 = Math.max(y1, rp.y1); }
@@ -43000,7 +43037,7 @@ export function buildWarFar2Chunk(ww, k) {
   const BR = bldRects(ww);
   for (const b of it[k].boxes) {
     if ((b.kind === 'crate' || b.kind === 'rail' || b.detail) && !b.far || b.kind === 'glass' || b.hide) continue;
-    if (b.bld >= 0 && b.kind !== 'roof') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
+    if (b.bld >= 0 && b.kind !== 'roof' && b.kind !== 'rock') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
     if (b.shape === 'wheelX' || b.shape === 'wheelZ') continue;
     if (b.kind === 'trim' && Math.min(b.x1 - b.x0, b.z1 - b.z0) < 0.3) continue;
     if (b.kind === 'rock') { rockMesh2(B, b); continue; }
@@ -45137,7 +45174,7 @@ export function los(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 50596
+@@@@ FILE tests/README.md text 51090
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -45472,6 +45509,10 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 ## 0.1.130〜133の実機報告に対する回帰検査
 
 [計測条件・結果・出典](feedback-133.md)。ビルド後に `node tests/touch-return.mjs` で再接触、射撃の継続、倍率ボタンの短押し・長押し、描画機会の選択を確認する。`node tests/t23.mjs --t24` では従来の全状態に対し接眼筒の表示区間も検査する。可変倍率と補助照準を併用する構成は、主照準だけの巡回と各倍率からの補助照準往復をADS・非ADSの両方で照合する。
+
+## T26 戦闘中の案内と音
+
+ビルド後に `node tests/t26.mjs` を単独実行する。Chromium の指定は全体試験と共通。既存115件とは独立。通常描画のコンクエストで実時間10分以上を記録し、追加のゲーム内10分と個別イベントの検査を区別する。`--probe` は計測器の事前点検専用で、10分の合格には含めない。記録先は `test-results/T26/run-*/`。[対象一覧・第3段階の照合・結果](t26.md)。
 
 @@@@ FILE tests/aim-40.mjs text 9482
 // 当て直しの時刻境界と、同じ角度に対するWebGLの投影誤差を別々に測る。
@@ -47520,6 +47561,417 @@ Chromium上で実行。照準と接触・HUDの専用試験は一部同時に実
 
 iPhone 17 Proのホーム画面版では、版番号とFPSが分かる録画で、腰だめ・1・6・15・20・40倍の微小な左右往復、離して反対に動かす初動、射撃しながらの指の交差、端末回転、低FPS時の追従を確認する。普段の設定と、補助・ジャイロを一時的にオフにした比較は分ける。3倍・6倍の筒と赤点、等倍への復帰、可変倍率の各段から補助へ往復、0と加点・消費後の体力欄も確認する。未公開のため、現在のmainではこの差分は検証できない。
 
+@@@@ FILE tests/feedback-134.md text 10493
+# 0.1.134　出撃地図・透明物・HUD編集・体力の実機報告
+
+対象は `6a5f7db`（0.1.133、COMPAT 9、`5c1f27c286`）から `00aa74d`（0.1.134、COMPAT 9、`689c75cb92`）。後続は試験と文書。2026-12-21〜22 JST、Chromium・SwiftShaderによる確認。本人の端末上の再現とは分けて扱う。[Claudeレビュー19問](../CLAUDE-REVIEW-0.1.133.md)の判断ゲートは未決定。
+
+## 1　地図と車両一覧
+
+車両一覧があるのは出撃地点の選択画面。ここで各戦域の境界矩形 `m.rect` 全体を対象とした。非戦闘区域の地図画像の余白は範囲外。装備を開いたときの見本やタイトルから開く装備編集は従来どおり。装備を閉じて地図へ戻る場合も確認した。
+
+旧版は左右が狭いときに全幅に戻し、縮尺を決めてから地図の上に車両欄を置いた。修正版は分隊・兵科・安全域と車両の実幅を先に確保する。残りの幅・高さから出撃ボタン半径23 CSS pxずつを確保し、等方縮尺で実地図と選択点を同じ原点へ描く。車両なしのときは専用の幅を解放。出撃地点の座標・選択規則・車両数は変えない。
+
+実測は[feedback134-ui.mjs](feedback134-ui.mjs)。RIVERBEND大、seed 7、128人。Canvasへの実際の描画引数から戦域を復元し、各DOM矩形と比較した。基準18画面で戦域と車両が重なる画面が **11→0**、地図Canvasと車両が **18→0**、戦域と兵科欄・車両と兵科欄・車両の安全域逸脱は各 **1→0**。修正後は基本・車両選択・車両なし・装備画面から戻るの計 **72/72** で検査合格。基本時の車両候補7台。次表は基本状態、単位はCSS px。
+
+|画面|旧戦域に車両が重なる|新戦域の一辺|戦域右端から車両欄まで|
+|---|---|---:|---:|
+|iphone14-横|あり|225|42.5|
+|iphone14-縦|あり|246|38.5|
+|iphoneSE-横|あり|149|29|
+|iphoneSE-縦|なし|137|29|
+|proMax-横|あり|265|54.5|
+|proMax-縦|あり|286|56.5|
+|mini-横|あり|210|31|
+|小さい-横|なし|176|57|
+|iPad-横|あり|588|29|
+|PC|なし|576|85|
+|island-left|なし|265|74|
+|island-right|なし|265|74|
+|notch-right|あり|225|61|
+|hole-left|あり|215|54.5|
+|hole-top|なし|202|91|
+|hole-portrait|あり|216|60|
+|home-portrait|あり|286|56.5|
+|rounded|なし|199|64.5|
+
+## 2　透明物
+
+`src/war/world.js` のfitRocksは、当たり判定を小さくした岩に描画用外接箱の6数値を配列 `vis` として残す。`ba3f22b` で追加された任意角の土のう・HESCOも同名のプロパティを使い、こちらは中心・角度等を持つオブジェクトだった。描画側が両方を後者として処理し、岩の頂点が非有限になっていた。最遠形では描画経路が別で、近づくと消える状態も説明できる。また、建物内の小物を省略する遠景条件で岩・がれきも省かれていた。
+
+`src/war/render.js` の振り分けを分け、岩を本来のrockMeshへ渡す。遠景の室内小物の省略から岩を除外した。地形・当たり判定・描画距離は変更なし。1つの岩に属する当たり判定補助箱や、土のうの分割判定箱は独立の描画物として数えない。
+
+[feedback134-engine.mjs](feedback134-engine.mjs) でRIVERBEND seed 7、全484区画を各経路で生成。同じ岩を区画から1個ずつ抽出して、頂点が空でなく有限で、当たり判定の上端まで描画形状が達することを確認した。
+
+|描画経路|旧版の異常岩 / 591|修正版|非有限頂点を含む区画 旧→新|
+|---|---:|---:|---:|
+|近景・軽量|591|0|156→0|
+|近景・通常|591|0|156→0|
+|遠景|591|0|154→0|
+|最遠形|43|0|0→0|
+
+最遠形の43件は頂点欠落。各行は同じ岩の再検査で合算しない。画質の影響は形状を切り替える距離で、低画質限定の問題ではない。`src/app/game.js` 59、`src/render/renderer.js` 387–396,462–471より、近景生成の基準Nは低120・中150・高/最高180m。負荷軽減段階によっては0.75倍。区画中心が対象で、近景があればN+40mまで利用する。最遠形の境は max(N+120, 描画距離×0.5)×ズーム係数、切り替えに±15mの幅があり、生成状況にもよる。個々の岩への直線距離で一斉には切り替わらない。
+
+[feedback134-view.mjs](feedback134-view.mjs) は実際のWebGLを低画質・同じカメラで撮影。岩ID 31616（川沿い）、31627（林の開けた所）、28312（斜面）の3地点で旧版の消失と修正版の岩を目視確認。全591個の全画質での画像比較、本人報告の位置・物体との一致、全seedの全種の遮蔽物は未確認。
+
+## 3　HUD編集
+
+「戻る」で未変更なら即終了。変更時は「編集を続ける」「破棄して戻る」を選ぶ。旧版では指を離した時点やスライダー変更で保存していたため、操作中はプレビューだけを更新し「保存」成功時に確定する。失敗したら編集を続けられる。破棄は配置・同期・編集欄位置だけを基準へ戻す。他設定の保存に未確定のHUDを巻き込まない。共有コードの「一括適用」は従来どおり確認後に保存し、成功後の配置が以降の破棄の基準となる。
+
+専用試験 **10/10**。無変更、下書き、他設定保存、確認、編集続行、車両同期、破棄復元、保存失敗、保存成功、再度開いた後の破棄。既存T22はスティック80・矢印83編集の再起動後最大位置差0px、一括同期は運転・同乗各45/48項目。T83は10画面、各84項目、エラー0・通信0。
+
+## 4　体力0の切り分け
+
+0.1.133のHUDは四捨五入で 0 < HP < 0.5 のときに「0」と表示した。通信の自己HP（小数1桁）と他者の整数%でも正の微小値が0になる。0.1.134では正の値の下限を各表示精度の最小単位にし、実際のHP・ダメージ・ダウン規則には触れていない。これはHPに1を加える処理ではない。通常の大規模戦の開始は人1人とボットで、通信丸めが本人の画面での原因だったとは判定しない。
+
+|入力|旧版|修正版|
+|---|---|---|
+|HUD 0.001 / 0.04 / 0.25 / 0.499|0 / 0 / 0 / 0|1 / 1 / 1 / 1|
+|HUD 0.5 / 1 / 99.7|1 / 1 / 100|1 / 1 / 100|
+|通信 0.03125（96条件）|本人0、他者0%|本人0.1、他者1%|
+
+境界試験はコンクエスト・ドミネーション・TDM・射撃場、本人/ボット、6兵科、既往0/1、11種別（bullet, head, blast, drown, fall, melee, veh, crush, fire, stinger, crash）、泳ぎ有無、残HPちょうど/1超過。各兵科最大HPから0.03125を残し、その後に致死量を与えた。両版とも **4,224/4,224** が期待状態・イベントに一致。本人・ボット各2,112件でダウン288・死亡1,824、活動継続0。ダウンはHP0かつaliveでも行動不能状態を表す。這い移動可能なダウンと立ったままの生存を区別した。種別を共通処理に直接与えた検査で、全死因の実射や通常存在しない射撃場のボット戦を意味しない。頭部の銃撃は大規模戦では種別bullet（レビューA3）。
+
+[review133.mjs](review133.mjs) の通常64ボット戦でも両版で活動中の延べ457,530人ステップ中、HP0以下の活動継続0。実機で射撃可能だったか、本人の事象が端数表示だけだったかは未確認。
+
+## 再現
+
+Nodeとブラウザは[標準試験環境](README.md)に合わせる。以下はリポジトリ直下で実行する。旧版比較は別に展開した `6a5f7db` に新規の観測スクリプトを置き、同じ依存でビルドする。旧版のHUDには戻るボタンがないので編集操作の追加前に地図とHPを採取した。
+
+```sh
+node tools/build.mjs
+node tests/feedback134-engine.mjs
+node tests/feedback134-ui.mjs
+node tests/feedback134-view.mjs
+node tests/review133.mjs
+node tests/t21.mjs
+node tests/t22.mjs
+node tests/t83.mjs
+node tests/run_all.mjs
+```
+
+出力はfeedback134系がtest-results/feedback134以下、レビュー観測は標準出力。参考資料と対象外の判断は[出典・確認事項](../CLAUDE-REVIEW-0.1.133.md#参照の範囲)を参照。
+
+## 全体試験と観測履歴
+
+T21も完走し、18画面条件×14表示で検査上の異常0、追加状態・独自配置・印の検査で異常0、ページエラー0。
+
+既存115件のID・期待値・性能基準は変更なし。配布コードは `00aa74d` で確定、以降は観測スクリプトと文書のみ。
+
+|実行|到達点|記録|
+|---|---|---|
+|初回 `39fefc9`|17件実施、16件合格、1件不合格で中断|SP-004。独自ダイアログのローカル関数名 `prompt` が tests/run_all.mjs 69行の禁止呼び出し検査に一致。ネイティブダイアログは使用していない。関数名を `showEditDialog` に変更|
+|2回目|SP-032まで32件合格で中断|完走に含めない|
+|3回目 `00aa74d`|**115/115合格**、終了コード0|2026-12-22 03:01:39 JST完走、1,458秒。SP-012単体381/381。SP-022・023は64人2.62ms、128人5.54ms。SP-071出撃暗転opacity 0、SP-075装備見本、SP-100〜109画面条件、SP-114アプリ版v0.1.134・互換9を含む|
+
+実時間の別集計は **2件不合格**。SP-068押下後は待機指定250msに対し291.0msで0ステップ、更新確認は313.3msで4ステップ。移動後は141.5msで3ステップ、下投げ成立。SP-079旧2,200ms以内の最終観測は1,950.0ms・20ステップ・0.249mで3m超に届かず。現行判定は17,723.5ms・132ステップ・10.058m、助手席移動と降車も合格。ソフトウェア描画環境の結果であり、実機の応答時間は未測定。
+
+追加の地図試験は最初の撮影で小画面とPCの2枚が暗転途中だった。開始直後の透明なフレームで記録を止めないように、導入終了かつ暗転の不透明度0まで待って再撮影した。18画面×4状態、HP・HUD編集を含む測定JSONは再撮影前後で同一。旧版の地図測定JSONの vehicles は見出し2個も数えた9、修正版では車両ボタン7台だけを数えた。地図の矩形比較は両版とも欄全体を使用。出撃側や車種などは試合により異なる。
+
+@@@@ FILE tests/feedback134-engine.mjs text 4771
+// 0.1.134 実機報告。通常の試合・地図と同じダメージ、通信、描画関数を使う。
+import { createGame, step } from '../src/engine/engine.js';
+import { pvpDamage } from '../src/engine/combat.js';
+import { packSnap } from '../src/net/snap.js';
+import { CLASS_LIST, CLASSES } from '../src/war/classes.js';
+import { VERSION, COMPAT } from '../src/engine/data/version.js';
+import { buildWarFarChunk, buildWarFar2Chunk, buildWarNearBoxes, CH } from '../src/war/render.js';
+import { WV } from '../src/render/build.js';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '../test-results/feedback134');
+fs.mkdirSync(root, {recursive:true});
+const dir = fs.mkdtempSync(path.join(root,'engine-'));
+console.log(dir);
+const report = { VERSION, COMPAT, seed:7, damage:[], network:[], meshes:[], invalid:{}, errors:[] };
+const make = wmode => createGame({ map:wmode==='range'?'range':'riverbend', mode:'war', wmode, size:'small', seed:7, per:2 });
+const kinds = ['bullet','head','blast','drown','fall','melee','veh','crush','fire','stinger','crash'];
+for (const mode of ['conquest','domination','tdm','range']) {
+  const G=make(mode), S=G.S;
+  step(G,{});
+  if (S.m.mode!==mode) throw Error(mode);
+  const targets=[S.actors.find(a=>a.pid!=null),S.actors.find(a=>a.pid==null && a.ai)];
+  if (!targets.every(Boolean)) throw Error(mode+' player/bot');
+  for (const a of targets) for (const cls of CLASS_LIST) for (const prev of [0,1]) {
+    const who=a.pid!=null?'player':'bot', max=CLASSES[cls].hp;
+    for (const kind of kinds) for (const swim of [0,1]) for (const excess of [0,1]) {
+      const ev=[];
+      Object.assign(a,{alive:true,dead:false,down:false,dbno:0,dbnoCount:prev,swim,hp:max,maxHp:max,warCls:cls});
+      pvpDamage(S,a,max-0.03125,null,'chest',0,1,ev,'bullet');
+      if (!(a.hp>0 && a.alive && !a.down)) throw Error('positive HP');
+      if (kind==='bullet' && !swim && !excess) {
+        const pack=packSnap(S,G.w,[],{0:a.id},false);
+        const remote=pack.A.find(r=>r[0]===a.id)[20], self=pack.P[0].hp;
+        report.network.push({mode,who,cls,prev,hp:a.hp,remote,self});
+        if (!(remote>0 && self>0)) report.errors.push('network:'+a.id);
+      }
+      pvpDamage(S,a,a.hp+excess,null,kind==='head'?'head':'chest',0,1,ev,kind);
+      const down=mode!=='range' && !prev && !swim && !['head','blast','drown'].includes(kind);
+      const ok=a.hp===(down ? 0 : -excess) && (down ? a.alive && a.down && !a.dead : !a.alive && !a.down && a.dead) &&
+        ev.filter(e=>e.e===(down?'down':'kill')).length===1;
+      report.damage.push({mode,who,cls,prev,kind,swim,excess,hp:a.hp,result:a.down?'down':a.dead?'dead':'active',ok});
+      if(!ok) report.errors.push([mode,who,cls,prev,kind,swim,excess]);
+    }
+  }
+}
+
+const {w}=make('conquest');
+buildWarFarChunk(w,0);
+const {it,NX}=w._chunkItems;
+const builders = { low:k=>buildWarNearBoxes(w,k,{lite:true}), normal:k=>buildWarNearBoxes(w,k),
+  far:k=>buildWarFarChunk(w,k).B, far2:k=>buildWarFar2Chunk(w,k).B };
+const finite = mesh => mesh.arrays().v.every(Number.isFinite);
+for (const [level,build] of Object.entries(builders)) {
+  report.invalid[level]=[];
+  for (let k=0;k<it.length;k++) if (!finite(build(k))) report.invalid[level].push(k);
+}
+// 描画関数はそのままに、同じ塊の他の物を一時的に外して岩1個分の頂点を測る。
+for (const rock of w.boxes.filter(b=>b.alive && b.kind==='rock')) {
+  const x=(rock.x0+rock.x1)/2,z=(rock.z0+rock.z1)/2,k=Math.floor(x/CH)+NX*Math.floor(z/CH);
+  const orig=it[k], row={id:rock.id,x,z,bounds:rock.vis};
+  try {
+    it[k]={boxes:[],ramps:[],trees:[],cyls:[],decos:[],bushes:[],wires:[]};
+    for (const [level,build] of Object.entries(builders)) {
+      it[k].boxes=[];
+      const n=build(k).n;
+      it[k].boxes=[rock];
+      const b=build(k);
+      const v=b.arrays().v.subarray(n*WV);
+      let top=-Infinity;
+      for(let i=1;i<v.length;i+=WV) top=Math.max(top,v[i]);
+      row[level]=v.length && v.every(Number.isFinite) && top>=rock.y1 ? v.length/WV : 0;
+    }
+  } finally { it[k]=orig; }
+  report.meshes.push(row);
+}
+for (const key of Object.keys(builders)) {
+  const bad=report.meshes.filter(m=>!m[key]);
+  console.log(key,'bad rocks',bad.length,'/',report.meshes.length,'invalid chunks',report.invalid[key].length,'/',it.length);
+  if(bad.length||report.invalid[key].length) report.errors.push(key);
+}
+console.log('damage',report.damage.length,report.damage.filter(x=>!x.ok).length,'network',report.network.length,report.errors.length);
+fs.writeFileSync(path.join(dir,'results.json'),JSON.stringify(report,null,2));
+if(report.damage.length!==4224 || report.network.length!==96 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;
+
+@@@@ FILE tests/feedback134-ui.mjs text 9286
+import fs from 'node:fs';
+import path from 'node:path';
+import { INIT, ROOT, launch, openPage, waitTitle } from './lib/browser.mjs';
+import { WAR_PX } from '../src/ui/warplan.js';
+
+const SIZES = [
+  { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
+  { id: 'iphone14-縦', w: 390, h: 844, insets: { t: 47, b: 34 }, orient: 0 },
+  { id: 'iphoneSE-横', w: 667, h: 375, insets: {}, orient: -90 },
+  { id: 'iphoneSE-縦', w: 375, h: 667, insets: { t: 20 }, orient: 0 },
+  { id: 'proMax-横', w: 932, h: 430, insets: { l: 59, r: 59, b: 21 }, orient: -90 },
+  { id: 'proMax-縦', w: 430, h: 932, insets: { t: 59, b: 34 }, orient: 0 },
+  { id: 'mini-横', w: 812, h: 375, insets: { l: 50, r: 50, b: 21 }, orient: 90 },
+  { id: '小さい-横', w: 568, h: 320, insets: {}, orient: 90 },
+  { id: 'iPad-横', w: 1180, h: 820, insets: { b: 20 }, orient: 90 },
+  { id: 'PC', w: 1280, h: 720, insets: {}, orient: null },
+  { id: 'island-left', w: 932, h: 430, insets: { l: 62, r: 17, b: 21 }, orient: 90 },
+  { id: 'island-right', w: 932, h: 430, insets: { l: 17, r: 62, b: 21 }, orient: -90 },
+  { id: 'notch-right', w: 844, h: 390, insets: { r: 47, b: 21 }, orient: -90 },
+  { id: 'hole-left', w: 812, h: 375, insets: { l: 38, b: 16 }, orient: 90 },
+  { id: 'hole-top', w: 844, h: 390, insets: { t: 28, b: 16 }, orient: 0 },
+  { id: 'hole-portrait', w: 390, h: 844, insets: { t: 34, r: 18, b: 34, l: 12 }, orient: 0 },
+  { id: 'home-portrait', w: 430, h: 932, insets: { t: 34, b: 59 }, orient: 180 },
+  { id: 'rounded', w: 812, h: 375, insets: { l: 22, r: 22, t: 12, b: 20 }, orient: null },
+];
+const base = path.join(ROOT, 'test-results/feedback134');
+fs.mkdirSync(base, { recursive: true });
+const dir = fs.mkdtempSync(path.join(base, 'ui-'));
+console.log(dir);
+const report = { maps: [], variants: [], errors: [] };
+const save = () => fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report, null, 2));
+function mapTest({ size, unit, variant = 'base' }) {
+  const app = window.__app, g = app.game, h = g.hud;
+  window.__testInsets = size.insets;
+  window.__testOrient = size.orient;
+  app.stage.layout();
+  const d = g._warDeployData(), q = h.dps, c = q.cv.getContext('2d');
+  if (variant==='selected') d.sel=d.opts.find(o=>o.veh).id;
+  if (variant==='none') d.opts=d.opts.filter(o=>!o.veh);
+  if (variant==='fromLoadout') {
+    h.deploy({...d,lo:true});
+    if (getComputedStyle(q.vehs).visibility!=='hidden') throw Error('vehicles over loadout');
+  }
+  const draw = c.drawImage;
+  let image;
+  c.drawImage = function(img, ...xy) {
+    if (img === d.img) image = xy;
+    draw.call(this, img, ...xy);
+  };
+  q.cache.map = null;
+  try { h.deploy(d); } finally { delete c.drawImage; }
+  const box = e => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight];
+  const offset = ([l,t,r,b]) => [l+q.mapw.offsetLeft,t+q.mapw.offsetTop,r+q.mapw.offsetLeft,b+q.mapw.offsetTop];
+  const veh = offset(box(q.vehs)), cv = offset(box(q.cv));
+  const [x,y,w,z] = image, [l,t,r,b] = d.rect;
+  const sx = w / d.img.width / unit, sy = z / d.img.height / unit;
+  const field = [cv[0]+x+l*sx,cv[1]+y+t*sy,cv[0]+x+r*sx,cv[1]+y+b*sy];
+  const {safe, w:W, h:H} = app.stage;
+  const errors = [];
+  const occupied = { squad:q.sq, card:q.card, top:q.top, bottom:q.bot };
+  const overlap = (a,b) => Math.min(a[2],b[2]) > Math.max(a[0],b[0]) && Math.min(a[3],b[3]) > Math.max(a[1],b[1]);
+  const driving = d.opts.filter(o=>o.veh).length;
+  if (!!driving!==!!q.vehs.offsetWidth) errors.push('column visibility');
+  if (variant==='selected' && (!q.vehs.querySelector('.dps-v.on') || !q.pts.querySelector('.vm'))) errors.push('selection');
+  for (const [name,A] of Object.entries(driving ? {field,veh} : {field})) {
+    if (A[0]<safe.l || A[1]<safe.t || A[2]>W-safe.r || A[3]>H-safe.b || A[0]>=A[2] || A[1]>=A[3]) errors.push(name+' bounds');
+    for (const [k,e] of Object.entries(occupied)) if (e.offsetWidth && overlap(A,box(e))) errors.push(name+' vs '+k);
+  }
+  if (overlap(field,veh)) errors.push('map vs vehicles');
+  if (overlap(cv,veh)) errors.push('canvas vs vehicles');
+  if (q.vehs.querySelectorAll('.dps-v').length !== d.opts.filter(o=>o.veh).length) errors.push('vehicles');
+  if (Math.abs(sx-sy)>1e-5 || sx<=0) errors.push('scale');
+  for (const el of q.pts.children) {
+    const a = offset(box(el).map((v,i)=>v+(i%2?q.pts.offsetTop:q.pts.offsetLeft)));
+    if (overlap(a,veh) || a[0]<cv[0] || a[2]>cv[2] || a[1]<cv[1] || a[3]>cv[3]) errors.push('point '+el.dataset.sub);
+  }
+  return { id:size.id, variant, rect:d.rect, field, veh, cv, vehicles:driving, errors };
+}
+
+const env = await launch();
+try {
+  const { page,logs } = await openPage(env, 'dist/claude/preview.html', { ...SIZES[0], touch:true,mobile:true,init:INIT });
+  await waitTitle(page);
+  report.build = await page.evaluate(() => {
+    window.__app._seed = () => 7;
+    window.__app.startWar({ wmode:'conquest',size:'large' });
+    return window.__BUILD;
+  });
+  await page.waitForSelector('#hud .hud-deploy.on .dps-go',{timeout:180000});
+  // 暗転開始直後の透明なフレームで停止すると、撮影中に覆いが不透明になる。
+  await page.waitForFunction(() => window.__app.game.intro <= 0 &&
+    +getComputedStyle(document.querySelector('#fade')).opacity === 0, null, {timeout:180000});
+  await page.evaluate(async () => { window.__app.freeze=true; await document.fonts.ready; });
+  for (const size of SIZES) {
+    await page.setViewportSize({ width:size.w,height:size.h });
+    const row = await page.evaluate(mapTest, { size,unit:WAR_PX });
+    report.maps.push(row);
+    if (row.errors.length) report.errors.push([size.id,row.errors]);
+    if ([844,568,1280].includes(size.w) && size.id !== 'hole-top' && size.id !== 'notch-right')
+      await page.screenshot({path:path.join(dir,size.id+'.png')});
+    for (const variant of ['selected','none','fromLoadout']) {
+      const extra=await page.evaluate(mapTest, {size,unit:WAR_PX,variant});
+      report.variants.push(extra);
+      if(extra.errors.length) report.errors.push([size.id,variant,extra.errors]);
+    }
+    save();
+  }
+  console.log(report.maps[0],report.maps[7]);
+  report.hp = await page.evaluate(() => {
+    const a=window.__app,g=a.game,p=g.p;
+    p.alive=true; p.down=false; g.hud.deploy(null);
+    return [0.001,0.04,0.25,0.499,0.5,1,99.7].map(hp=>{
+      p.hp=hp; g._hud(0);
+      return [hp,g.hud.info.vitals.querySelector('.hp b').textContent];
+    });
+  });
+  if (report.hp.some(([v,n])=>+n!==Math.max(1,Math.round(v)))) report.errors.push('HP');
+  console.log(report.hp);
+  report.edit = await page.evaluate(() => {
+    const a=window.__app, h=a.hud, s=a.settings, key='hardentry.v1.settings';
+    const tap = e => {
+      for (const type of ['pointerdown','pointerup'])
+        e.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:134,bubbles:true}));
+    };
+    const bar = sel => h.editBar.querySelector(sel);
+    const action = id => tap(bar('[data-a='+id+']'));
+    const dialog = () => document.querySelector('.hud-leave[open]');
+    const open = () => a.editHud(()=>{});
+    const read = () => localStorage.getItem(key);
+    const slide = n => {
+      const name=bar('select.nm');
+      name.value='fire'; name.dispatchEvent(new Event('change'));
+      const size=bar('[data-k=s]');
+      size.value=n; size.dispatchEvent(new Event('input'));
+    };
+    const checks={};
+    const hud = data => JSON.stringify([data.hud,data.hudVeh,data.hudBarPos]);
+    const base=hud(s), orig=read();
+    open(); action('discard');
+    checks.pristine=!h.editing && read()===orig;
+    if(h.editing) return checks;
+    open(); slide(1.25);
+    checks.draft=base!==hud(s) && orig===read();
+    a.applySettings();
+    checks.externalSave=hud(JSON.parse(read()))===base;
+    const stored=read(), draft=hud(s);
+    action('discard');
+    checks.ask=!!dialog() && h.editing && read()===stored;
+    if(!dialog()) return checks;
+    tap(dialog().querySelector('.tm-cancel'));
+    checks.cancel=h.editing && hud(s)===draft && read()===stored;
+    tap(bar('.prof'));
+    action('syncAll'); action('syncAll');
+    checks.vehicle=s.hudVeh && Object.keys(s.hudVeh).length>0;
+    action('discard'); tap(dialog().querySelector('.tm-ok'));
+    checks.restored=!h.editing && hud(s)===base && read()===stored;
+    open(); slide(1.3);
+    const fn=Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem=()=>{throw new Error('quota');};
+      action('done');
+    } finally { Storage.prototype.setItem=fn; }
+    checks.error=!!dialog() && h.editing && read()===stored;
+    if(dialog()) tap(dialog().querySelector('.tm-cancel'));
+    action('done');
+    checks.saved=!h.editing && hud(s)!==base && hud(s)===hud(JSON.parse(read()));
+    const saved=hud(s);
+    open(); slide(1.1); action('discard'); tap(dialog().querySelector('.tm-ok'));
+    checks.reopen=hud(s)===saved && hud(JSON.parse(read()))===saved;
+    return checks;
+  });
+  console.log(report.edit);
+  if(Object.keys(report.edit).length!==10 || Object.values(report.edit).includes(false)) report.errors.push('edit');
+  report.logs=logs;
+  if (logs.some(t=>t.startsWith('pageerror'))) report.errors.push('browser');
+  if(report.errors.length) process.exitCode=1;
+} finally { save(); await env.close(); }
+
+@@@@ FILE tests/feedback134-view.mjs text 1850
+// 実ゲームの地図・描画を固定カメラで比較する。地形や岩の位置、画材は変更しない。
+// 比較先のチェックアウトでも同じファイルを tests/ に置き、ビルド後に実行する。
+import { launch, openPage, waitTitle, ROOT, INIT } from './lib/browser.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const env = await launch();
+const out = path.join(ROOT,'test-results/feedback134');
+fs.mkdirSync(out,{recursive:true});
+const dir = fs.mkdtempSync(path.join(out,'view-'));
+console.log(dir);
+try {
+  const {page,logs} = await openPage(env,'dist/claude/preview.html',{w:844,h:390,init:INIT,touch:true,mobile:true});
+  await waitTitle(page);
+  await page.evaluate(()=>{
+    const a=window.__app;
+    a._seed=()=>7;
+    a.startWar({wmode:'conquest',size:'large'});
+  });
+  await page.waitForSelector('#hud .hud-deploy.on .dps-go',{timeout:180000});
+  const rows=[];
+  for (const id of [31616,31627,28312]) {
+    const {image,...data}=await page.evaluate(id=>{
+      const a=window.__app,g=a.game,r=g.r,b=g.w.boxes.find(q=>q.id===id && q.kind==='rock');
+      a.freeze=true;
+      const x=(b.x0+b.x1)/2, z=(b.z0+b.z1)/2;
+      const cam={x,y:b.y1+4,z:z-10,yaw:0,pitch:Math.atan2((b.y0+b.y1)/2-b.y1-4,10),roll:0,fov:Math.PI/3};
+      r.warmWar(cam.x,cam.z);
+      r.render({cam,doors:g.S.doors,lights:[],dt:1/60,post:{smoke:0,exposure:1},shadows:false,ambMin:0});
+      return {id,cam,vis:b.vis,build:window.__BUILD,quality:a.settings.quality,image:r.canvas.toDataURL()};
+    },id);
+    fs.writeFileSync(path.join(dir,id+'.png'),Buffer.from(image.split(',')[1],'base64'));
+    rows.push(data);
+  }
+  fs.writeFileSync(path.join(dir,'camera.json'),JSON.stringify({rows,logs},null,2));
+  if(logs.some(s=>s.startsWith('pageerror'))) throw Error('pageerror');
+} finally { await env.close(); }
+
 @@@@ FILE tests/lib/browser.mjs text 4873
 // テスト用のブラウザ。ビルドしたページを開き、フォントは手元の同じ字幅のものに差し替える。
 import { installClock } from './timing.mjs';
@@ -48568,6 +49020,69 @@ export async function resolve(specifier, context, nextResolve) {
   }
   return result;
 }
+
+@@@@ FILE tests/review133.mjs text 2577
+// Claudeレビュー用の観測。合格条件を設けず、既存の処理に入力して結果を出力する。
+import { createGame, step } from '../src/engine/engine.js';
+import { pvpDamage } from '../src/engine/combat.js';
+import war from '../src/engine/modes/war.js';
+import { bldNav } from '../src/war/inav.js';
+import { VERSION } from '../src/engine/data/version.js';
+const seed=7;
+const create = options => createGame({mode:'war',map:'riverbend',wmode:'conquest',size:'medium',seed,...options});
+const report={VERSION,seed};
+{
+  const G=create({per:3,predeploy:true}), {S,w}=G;
+  step(G,{});
+  const [p,v]=S.actors.filter(a=>a.team===0), [q,z]=S.actors.filter(a=>a.team===1);
+  const result=()=>({tickets:S.m.tickets.slice(),wait:p.dead,down:v.down,hp:v.hp,dbno:v.dbno,
+    deaths:v.stats.d,score:[q.stats.sc||0,z.stats.sc||0],kills:[q.stats.k,z.stats.k],over:!!S.m.over});
+  const hit=(attacker,d,part)=>{
+    const ev=[];
+    pvpDamage(S,v,d,attacker,part,0,1,ev,'bullet');
+    war.onEvents(S,w,ev);
+    return {...result(),events:ev.map(e=>e.e)};
+  };
+  report.hits=[result(),hit(q,v.hp,'head'),hit(z,1,'chest'),hit(z,19,'chest')];
+}
+for(const left of [0,1]){
+  const G=create({per:3,predeploy:true}), {S,w}=G;
+  step(G,{});
+  const [p,v]=S.actors.filter(a=>a.team===0);
+  const ev=[];
+  pvpDamage(S,v,v.hp,null,'chest',0,1,ev,'bullet');
+  war.onEvents(S,w,ev);
+  S.m.tickets[0]=left; p.deployAt='hq';
+  const state=()=>({t:S.t,left:S.m.tickets[0],over:!!S.m.over,win:S.m.winner,deployed:p.deployed,wait:p.dead,down:v.down,d:v.stats.d});
+  const row=[state()]; step(G,{}); row.push(state());
+  for(let i=0;i<210;i++) step(G,{});
+  row.push(state());
+  report['ticket'+left]=row;
+}
+{
+  const {w}=create({size:'large',roster:[]});
+  report.buildings=w.blds.map(b=>{
+    const nav=bldNav(w,b);
+    const levels=nav.lv.map((y,i)=>({height:+(y-b.y).toFixed(2),cells:nav.open.subarray(i*nav.NC,(i+1)*nav.NC).reduce((n,c)=>n+c,0)}));
+    return {...b,exits:nav.exits.length,levels};
+  });
+}
+{
+  const G=create({roster:[]}),{S}=G;
+  const row=report.bot={steps:0,dt:S.dt,actors:S.actors.length,eligible:0,arm:0,leg:0,bleed:0,any:0,activeZero:0};
+  for(let i=0;i<7200 && !S.m.over;i++){
+    step(G,{}); row.steps++;
+    for(const a of S.actors) if(a.ai && a.alive && !a.down && !a.isDrone && a.deployed){
+      row.eligible++;
+      if(a.hp<=0) row.activeZero++;
+      if(a.inj.arm) row.arm++;
+      if(a.inj.leg) row.leg++;
+      if(a.bleed>0) row.bleed++;
+      if(a.inj.arm || a.inj.leg || a.bleed>0) row.any++;
+    }
+  }
+}
+console.log(JSON.stringify(report,null,2));
 
 @@@@ FILE tests/run_all.mjs text 131419
 // テスト一式: node tests/run_all.mjs [--quick] [--no-sizes] → test-results/summary.md
@@ -55699,6 +56214,430 @@ writeFileSync(out+'/poses.json',JSON.stringify(sets));
 writeFileSync(out+'/summary.json',JSON.stringify(report,null,2));
 console.log(report.groups,report.poses,report.failures,fails);
 if(report.failures)process.exitCode=1;
+
+@@@@ FILE tests/t26.md text 14713
+# T26　戦闘中の案内・音と第3段階の照合
+
+対象は wip `5108e56`、0.1.133、COMPAT 9、ビルド `5c1f27c286`。計画R2の全文はリポジトリ未転記。依頼に示された各定義、本人の訂正・決定、[DESIGN.md](../DESIGN.md)、[HANDOFF.md](../HANDOFF.md) を照合した。大規模戦に適用し、他モードの字幕設定やHUD編集時の名称は維持する。
+
+## 削除の承認記録と現行版
+
+新たな削除は0件。承認済み項目はいずれも該当場面で既に抑止されている。表示の有無で判定し、他モード用の文言、編集用のラベル、音声素材自体は削除していない。
+
+| 承認済みの非表示・消音 | 理由と維持する情報 | 根拠・検査箇所 |
+|---|---|---|
+| 指示・要請ボタンの短押し音と「ずらすか長押しで選ぶ」 | 未選択時の反復案内を避ける。選んだ要請の通信音、印、自分と味方の通知は必要 | DESIGN 0.1.110、`Match._edges`、`_radialTip`、実タッチ |
+| 円の中央の「指をずらして離す」 | 操作説明を繰り返さない。候補名、補足、費用、選択状態は維持 | DESIGN 0.1.48の円形メニュー記録、`Hud.radial`、開いた時と移動後 |
+| C4・地雷・弾薬箱の使い方、RPG初回案内、射撃モード・倍率・C4変更時の中央文字 | 装備や弾数の欄で確認できる。切替音、起爆・空操作音は残す | DESIGN 0.1.46、`Match._hud`、`_warPrompt`、`_events`。装備中7種と初回案内のコード照合 |
+| 自軍の確保完了後の中央説明、ダウン時の「救助待ち」と重複案内 | 確保中・奪い合い・中立化と、ダウン専用の残り時間や救護状況を優先 | DESIGN の確保・ダウン記録、`_warPrompt`、`_downInfo`、`_events` |
+| C4未設置、体力満タン等の一般的な不可理由、車両の「深くて進めない」 | 不可音や状態表示で知らせる。要請の失敗理由は残す | DESIGN の「いらない文字」「深くて進めない」、`_events`。水深はコード照合 |
+| 弾倉の拾得・交換・満杯・整理、補給、手当て、弾薬箱・ビーコン設置の定型文 | 繰り返す説明だけを省く。操作結果の音、要請への応答、自分に関係する蘇生、破壊の通知を残す | DESIGN の「いらない文字」、`_events`。設置と要請完了を別イベントで検査 |
+| スティック上の「ダッシュ」、戦闘ボタン下の説明、戦闘中の品名、修理の操作案内・熱の文字、無線機の残高 | 視界の重複を避ける。絵・残数・修理先の耐久率・体力上の分隊残高と編集時の名称を残す | DESIGN 0.1.110、T17〜19、本人訂正、`Hud.update`、`style.css` |
+
+同じ音源も操作により役割が異なる。音源全体のミュートや、フィード・字幕を一律に消す処理は加えていない。救護・引きずりの操作説明、車両の弾種変更表示、弾倉確認・車両の視点／席・建築方向のタップ音、分隊長の要請先の説明は追加削除の承認がないため維持。出撃・設定の操作音、残弾や負傷、照準、目標、蘇生、キルログ、試合終了、描画異常の案内、銃声・足音・装備音も維持した。
+
+## 第3段階の照合
+
+各行は該当タスクの記録。0.1.133の再測定は保存済みの同一ビルドで確認したものに限る。今回の実行は下記のT26と標準全体試験。実機欄はいずれも本人のiPhone 17 Proでの確認待ち。
+
+| 項目 | 自動試験・点検で確認した範囲 | 未確認・実機で見る箇所 |
+|---|---|---|
+| T17 アイテム | 891/891、品名0、16品＋救護の17種、残数による中心移動0px、選択円279/279、装備名36/36、操作306/306、編集9/9 | 小画面の残数0、包帯と救護の識別、複数指 |
+| T18 修理 | 0.1.133でも180/180。操作案内・熱の文字なし、耐久率は丸め範囲内、切替・消失時の残留なし | 対象を素早く移した時の視認性、加点時の読取り |
+| T19 要請 | 0.1.133でも10画面200/200。残高は体力の上だけ。0・加点・消費直後の一致、スコアとの交差0 | 個人配置、通信遅延時の挙動 |
+| T20 命中表示 | 通常白・頭 #FF6200・キル #FF2A1F。明暗の画素分類20/20、保存・引継ぎ5/5、既存色の上書き0 | 敵色との瞬間識別、屋外の明暗、手動で同色にした場合の体感 |
+| T21 安全領域 | 0.1.133で10＋8条件、固定HUDの必須33要素、欠落・意図しない交差・幅超過・欠け・領域外0。0.1.125時の34から無線機の数字を統合 | OSが通知する余白、回転・切欠き、独自配置。本人指定で印を動かさず文字を寄せた際の固定HUDとの交差1,384件は別記。隠れ件数や実戦頻度とは異なる |
+| T22 編集 | 歩兵・地上運転・地上同乗の承認区分。個別163/163、同期186/186、同期外変更0、キルログ6/6、再起動中心差0px。9車種48席の区分を照合 | 全席に実際に乗降・走行する試験、実機での微調整・再起動 |
+| T83.a〜e 共有 | [許可84件](../T83a-HUD.md)、[専用形式1](../T83-HUD.md)、G13は配置のみ。0.1.133で10画面、再起動の中心・寸法差0、最大期待差0.02244px未満。濃さ・同期一致、画面外・新規交差・通信・対象外変更0。旧形式試料1/1、不正31種×10拒否、取消・保存失敗各10回差0 | Safariとホーム画面版のコピー拒否・手動選択、キーボード、他端末・任意の配置。旧形式は専用試料、HE1は対象外 |
+| T23 点検 | [35丁・874状態](baselines/T23-0.1.127/loadout.csv)を4画質×10画面で記録。787一致、87件をT24へ分類 | 本人指定により他パーツ違い587,003状態は個別描画未実行 |
+| T24 照準 | [87件](baselines/T24-0.1.128/fixed.csv)を解消。独自輪郭、一覧1,313パネル・8,815選択肢が一致。0.1.133で874/874、選択外110/110。587,877構成の装着・切替を確認 | ブースターの接眼像、倍率短押し・補助長押し、低FPS時の見え方 |
+| T25 手・体・姿勢 | [57丁・643,620構成](baselines/T25-0.1.129/README.md)を分類し、握り・照準4,671通りに対応付け。新版257,401点で握り異常・中心遮り・画面内の近平面交差0。歩兵432、車両384条件合格 | 元写真1件なし。4,531通り、全構成単位では643,480構成が個別撮影外（重複あり）。全時刻の接触、実機の再把持・再装填と車内姿勢 |
+| T26 案内・音 | 下記に実戦と分岐別の結果を記録 | 端末スピーカー・イヤホンでの可聴性、実機10分の通知の過不足 |
+
+関連する0.1.133の既知事項も継続。40倍を含む再接触試験のフレーム均一性は1,200/1,800。総回転・投影合格とは分ける。ホーム画面版でのタッチ継続・逆方向の初動・FPS、実配信からの更新も未確認。
+
+## 測定方法
+
+`node tools/build.mjs` の後に `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/t26.mjs`。標準試験の件数・ID・期待値は変更しない。配布HTMLの試験ページ内だけでイベント処理・HUD更新・Web Audioの再生処理を観測し、元の関数の結果を返す。各実行に固有のディレクトリを作り、`results.json` と画面画像を保存する。
+
+1. **実戦**。RIVERBEND、コンクエスト16対16、seed 7、844×390、左右47・下21 CSS px、低画質、上限30fps。Chromiumのタッチ入力で本陣から出撃。通常の3D描画で、出撃後の実時間とステップを同時計測。短押し、ドラッグ、分隊長メニューの選択取消、弾薬要請、射撃、再装填、前進を実施。終了条件は実時間600,000ms以上、プレイヤーと他者の発砲、要請の印・通知・無線音を含む。HUD更新ごとに禁止案内を調べ、通常歩兵時にはT21の33要素の表示と体力・ポイント等を照合。ボタンの既定配置で検査し、任意の配置や文字の全画素が見えることまでは判定しない。
+2. **補足走行**。ソフトウェア描画では実時間とゲーム内時間に差が出る。実戦の集計を保存した後、同じ試合を4ステップずつ9,000回進める。ページ側の通常ループを止め、この間だけ3D描画を省き、試合進行・イベント・HUDの検査を続ける。36,000ステップの観測は実時間の合否から独立させる。
+3. **分岐別の対照検査**。上記の集計に混ぜず、イベントと装備状態を与えてフィードや中央表示、残すべき効果音の再生開始、拠点の短い進捗表示等を検査。補給機・爆撃機の出動そのものや、全装備の初回入手からの通し操作は対象外。Web Audioの再生開始は実機で音を聞いた結果とは区別する。
+
+## 比較資料
+
+調査日は2026-12-21（JST）。通知の宛先と表示時間を分ける例を確認した。いずれもコミュニティのサーバー用資料で、製品の標準HUDやタップ音の仕様を示すものではない。削除対象は本作の承認記録だけで決めた。
+
+- BattleBit Community Server API [Player.cs](https://github.com/MrOkiDoki/BattleBit-Community-Server-API/blob/7ec9846687b970c2136fc98008224690898f11b2/BattleBitAPI/Server/Player.cs)。プレイヤー宛ての警告、時間指定メッセージ、チャットが別の呼び出しになっている。
+- Battlefield 4対応のコミュニティ管理プラグイン [AdKats – Advanced In-Game Admin and Ban Enforcer for Procon v2](https://github.com/AdKats/AdKats/blob/master/README.md) と [Messaging.cs](https://github.com/AdKats/AdKats/blob/master/src/AdKats/Messaging.cs)。定期告知とプレイヤーのチャットによる指示を別に扱う例。
+
+## 実行記録（2026-12-21 JST）
+
+### 標準全体試験
+
+初回の `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/run_all.mjs` が1,283秒、終了0。**115/115、単体381/381**。SP-100〜109は10/10。SP-114は互換9・v0.1.133。32対32は3.28ms、64対64は6.02ms。再試験なし。試験作成中の短い事前点検2回はボット対戦の一部と並行した。性能測定、標準のブラウザ試験と10分走行は互いに分けた。
+
+| 実時間の旧条件（別集計） | 実測 | 結果 |
+|---|---|---|
+| SP-068 押下後250ms指定 | 259.8ms・0ステップ | 不合格 |
+| SP-068 移動後100ms指定 | 106.6ms・7ステップ | 合格 |
+| SP-079 2,200ms以内に3m超 | 最終観測2,094.3ms・16ステップ・0.200m | 不合格 |
+
+現行のSP-068・SP-079はともに合格。SP-079の走行区間は18,871.4ms・130ステップ・11.749m。T04からの判定区分を維持した。
+
+### T26の事前点検
+
+1. `run-6m3SfE` は終了1。2つの円の中央見出しを開いた直後から要求した。選択肢10件と費用は揃っていた。コードと画像を照合し、`openRadial` の初回描画後にタイトルが代入され、指の移動で再描画されることを確認。開いた時・移動時の両方で全選択肢を検査し、移動後は見出しの表示も要求する。
+2. `run-SZnHle` は終了1。分隊長メニューの移動後の見出しを確認した後、指示の円を長押しで開く待機が30秒で時間切れ。`Input.take` は大きな描画遅延時に長押しの確定を保留する。初回は長押しで開いたが、今回のタイムアウトの直接原因を確定できる入力記録はない。長押しの安定性は未確認。
+3. `run-8ogUNt` は終了0。どちらも正式な操作の一つであるドラッグで開き、33要素と分岐別42件を確認。事前点検を10分走行の合格には含めない。
+
+### T26の本試験
+
+初回 `run-VsfAtr` は**終了1**。実時間600,157ms、1,400ステップ、HUD更新351回。通常歩兵33要素×351回、禁止案内・短押し音、要請の表示と音の検査は異常0。実際に1回の弾薬要請に対して、設置と完了のイベントが1回ずつ発生した。ただしソフトウェア描画でゲーム内は約23.3秒、発砲10件はすべて自分で、他者の発砲を含む実戦の条件を満たさなかった。補足走行は50,237.2ms・36,000ステップ・9,000回更新で発砲9,913件、欠落等0件。分岐別42/42。この補足結果で通常描画の不合格を置き換えない。
+
+再試験では10分経過時の観測を保存し、他の兵士の発砲が未観測のときだけ、同一試合を通常描画のまま延長する。延長時は新たな射撃操作を加えない。30分到達後の最初の集計までに観測できなければ不合格。必要な実時間、発砲・表示・音の合否条件は同じ。
+
+再試験 `run-A9KCIi` は**終了0**。10分時点（600,889ms）は1,589ステップ・403回更新。通常描画で他の兵士の発砲も記録した集計は1,804,267.4ms（30分4.3秒）、5,555ステップ（ゲーム内約92.6秒）。発砲12件のうち本人操作11件、他の兵士1件。
+
+| 観測 | 結果 |
+|---|---|
+| 通常描画 | 歩兵HUD更新1,419回。必須33要素の延べ46,827件で欠落0、検査対象の案内再発0。短押しは2ボタン各1回、音・案内・誤発注0 |
+| 選択と確定 | 連絡6種・分隊長要請4種と4件の必要ポイントが一致。分隊長メニューは取消。弾薬要請1件、印1件、自分の通知1件、弾薬箱設置1件、完了1件。無線音の再生開始3件 |
+| 補足走行 | 50,041.5ms、36,000ステップ、HUD更新9,000回、発砲10,436件、検査異常0。3D描画を省いた分は通常描画の回数・時間に含めない |
+| 分岐別 | 42/42。抑止文と残す音18、要請通知・目標等12、拠点・ダウン5、装備中7。ブラウザの例外0 |
+
+短押しや各イベントの回数はこの試合での観測値。低FPSでの長押しの安定性、別モードの全通知、実機の聞こえ方・視認性は未確認。実機では分隊長で10分プレイし、短押しで音や案内が出ず、長押し・ドラッグで候補が開き、取消後は誤要請がなく、選択後だけ要請・応答・完了が分かるかを確認する。通常の弾倉整理・手当て・修理では効果音や必要な状態表示が残るか、ダウン中は時間・救護情報が読めるかも確認する。
+
+@@@@ FILE tests/t26.mjs text 17643
+// T26 専用。既存115件とは別に、通常描画の試合とイベント別の対照検査を区別する。
+import fs from 'node:fs';
+import path from 'node:path';
+import { INIT, ROOT, launch, openPage, touchControls, waitTitle } from './lib/browser.mjs';
+import { environment } from './lib/report.mjs';
+
+const viewport = { w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 };
+const probe = process.argv.includes('--probe');
+const base = path.join(ROOT, 'test-results/T26');
+fs.mkdirSync(base, { recursive: true });
+const dir = fs.mkdtempSync(path.join(base, 'run-'));
+const report = { machine: environment(ROOT, [viewport], { browser: 7 }), probe, complete: false, checkpoints: [] };
+report.machine.command = 'node tests/t26.mjs' + (probe ? ' --probe' : '');
+function save() { fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report, null, 2) + '\n'); }
+console.log(dir);
+save();
+
+function observe() {
+  const g = window.__app.game, { S, hud: h, au } = g;
+  const start = performance.now(), step = S.t;
+  const r = window.t26 = { start: new Date().toISOString(), step, ms: 0, steps: 0, frames: 0, infantry: 0,
+    errors: {}, taps: {}, sounds: {}, started: {}, events: {}, messages: {}, menus: {}, checks: {}, ownShots: 0, requests: [], marks: 0 };
+  const inc = (obj, k) => { obj[k] = (obj[k] || 0) + 1; };
+  const fail = k => inc(r.errors, k);
+  const visible = el => !!(el?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+    el.getBoundingClientRect().width && el.getBoundingClientRect().height);
+  const forbidden = /ずらすか長押しで選ぶ|指をずらして離す|深くて進めない|救助待ち|弾倉を(拾った|まとめ|取り替えた|補給した)|弾倉はいっぱい|まとめる弾倉がない|弾薬箱を置いた（近く|を手当て（体力|が手当てしている|貼ったC4がない|確保完了|(?:C4|地雷|弾薬箱|RPG).*?(?:ボタン|長押し|引き金|使い方)/;
+  let texts = 0, plays = 0, actions = 0;
+  for (const method of ['feed', 'showBanner', 'subtitle']) {
+    const original = h[method];
+    h[method] = function (...args) {
+      const ret = original.apply(this, args);
+      const el = method === 'feed' ? h.info.feed.firstElementChild : method === 'showBanner' ? h.banner : h.subs.lastElementChild;
+      const text = el?.textContent || '';
+      texts++;
+      inc(r.messages, method);
+      if (forbidden.test(text)) fail(method + ': ' + text);
+      if (method === 'feed' && text.startsWith('自分: ') && visible(el)) r.requests.push(text);
+      return ret;
+    };
+  }
+  const play = au.play;
+  au.play = function (name, ...args) {
+    plays++;
+    inc(r.sounds, name);
+    const ret = play.call(this, name, ...args);
+    if (ret) inc(r.started, name);
+    return ret;
+  };
+  const edges = g._edges;
+  g._edges = function (input) {
+    const tap = input.edges.find(e => e.k === 'tap' && ['comm', 'call'].includes(e.b));
+    const before = [plays, texts, this.acts.length];
+    const ret = edges.call(this, input);
+    if (tap) {
+      inc(r.taps, tap.b);
+      if (plays !== before[0] || texts !== before[1] || this.acts.length !== before[2] || this.app.input.radial)
+        fail('tap:' + tap.b);
+    }
+    return ret;
+  };
+  const events = g._events;
+  g._events = function (list) {
+    const ret = events.call(this, list);
+    for (const e of list) {
+      inc(r.events, e.e);
+      if (e.id === this.p.id && e.e === 'shot') r.ownShots++;
+      if (e.id === this.p.id && e.e === 'req') {
+        actions++;
+        if (this._reqMarks?.some(m => m.id === e.id && m.k === e.k && m.until > this.time)) r.marks++;
+      }
+    }
+    r.actions = actions;
+    return ret;
+  };
+  const update = h.update;
+  h.update = function (v) {
+    const ret = update.call(this, v);
+    const p = g.p;
+    r.frames++;
+    r.ms = performance.now() - start;
+    r.steps = S.t - step;
+    if (!S.war || S.m.mode !== 'conquest' || S.m.over || document.hidden) fail('match');
+    if (forbidden.test(h.prompt.textContent) || forbidden.test(h.radialEl.textContent) ||
+        /ダッシュ/.test(h.stickEl.textContent) || (h.repEl.textContent && !/^\d+%$/.test(h.repEl.textContent))) fail('prompt');
+    for (const el of h.root.querySelectorAll('.hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]) .lb')) {
+      if (el.textContent.trim() && visible(el)) fail('label:' + el.parentElement.dataset.btn);
+    }
+    if (p.alive && !p.down && !p.veh) {
+      r.infantry++;
+      const required = { score: h.info.obj.querySelector('.wb'), compass: h.info.compass, map: h.info.minimap,
+        hp: h.info.vitals.querySelector('.hp b'), points: h.info.vitals.querySelector('.sqp b'),
+        ammo: h.info.ammo.querySelector('.cnt'), mode: h.info.ammo.querySelector('.mode') };
+      for (const id of ['fire', 'ads', 'reload', 'comm', 'nade', 'heal', 'gad', 'spot', 'wpn1', 'wpn2']) required[id] = h.btn[id];
+      if (p.sqIdx === 0) required.call = h.btn.call;
+      for (const id of ['fireL', 'crouch', 'vault', 'melee', 'leanL', 'leanR', 'fmode', 'light', 'pause', 'rally'])
+        required[id] = h.btn[id];
+      for (const id of ['nade', 'heal', 'gad']) required[id + '.count'] = h.btn[id].querySelector('.ct');
+      required.stick = h.stickEl;
+      required.mags = h.info.ammo.querySelector('.mags');
+      for (const [k, el] of Object.entries(required)) {
+        inc(r.checks, k);
+        if (!visible(el)) fail('missing:' + k);
+      }
+      if (required.points?.textContent !== String(g._squadPoints()) || h.btn.call.textContent.trim()) fail('points');
+      if (required.hp?.textContent !== String(Math.max(0, Math.round(p.hp))) || !required.ammo?.textContent.trim() ||
+          !required.mode?.textContent.trim() || !required.score?.textContent.trim()) fail('value');
+    }
+    return ret;
+  };
+  const radial = h.radial;
+  h.radial = function (menu) {
+    const opening = !this.radialEl.classList.contains('on');
+    const ret = radial.call(this, menu);
+    if (menu && ['comm', 'call'].includes(menu.btn) && (opening || menu.sel === 0))
+      readMenu(menu.btn, opening ? 'open' : 'move');
+    return ret;
+  };
+  function readMenu(btn, phase) {
+    const root = h.radialEl;
+    const rows = [...root.querySelectorAll('.ri')];
+    const labels = rows.map(el => el.firstChild.textContent);
+    const sub = rows.map(el => el.querySelector('small')?.textContent);
+    const expected = btn === 'call' ? ['土のう', 'HESCO', '補給の投下', '爆撃'] :
+      ['弾薬をくれ', '衛生兵！', 'ついて来い', 'ここを守れ', '敵発見', 'ありがとう'];
+    const mid = root.querySelector('.mid');
+    const title = mid?.textContent;
+    if (!mid || (phase === 'move' && (!visible(mid) || !title.startsWith('要請')))) fail('title:' + btn);
+    if (JSON.stringify(labels) !== JSON.stringify(expected) || !rows.every(visible) ||
+        forbidden.test(root.textContent)) fail('menu:' + btn);
+    if (btn === 'call' && sub.join(',') !== '100 pt,200 pt,300 pt,1500 pt') fail('cost');
+    (r.menus[btn] ??= {})[phase] = { title, labels, sub };
+  }
+}
+
+// 実戦集計を確定してから、試合中に必ずしも起きない分岐を同期的に検査。
+function controls() {
+  const g = window.__app.game, { p, S, hud: h } = g, r = window.t26;
+  const rows = [];
+  const common = { id: p.id, by: p.id, team: p.team, sq: p.squad, x: p.x, y: p.y, z: p.z };
+  function check(event, sound, text) {
+    const before = { ...r.messages }, count = r.started[sound] || 0;
+    g._events([{ ...common, ...event }]);
+    const entry = h.info.feed.firstElementChild;
+    const feed = (r.messages.feed || 0) - (before.feed || 0);
+    const actual = feed ? entry.textContent : '';
+    const ok = r.messages.showBanner === before.showBanner && r.messages.subtitle === before.subtitle &&
+      (!sound || r.started[sound] === count + 1) && (text ? feed === 1 && actual.includes(text) &&
+        entry.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && entry.offsetWidth > 0 : feed === 0);
+    rows.push({ event, sound, text, actual, ok });
+  }
+  for (const [event, sound] of [
+    [{ e: 'fmode', m: 'auto' }, 'fmode'], [{ e: 'zoom', z: 6 }, 'fmode'],
+    [{ e: 'c4', k: 'none' }, 'dry'], [{ e: 'c4', k: 'det' }, 'beep'],
+    [{ e: 'deny', why: 'swim' }, 'ui_deny'], [{ e: 'deny', why: 'fullhp' }, 'ui_deny'],
+    [{ e: 'magPick', n: 20 }, 'ui_pickup'], [{ e: 'magPick', n: 20, swap: 5 }, 'ui_pickup'],
+    [{ e: 'magFull' }, 'ui_deny'], [{ e: 'consol' }, 'magOut'],
+    [{ e: 'consoled', none: true }, 'ui_back'], [{ e: 'consoled' }, 'ui_ok'],
+    [{ e: 'resupply', n: 20 }, 'ui_pickup'], [{ e: 'resupply', g: 'rpg' }, 'ui_pickup'],
+    [{ e: 'medkit', tgt: p.id, hp: 100 }, 'bandage'], [{ e: 'ammoBox', k: 'place' }, 'boxDown'],
+    [{ e: 'rally', k: 'place' }, 'pump'], [{ e: 'rally', k: 'no', why: 'ground' }, 'ui_back'],
+  ]) check(event, sound);
+  for (const [k, say] of Object.entries({ ammo: '弾薬をくれ！', medic: '衛生兵！', follow: 'ついて来い！',
+    guard: 'ここを守れ！', enemy: '敵発見！', thanks: 'ありがとう！' })) {
+    check({ e: 'req', k, to: [] }, k === 'enemy' ? 'ui_spot' : null, '自分: ' + say);
+    const mark = g._reqMarks.at(-1);
+    rows.at(-1).ok &&= mark.id === p.id && mark.k === k && mark.until > g.time;
+  }
+  check({ e: 'reqDone', to: p.id, k: 'ammo' }, 'ui_radio', '弾薬箱を置いたぞ');
+  check({ e: 'reqDone', to: p.id, k: 'medic' }, 'ui_radio', '治療完了');
+  check({ e: 'callin', k: 'call', what: 'supply' }, 'ui_radio', '補給の投下を要請');
+  check({ e: 'callin', k: 'call', what: 'bomb' }, 'ui_radio', '爆撃を要請');
+  check({ e: 'callin', k: 'no', what: 'bomb', why: 'pts' }, null, '分隊ポイントが足りない');
+  check({ e: 'order', f: 'B', k: 'def' }, 'ui_spot', '分隊の目標: 拠点 B を守る');
+  const flag = { id: 'B', x: 0, z: 0, r: 10, n: [1, 1] };
+  for (const [state, expected] of [[{ owner: 0, prog: 1 }, ''], [{ prog: 0.45 }, 'B 確保中 45%'],
+    [{ contested: true }, 'B 奪い合い'], [{ owner: 1, prog: -0.5 }, 'B 中立へ 50%']]) {
+    const actual = g._warPrompt.call({ p: { alive: true, x: 0, z: 0, team: 0 }, _reviveTgt: () => null,
+      S: { m: { flags: [{ ...flag, ...state }] } } }, '');
+    rows.push({ state, expected, actual, ok: actual === expected });
+  }
+  const down = g._warPrompt.call({ p: { alive: true, down: true }, S }, '救助待ち');
+  rows.push({ down, ok: down === '' });
+
+  // T17と同様に所持・装備中の状態を与える。弾数欄は残し、操作説明は出さない。
+  const { inv, ws } = p, gad = g.gadSel;
+  try {
+    for (const id of ['c4', 'atmine', 'apmine', 'clay', 'ammosmall', 'ammobig', 'rpg']) {
+      const long = id === 'rpg', before = JSON.stringify(r.messages);
+      p.inv = { ...inv, gear: long ? [] : [{ id, n: 1 }], long: long ? id : 'none', rpg: long ? { in: 1, n: 0 } : null };
+      p.ws = { ...ws, slot: long ? 3 : 2, gear: id, st: long ? 'ready' : 'gear' };
+      g.gadSel = long ? '@long' : id;
+      g._hud(0);
+      const prompt = h.prompt.textContent, mode = h.info.ammo.querySelector('.mode').textContent;
+      rows.push({ id, prompt, mode, ok: !!mode && !prompt && before === JSON.stringify(r.messages) });
+    }
+  } finally {
+    p.inv = inv;
+    p.ws = ws;
+    g.gadSel = gad;
+  }
+  return rows;
+}
+
+const env = await launch();
+let page;
+try {
+  const opened = await openPage(env, 'dist/claude/preview.html', { ...viewport, touch: true, mobile: true, init: INIT });
+  page = opened.page;
+  const logs = report.logs = opened.logs;
+  await waitTitle(page);
+  report.machine.browser = env.browser.version();
+  report.machine.build = await page.evaluate(() => {
+    window.__app._seed = () => 7;
+    window.__app.startWar({ wmode: 'conquest', size: 'small' });
+    return window.__BUILD;
+  });
+  const { tapAt, center, touch, holdAt } = await touchControls(page);
+  const button = id => center('#hud [data-btn="' + id + '"]');
+  await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 180000 });
+  await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05);
+  await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
+  await tapAt(await center('#hud .dps-go'), 76);
+  await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready' &&
+    document.querySelector('#hud [data-btn="call"]').offsetWidth > 0, null, { timeout: 90000 });
+  await page.evaluate(observe);
+  const checkpoint = async () => {
+    const r = report.live = await page.evaluate(() => window.t26);
+    const { ms, steps, frames, infantry, ownShots, actions, errors } = r;
+    const row = { ms, steps, frames, infantry, ownShots, shots: r.events.shot, actions, errors };
+    console.log(row);
+    report.checkpoints.push(row);
+    save();
+  };
+  for (const id of ['comm', 'call']) {
+    await tapAt(await button(id));
+    await page.waitForFunction(b => window.t26.taps[b], id);
+  }
+  for (const btn of ['call', 'comm']) {
+    const pt = { ...await button(btn), id: 83 };
+    await touch('touchStart', [pt]);
+    // 低FPSで保留される長押しに頼らず、通常のドラッグで開く。
+    await touch('touchMove', [{ ...pt, y: pt.y - 55 }]);
+    await page.waitForFunction(b => window.__app.input.radial?.btn === b && window.__app.input.radial.sel === 0, btn);
+    await page.screenshot({ path: path.join(dir, btn + '.png') });
+    if (btn === 'call') {
+      await touch('touchMove', [pt]);
+      await page.waitForFunction(() => window.__app.input.radial?.sel === -1);
+    }
+    await touch('touchEnd', []);
+    await page.waitForFunction(() => !window.__app.input.radial);
+  }
+  await page.waitForFunction(() => window.t26.actions > 0);
+  await holdAt(await button('fire'), 1200);
+  await page.waitForFunction(() => window.t26.ownShots > 0);
+  await tapAt(await button('reload'));
+  await checkpoint();
+  await page.screenshot({ path: path.join(dir, 'battle.png') });
+  if (!probe) {
+    await page.keyboard.down('w');
+    await page.waitForTimeout(12000);
+    await page.keyboard.up('w');
+    // 10分経過時の記録は必ず残す。低速描画でまだ他の兵士が発砲して
+    // いないときだけ、同じ試合のまま観測を延長する。判定は変えない。
+    while (report.live.ms < 600000 || !(report.live.events.shot > report.live.ownShots)) {
+      const extraTime = report.live.ms >= 600000;
+      if (report.live.ms >= 1800000) break;
+      if (!extraTime && report.live.ms > 30000 && await page.evaluate(() => {
+        const p = window.__app.game.p;
+        return p.alive && !p.down && p.ws.st === 'ready';
+      })) {
+        await holdAt(await button('fire'), 850);
+        await tapAt(await button('reload'));
+      }
+      const next = extraTime ? report.live.ms + 60000 : Math.min(600000, report.live.ms + 60000);
+      await page.waitForFunction(({ next, extraTime }) => window.t26.ms >= next ||
+        (extraTime && window.t26.events.shot > window.t26.ownShots), { next, extraTime }, { timeout: 100000 });
+      await checkpoint();
+    }
+  }
+  // 通常描画10分とは別に、同じ戦場でさらにゲーム内10分。実時間の代用にはしない。
+  if (!probe) {
+    report.extra = await page.evaluate(async () => {
+      const app = window.__app, g = app.game, r = window.t26;
+      const start = performance.now(), before = structuredClone(r);
+      const render = g._render;
+      app.freeze = true;
+      try {
+        g._render = () => {};
+        for (let i = 0; i < 9000; i++) {
+          g.frame(4 * g.S.dt);
+          if (i % 30 === 29) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      } finally {
+        g._render = render;
+        app.freeze = false;
+      }
+      const diff = key => Object.fromEntries(Object.entries(r[key]).map(([k, n]) => [k, n - (before[key][k] || 0)]).filter(a => a[1]));
+      return { ms: performance.now() - start, steps: r.steps - before.steps, frames: r.frames - before.frames,
+        infantry: r.infantry - before.infantry, errors: diff('errors'), events: diff('events'), messages: diff('messages') };
+    });
+    console.log(report.extra);
+    save();
+  }
+  report.controls = await page.evaluate(controls);
+  const a = report.live;
+  report.checks = {
+    tenMinutes: !probe && a.ms >= 600000 && a.steps > 0 && a.frames > 0 && a.infantry > 0 && a.events.shot > a.ownShots,
+    extra: !probe && report.extra.steps === 36000 && report.extra.frames === 9000 &&
+      report.extra.infantry > 0 && !Object.keys(report.extra.errors).length,
+    live: !Object.keys(a.errors).length && a.taps.comm === 1 && a.taps.call === 1 &&
+      ['comm', 'call'].every(id => a.menus[id]?.open && a.menus[id]?.move) && a.actions === 1 && a.marks === 1 &&
+      a.requests.length === 1 && a.requests[0].includes('弾薬をくれ') && a.started.ui_radio > 0 &&
+      a.ownShots > 0 && Object.keys(a.started).some(key => key.startsWith('gn_')) && a.checks.call > 0 &&
+      Object.keys(a.checks).length === 33 && Object.values(a.checks).every(n => n === a.infantry),
+    controls: report.controls.every(t => t.ok),
+    browser: !logs.some(l => l.startsWith('pageerror:')),
+  };
+  report.complete = Object.values(report.checks).every(Boolean);
+  console.log(report.checks, report.controls.filter(t => !t.ok));
+  if (!report.complete && !(probe && report.checks.live && report.checks.controls && report.checks.browser)) process.exitCode = 1;
+} catch (err) {
+  report.error = String(err);
+  if (page) report.partial = await page.evaluate(() => window.t26).catch(() => null);
+  throw err;
+} finally {
+  save();
+  await env.close();
+}
 
 @@@@ FILE tests/t83.mjs text 17348
 // T83.e。配布物の共有UIをオフラインで操作し、ブラウザを終了して同じ保存領域から再起動。
