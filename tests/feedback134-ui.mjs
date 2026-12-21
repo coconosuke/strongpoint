@@ -27,14 +27,20 @@ const base = path.join(ROOT, 'test-results/feedback134');
 fs.mkdirSync(base, { recursive: true });
 const dir = fs.mkdtempSync(path.join(base, 'ui-'));
 console.log(dir);
-const report = { maps: [], errors: [] };
+const report = { maps: [], variants: [], errors: [] };
 const save = () => fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report, null, 2));
-function mapTest({ size, unit }) {
+function mapTest({ size, unit, variant = 'base' }) {
   const app = window.__app, g = app.game, h = g.hud;
   window.__testInsets = size.insets;
   window.__testOrient = size.orient;
   app.stage.layout();
   const d = g._warDeployData(), q = h.dps, c = q.cv.getContext('2d');
+  if (variant==='selected') d.sel=d.opts.find(o=>o.veh).id;
+  if (variant==='none') d.opts=d.opts.filter(o=>!o.veh);
+  if (variant==='fromLoadout') {
+    h.deploy({...d,lo:true});
+    if (getComputedStyle(q.vehs).visibility!=='hidden') throw Error('vehicles over loadout');
+  }
   const draw = c.drawImage;
   let image;
   c.drawImage = function(img, ...xy) {
@@ -53,7 +59,10 @@ function mapTest({ size, unit }) {
   const errors = [];
   const occupied = { squad:q.sq, card:q.card, top:q.top, bottom:q.bot };
   const overlap = (a,b) => Math.min(a[2],b[2]) > Math.max(a[0],b[0]) && Math.min(a[3],b[3]) > Math.max(a[1],b[1]);
-  for (const [name,A] of Object.entries({field,veh})) {
+  const driving = d.opts.filter(o=>o.veh).length;
+  if (!!driving!==!!q.vehs.offsetWidth) errors.push('column visibility');
+  if (variant==='selected' && (!q.vehs.querySelector('.dps-v.on') || !q.pts.querySelector('.vm'))) errors.push('selection');
+  for (const [name,A] of Object.entries(driving ? {field,veh} : {field})) {
     if (A[0]<safe.l || A[1]<safe.t || A[2]>W-safe.r || A[3]>H-safe.b || A[0]>=A[2] || A[1]>=A[3]) errors.push(name+' bounds');
     for (const [k,e] of Object.entries(occupied)) if (e.offsetWidth && overlap(A,box(e))) errors.push(name+' vs '+k);
   }
@@ -65,7 +74,7 @@ function mapTest({ size, unit }) {
     const a = offset(box(el).map((v,i)=>v+(i%2?q.pts.offsetTop:q.pts.offsetLeft)));
     if (overlap(a,veh) || a[0]<cv[0] || a[2]>cv[2] || a[1]<cv[1] || a[3]>cv[3]) errors.push('point '+el.dataset.sub);
   }
-  return { id:size.id, rect:d.rect, field, veh, cv, vehicles:q.vehs.children.length, errors };
+  return { id:size.id, variant, rect:d.rect, field, veh, cv, vehicles:driving, errors };
 }
 
 const env = await launch();
@@ -87,6 +96,11 @@ try {
     if (row.errors.length) report.errors.push([size.id,row.errors]);
     if ([844,568,1280].includes(size.w) && size.id !== 'hole-top' && size.id !== 'notch-right')
       await page.screenshot({path:path.join(dir,size.id+'.png')});
+    for (const variant of ['selected','none','fromLoadout']) {
+      const extra=await page.evaluate(mapTest, {size,unit:WAR_PX,variant});
+      report.variants.push(extra);
+      if(extra.errors.length) report.errors.push([size.id,variant,extra.errors]);
+    }
     save();
   }
   console.log(report.maps[0],report.maps[7]);

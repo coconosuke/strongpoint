@@ -15,32 +15,32 @@ const dir = fs.mkdtempSync(path.join(root,'engine-'));
 console.log(dir);
 const report = { VERSION, COMPAT, seed:7, damage:[], network:[], meshes:[], invalid:{}, errors:[] };
 const make = wmode => createGame({ map:wmode==='range'?'range':'riverbend', mode:'war', wmode, size:'small', seed:7, per:2 });
-const kinds = ['bullet','head','blast','drown','fall','melee','veh','crush','fire','stinger'];
+const kinds = ['bullet','head','blast','drown','fall','melee','veh','crush','fire','stinger','crash'];
 for (const mode of ['conquest','domination','tdm','range']) {
   const G=make(mode), S=G.S;
   step(G,{});
   if (S.m.mode!==mode) throw Error(mode);
   const targets=[S.actors.find(a=>a.pid!=null),S.actors.find(a=>a.pid==null && a.ai)];
-  if (!targets[1] && mode==='range') targets.pop();
+  if (!targets.every(Boolean)) throw Error(mode+' player/bot');
   for (const a of targets) for (const cls of CLASS_LIST) for (const prev of [0,1]) {
     const who=a.pid!=null?'player':'bot', max=CLASSES[cls].hp;
-    for (const kind of kinds) {
+    for (const kind of kinds) for (const swim of [0,1]) for (const excess of [0,1]) {
       const ev=[];
-      Object.assign(a,{alive:true,dead:false,down:false,dbno:0,dbnoCount:prev,swim:0,hp:max,maxHp:max,warCls:cls});
+      Object.assign(a,{alive:true,dead:false,down:false,dbno:0,dbnoCount:prev,swim,hp:max,maxHp:max,warCls:cls});
       pvpDamage(S,a,max-0.03125,null,'chest',0,1,ev,'bullet');
       if (!(a.hp>0 && a.alive && !a.down)) throw Error('positive HP');
-      if (kind==='bullet') {
+      if (kind==='bullet' && !swim && !excess) {
         const pack=packSnap(S,G.w,[],{0:a.id},false);
         const remote=pack.A.find(r=>r[0]===a.id)[20], self=pack.P[0].hp;
         report.network.push({mode,who,cls,prev,hp:a.hp,remote,self});
         if (!(remote>0 && self>0)) report.errors.push('network:'+a.id);
       }
-      pvpDamage(S,a,a.hp,null,kind==='head'?'head':'chest',0,1,ev,kind);
-      const down=mode!=='range' && !prev && !['head','blast','drown'].includes(kind);
-      const ok=a.hp===0 && (down ? a.alive && a.down && !a.dead : !a.alive && !a.down && a.dead) &&
+      pvpDamage(S,a,a.hp+excess,null,kind==='head'?'head':'chest',0,1,ev,kind);
+      const down=mode!=='range' && !prev && !swim && !['head','blast','drown'].includes(kind);
+      const ok=a.hp===(down ? 0 : -excess) && (down ? a.alive && a.down && !a.dead : !a.alive && !a.down && a.dead) &&
         ev.filter(e=>e.e===(down?'down':'kill')).length===1;
-      report.damage.push({mode,who,cls,prev,kind,result:a.down?'down':a.dead?'dead':'active',ok});
-      if(!ok) report.errors.push([mode,who,cls,prev,kind]);
+      report.damage.push({mode,who,cls,prev,kind,swim,excess,hp:a.hp,result:a.down?'down':a.dead?'dead':'active',ok});
+      if(!ok) report.errors.push([mode,who,cls,prev,kind,swim,excess]);
     }
   }
 }
@@ -81,4 +81,4 @@ for (const key of Object.keys(builders)) {
 }
 console.log('damage',report.damage.length,report.damage.filter(x=>!x.ok).length,'network',report.network.length,report.errors.length);
 fs.writeFileSync(path.join(dir,'results.json'),JSON.stringify(report,null,2));
-if(!report.damage.length || !report.meshes.length || report.errors.length) process.exitCode=1;
+if(report.damage.length!==4224 || report.network.length!==96 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;
