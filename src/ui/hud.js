@@ -1328,7 +1328,7 @@ export class Hud {
       this.layout();
       onDone();
     };
-    const prompt = (message, discard) => {
+    const showEditDialog = (message, discard) => {
       const panel = el('dialog', 'tm-panel hud-share hud-leave', `<div class="tm-title">${message}</div>
         <div class="tm-row"><button class="btn ghost tm-cancel">編集を続ける</button></div>`);
       panel.onclose = () => panel.remove();
@@ -1349,11 +1349,11 @@ export class Hud {
     onTap(btns.discard, () => {
       stop();
       if (JSON.stringify(snapshot()) === JSON.stringify(this._savedHud)) finish();
-      else prompt('保存していない変更を破棄しますか？', true);
+      else showEditDialog('保存していない変更を破棄しますか？', true);
     });
     onTap(btns.done, () => {
       stop();
-      if (onSave(settings) === false) prompt('保存できませんでした', false);
+      if (onSave(settings) === false) showEditDialog('保存できませんでした', false);
       else finish();
     });
   }
