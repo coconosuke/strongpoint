@@ -1,0 +1,101 @@
+{
+  "0.1.128": {
+    "VERSION": "0.1.128",
+    "COMPAT": 9,
+    "groups": {
+      "loadout": {
+        "states": 874,
+        "variants": 587877,
+        "rigs": 4250,
+        "affected": 4250,
+        "gripCases": 4250
+      },
+      "reserve": {
+        "states": 110,
+        "variants": 55743,
+        "rigs": 421,
+        "affected": 421,
+        "gripCases": 421
+      }
+    },
+    "poses": 257401,
+    "hidden": 6458,
+    "failures": 249371,
+    "fails": {
+      "opposite:R": 230462,
+      "axis:R": 248560,
+      "reach:L": 63137,
+      "axis:L": 135477,
+      "opposite:L": 105963,
+      "lateral:L": 9316,
+      "near:flip": 219,
+      "near:body": 94,
+      "sight:arms": 4,
+      "reach:R": 33,
+      "jump:L": 68
+    },
+    "maxSprintStepMm": 311.91,
+    "mp5IronAdsMmDeg": [
+      [
+        17.48,
+        30.29,
+        -1.4,
+        92.3
+      ],
+      [
+        -16.46,
+        20.1,
+        23.46,
+        47.92
+      ]
+    ]
+  },
+  "0.1.129": {
+    "VERSION": "0.1.129",
+    "COMPAT": 9,
+    "groups": {
+      "loadout": {
+        "states": 874,
+        "variants": 587877,
+        "rigs": 4250,
+        "affected": 0,
+        "gripCases": 0
+      },
+      "reserve": {
+        "states": 110,
+        "variants": 55743,
+        "rigs": 421,
+        "affected": 0,
+        "gripCases": 0
+      }
+    },
+    "poses": 257401,
+    "hidden": 6458,
+    "failures": 0,
+    "fails": {},
+    "maxSprintStepMm": 79.43,
+    "mp5IronAdsMmDeg": [
+      [
+        -32.84,
+        3.28,
+        -17,
+        0
+      ],
+      [
+        12.05,
+        -18.41,
+        -17,
+        0
+      ]
+    ]
+  },
+  "browser": {
+    "version": "0.1.129",
+    "compat": 9,
+    "hash": "d20bcfa686",
+    "captures": 291,
+    "infantry": 432,
+    "seats": 384,
+    "errors": []
+  }
+}

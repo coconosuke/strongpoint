@@ -322,3 +322,9 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 
 - [測定方法と結果](t24.md)。ビルド後に `node tests/t23.mjs --t24` を単独実行。既存115件と独立し、ブラウザの指定は全体試験と共通。
 - T23の固定表と照合し、一覧の選択先、倍率表示、枠の輪郭、中心の見通しを含めて検査する。未点検・不一致は失敗。出力先は `test-results/T24/run-*/`。修正前の指摘と今回の対応は `fixed.csv`。
+
+## T25 一人称の手・体・姿勢
+
+- `node tests/t25.mjs` で銃・装備ごとの姿勢と描画用の面を検査する。結果は `test-results/T25/mesh/`。
+- `node tools/build.mjs` の後、`node tests/t25-browser.mjs` で配布版の画像、歩兵と全席の本人表示を記録する。結果は `test-results/T25/browser/`。
+- [点検の範囲と旧版比較](baselines/T25-0.1.129/README.md)。いずれも既存115件と別に実施。
