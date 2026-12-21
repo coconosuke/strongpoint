@@ -675,6 +675,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-obj.compact-score .wb { gap: 2px; padding-inline: 3px; }
 .hud-obj.compact-score .wb .fl { width: 17px; height: 20px; }
 .hud-obj.compact-score .wb .tk { min-width: 1.9em; }
+.hud-obj.compact-score .wb .wt { white-space: nowrap; }
 .hud-obj .wb .fl.o0, .tab-obj .wb .fl.o0, .dps-score .wb .fl.o0 { color: var(--ally); border-color: var(--ally); } .hud-obj .wb .fl.o1, .tab-obj .wb .fl.o1, .dps-score .wb .fl.o1 { color: var(--enemy); border-color: var(--enemy); }
 .hud-obj .wb .fl.ct, .dps-score .wb .fl.ct { animation: flagBlink .8s steps(2) infinite; }
 .hud-obj .wb .fl.goal::after { content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); border: 4px solid transparent; border-bottom-color: var(--accent); }
@@ -900,13 +901,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .wlo .lk-row .chips.swatches .chip span { display: none; }
 
 /* 戦闘中の品名はDOMに入れない。残数は右上に絶対配置し、絵は他の丸ボタンと同じ中央。 */
-#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]):not([data-btn="call"]) .lb { display: none; }
-/* 要請の残高は品名ではない。無線機の下に独立させ、タッチ領域を広げない。 */
-#hud:not(.editing) .hb[data-btn="call"] .lb {
-  top: calc(100% + max(5px, var(--bs) * .18)); bottom: auto; pointer-events: none;
-  transform: translateX(-50%) scaleX(var(--fit, 1)); font: 800 clamp(11px, var(--bs) * .3, 16px)/1.1 var(--f-head);
-  font-variant-numeric: tabular-nums; color: var(--accent2); background: rgba(12,15,13,.78); border-radius: 3px; padding: 1px 4px;
-}
+#hud:not(.editing) .hb:not(.hb-wpn):not([data-btn="zone"]):not([data-btn="team"]) .lb { display: none; }
 #hud.editing .hb.hb-item .lb { display: block; position: absolute; left: 50%; top: 54%; bottom: auto; transform: translateX(-50%); width: 84%; white-space: normal; text-align: center; line-height: 1.02; font-size: 11px; }
 #hud.editing .hb.hb-item > svg { transform: translateY(-24%) scale(.7); }
 /* T22。重なった項目やログが空のときも一覧から選べる。見本は編集中だけ。 */

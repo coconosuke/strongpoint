@@ -101,7 +101,7 @@ async function measure({ size, icon }) {
     if (delta) g._events([{ e: 'sqp', team: p.team, sq: p.squad, n, pts: delta }]);
     g._hud(0);
     const value = String(m.sqp[key] ?? 0), actual = lb.textContent, total = vitals.querySelector('b').textContent;
-    const r = box(lb), rect = box(btn), overlaps = [];
+    const r = box(vitals), rect = box(btn), overlaps = [];
     if (eligible) {
       for (const e of hud.root.querySelectorAll('.hb:not([data-btn="call"]), .hud-obj .wb, .hud-compass, .hud-mm, .hud-squad .sq, .hud-feed > *')) {
         if (!visible(e)) continue;
@@ -112,11 +112,12 @@ async function measure({ size, icon }) {
       if (intersects(r, box(svg))) overlaps.push('icon');
       if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) overlaps.push('viewport');
     }
-    const fontPx = parseFloat(getComputedStyle(lb).fontSize);
-    const ok = (eligible ? visible(lb) && fontPx >= 11 && actual === value && visible(svg) && svg.innerHTML === expectedSvg.innerHTML &&
+    const fontPx = parseFloat(getComputedStyle(vitals.querySelector('b')).fontSize);
+    const ok = (eligible ? visible(svg) && svg.innerHTML === expectedSvg.innerHTML &&
       ['x', 'y', 'width', 'height'].every(k => rect[k] === anchor[k]) : !visible(btn) && actual === '') &&
-      visible(vitals) && total === value && !overlaps.length;
-    points.push({ name, value, actual, total, fontPx, visible: visible(lb), overlaps, ok });
+      !visible(lb) && actual === '' && btn.textContent.trim() === '' &&
+      visible(vitals) && fontPx >= 11 && total === value && (hud.stage.rotated ? r.left >= box(hud.info.vitals.querySelector('.hp')).right - 1 : r.bottom <= box(hud.info.vitals.querySelector('.hp')).top + 1) && !overlaps.length;
+    points.push({ radio:rect, score:box(hud.info.obj.querySelector('.wb')), name, value, actual, total, fontPx, visible: visible(lb), overlaps, ok });
     if (!ok) errors.push('T19 ' + name + ' ' + overlaps.join('/'));
   }
   checkPoints('zero', null);

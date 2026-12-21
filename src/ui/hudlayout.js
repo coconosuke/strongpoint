@@ -35,7 +35,7 @@ export const BTN = {
   comm: { name: '要請（弾薬・衛生兵など。円で選ぶ）', ax: 'l', ay: 't', x: 170, y: 90, s: 40, icon: 'comm', warOnly: true },
   rally: { name: 'ビーコンを置く（分隊長・分隊ポイント 200）', ax: 'l', ay: 't', x: 204, y: 40, s: 40, icon: 'rally', warOnly: true },
   // 分隊長の要請（12-04 16:22）: 土のう・HESCO・補給の投下・爆撃（分隊ポイント。war/callin.js）
-  call: { name: '要請（分隊長・分隊ポイント）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
+  call: { name: '要請（分隊長）', ax: 'l', ay: 't', x: 218, y: 90, s: 40, icon: 'call', warOnly: true },
   // 乗り物（12-04）: 近くに乗れる車がある間「乗る」、乗っている間「降りる」と「席」（空いた次の席へ）
   veh: { name: '乗る・降りる（近くに味方の車がある間）', ax: 'r', ay: 'b', x: 300, y: 200, s: 52, icon: 'veh', warOnly: true },
   // 見え方（車の外から・自分の目）。運転・車の中の席の間
@@ -65,7 +65,7 @@ export const INFO = {
   obj: { name: '目的', ax: 'c', ay: 't', x: 0, y: 46, s: 30, w: 300 },
   // 12-04: 右上の空いた帯（方位・得点の右、メニューの左）。前の場所（右 128・上 150）は大規模戦の投げ物・道具のボタンと名前に重なっていた
   feed: { name: 'キルログ・出来事', ax: 'r', ay: 't', x: 166, y: 36, s: 64, w: 228 },
-  vitals: { name: '体力', ax: 'c', ay: 'b', x: -230, y: 22, s: 30, w: 150 },
+  vitals: { name: '体力・分隊ポイント', ax: 'c', ay: 'b', x: -230, y: 22, s: 30, w: 150 },
   ammo: { name: '弾', ax: 'c', ay: 'b', x: 210, y: 26, s: 38, w: 110 },
   subs: { name: '字幕', ax: 'c', ay: 'b', x: 0, y: 78, s: 30, w: 340 },
   // 乗り物（12-04）: 乗っている間の車の名前・席・速さ・傷み（乗り物の HUD だけ）

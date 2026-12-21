@@ -706,14 +706,10 @@ export class Hud {
           if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; this.seatsEl.innerHTML = seatMapHTML(V); }
         }
       }
-      const balance = v.call?.lb ?? '';
-      if (this.cache.call !== balance) {
-        this.cache.call = balance;
+      // 残高は体力の上の sqPoints だけに表示する。
+      if (this.cache.call !== v.call) {
+        this.cache.call = v.call;
         this.btn.call.classList.toggle('na', !v.call);
-        const label = this.btn.call.querySelector('.lb');
-        label.textContent = balance;
-        // 桁を省略せず、6桁から数字だけを横に詰める。
-        label.style.setProperty('--fit', Math.min(1, 5 / Math.max(1, balance.length)));
       }
       if (this.btn.rally) { const rk = (v.rally ? 1 : 0) + '|' + (v.rally && v.rally.ok ? 1 : 0) + '|' + (v.rally ? v.rally.lb : ''); if (this.cache.rally !== rk) { this.cache.rally = rk; this.btn.rally.classList.toggle('na', !v.rally); this.btn.rally.classList.toggle('dis', !!v.rally && !v.rally.ok); this.btn.rally.querySelector('.lb').textContent = v.rally ? v.rally.lb : ''; } }
       // 乗り越えのボタンは文字を出さない（11-12 の要望）。大規模戦は越える物がなくても跳ぶ。

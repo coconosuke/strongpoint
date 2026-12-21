@@ -70,7 +70,6 @@ function audit({ size, screen }) {
       add(e, id, !e.classList.contains('hb-wpn'));
       add(e.querySelector('.ct'), id + '.count', true);
     }
-    add(hud.btn.call.querySelector('.lb'), 'call.points');
     add(hud.info.minimap, 'map', true);
     add(hud.stickEl, 'stick', true);
     for (const [id, selector] of Object.entries({ score: '.hud-obj .wb', compass: '.hud-compass', hp: '.hud-vitals .hp',
@@ -78,9 +77,9 @@ function audit({ size, screen }) {
       add(hud.root.querySelector(selector), id);
     }
     const required = ['fire','fireL','nade.count','gad.count','heal.count','ads','reload','crouch','vault','melee','leanL','leanR','nade','heal','gad','fmode','light','pause',
-      'spot','comm','rally','call','call.points','wpn1','wpn2','map','stick','score','compass','hp','points','ammo.mode','ammo.count','ammo.mags'];
+      'spot','comm','rally','call','wpn1','wpn2','map','stick','score','compass','hp','points','ammo.mode','ammo.count','ammo.mags'];
     for (const id of required) if (!items.some(e => e.id === id)) issues.push(['missing', id]);
-    if (hud.btn.call.querySelector('.lb').textContent !== '1234567' || hud.info.vitals.querySelector('.sqp b').textContent !== '1234567')
+    if (hud.btn.call.textContent.trim() !== '' || hud.info.vitals.querySelector('.sqp b').textContent !== '1234567')
       issues.push(['missing', 'points value']);
   }
   // 操作部と文字の実表示範囲。スクロール先の未表示部分はスクロール枠との交差で判定する。

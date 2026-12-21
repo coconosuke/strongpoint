@@ -2739,11 +2739,11 @@ export class Match {
   _squadPoints() {
     return this.S.m.sqp?.[this.p.team + ':' + this.p.squad] ?? 0;
   }
-  // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ。札は分隊ポイント
+  // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ
   _callBtn() {
     const S = this.S, p = this.p, m = S.m;
     if (!S.war || !m || p.sqIdx !== 0 || !p.alive || p.down || p.veh || !CALLIN_ORDER.some(k => callinOK(S, k))) return null;
-    return { lb: String(this._squadPoints()) };
+    return true;
   }
   _callMenu(e) {
     const S = this.S, p = this.p, m = S.m, pts = (m.sqp || {})[p.team + ':' + p.squad] || 0, cd = m.bombCd && m.bombCd[p.team] > S.t ? Math.ceil((m.bombCd[p.team] - S.t) * S.dt) : 0;
