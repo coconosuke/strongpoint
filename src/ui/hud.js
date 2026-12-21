@@ -144,7 +144,7 @@ export class Hud {
       <label>濃さ <input type="range" min="0.15" max="1" step="0.05" data-k="o"></label></div>
       <label class="sprl" hidden>ダッシュの位置 <input type="range" min="1" max="2.4" step="0.05" data-k="spr"></label>
       <div class="r4" aria-label="配置の共有・選んだ項目の位置調整"><button data-a="copy" aria-label="配置をコピー">配置コピー</button><button data-a="paste" aria-label="配置を読み込む">配置読込</button><button data-n="l" aria-label="左へ 1">◀</button><button data-n="u" aria-label="上へ 1">▲</button><button data-n="d" aria-label="下へ 1">▼</button><button data-n="r" aria-label="右へ 1">▶</button></div>
-      <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="done" class="pri">保存</button></div>`);
+      <div class="r3"><button data-a="reset1">元に戻す</button><button data-a="syncAll" hidden aria-label="乗り物のどの組でも、同じ項目を一度にそろえる（歩兵と共通の物は歩兵と、乗り物だけの物は乗り物どうしで）">すべて同期</button><button data-a="resetAll">すべて初期化</button><button data-a="discard" aria-label="保存せずに戻る">戻る</button><button data-a="done" class="pri">保存</button></div>`);
     this.root.appendChild(this.editBar);
   }
   setSettings(s) {
@@ -534,7 +534,7 @@ export class Hud {
     } else if (this.cache.sfx) { this.cache.sfx = null; this.scope.style.opacity = ''; }
     // 体力・防具
     if (p) {
-      const hp = Math.max(0, Math.round(p.hp)), max = p.maxHp || 100;
+      const hp = p.hp > 0 ? Math.max(1, Math.round(p.hp)) : 0, max = p.maxHp || 100;
       const key = hp + '|' + max + '|' + (p.bleed > 0) + '|' + p.inj.arm + p.inj.leg + '|' + (p.armor ? p.armor.pf + ',' + p.armor.pb + ',' + p.armor.helm : '') + '|' + (p.down ? 1 : 0);
       if (this.cache.vit !== key) {
         this.cache.vit = key;
@@ -1050,7 +1050,13 @@ export class Hud {
   }
 
   // ---- HUD の編集
+  // 編集中に画質などが自動保存されても、未確定の配置は含めない。
+  savedSettings(settings) {
+    return this._savedHud ? { ...settings, ...this._savedHud } : settings;
+  }
   edit(settings, onSave, onDone) {
+    const snapshot = () => structuredClone({ hud: settings.hud, hudVeh: settings.hudVeh, hudBarPos: settings.hudBarPos });
+    this._savedHud = snapshot();
     this.editBar?.remove();
     this._createEditBar();
     this.editing = true; this.sel = null;
@@ -1183,9 +1189,9 @@ export class Hud {
       settings.hudBarPos = { x: (sx - gd.dx) / this.stage.w, y: (sy - gd.dy) / this.stage.h };
       placeBar();
     };
-    grip.onpointerup = grip.onpointercancel = (e) => { if (gd && e.pointerId === gd.pid) { gd = null; onSave(settings); } };
+    grip.onpointerup = grip.onpointercancel = (e) => { if (gd && e.pointerId === gd.pid) { gd = null; } };
     // 2回続けて押すと、自動の場所に戻す
-    grip.ondblclick = () => { delete settings.hudBarPos; placeBar(); onSave(settings); };
+    grip.ondblclick = () => { delete settings.hudBarPos; placeBar(); };
     placeBar();
     let drag = null;
     this._editDown = (e) => {
@@ -1213,13 +1219,13 @@ export class Hud {
       delete ov.preset;
       this.layout();
     };
-    this._editUp = (e) => { if (drag && e.pointerId === drag.pid) { drag = null; onSave(settings); } };
+    this._editUp = (e) => { if (drag && e.pointerId === drag.pid) { drag = null; } };
     this.root.addEventListener('pointerdown', this._editDown, true);
     this.root.addEventListener('pointermove', this._editMove, true);
     this.root.addEventListener('pointerup', this._editUp, true);
     this.root.addEventListener('pointercancel', this._editUp, true);
     const inputs = bar.querySelectorAll('input');
-    inputs.forEach(inp => { inp.oninput = () => { if (!this.sel) return; const ov = inp.dataset.k === 'spr' ? own(this.sel) : TW(this.sel); ov[inp.dataset.k] = +inp.value; this.layout(); onSave(settings); }; });
+    inputs.forEach(inp => { inp.oninput = () => { if (!this.sel) return; const ov = inp.dataset.k === 'spr' ? own(this.sel) : TW(this.sel); ov[inp.dataset.k] = +inp.value; this.layout(); }; });
     // 矢印で少しずつ動かす（12-04 11:55「hud は上下左右の矢印を押して少しずつ調整できるように」）: 1 回で 1（画面の点）。
     //  押し続けると 0.35 秒後から続けて動き、だんだん速く（1 秒で 4 ずつ）
     const nudge = (dir) => {
@@ -1238,7 +1244,7 @@ export class Hud {
       this.layout();
     };
     let nudgeT = null, nudgeN = 0;
-    const nudgeStop = () => { if (nudgeT) { clearTimeout(nudgeT); nudgeT = null; onSave(settings); } nudgeN = 0; };
+    const nudgeStop = () => { if (nudgeT) { clearTimeout(nudgeT); nudgeT = null; } nudgeN = 0; };
     bar.querySelectorAll('.r4 button[data-n]').forEach(b => {
       b.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); nudgeStop(); nudgeN = 0; nudge(b.dataset.n); const rep = () => { nudgeN++; nudge(b.dataset.n); nudgeT = setTimeout(rep, 70); }; nudgeT = setTimeout(rep, 350); };
       b.onpointerup = b.onpointercancel = b.onpointerleave = (e) => { e.stopPropagation(); nudgeStop(); };
@@ -1248,12 +1254,13 @@ export class Hud {
     for (const action of ['copy', 'paste']) onTap(btns[action], () => {
       cancelConfirm(); nudgeStop();
       shareLayout(this, settings, action === 'copy', onSave, () => {
+        this._savedHud = snapshot(); // 一括適用は保存が成功している
         this.layout();
         if (this.sel) pick(this.sel);
         else placeBar();
       }, id => defOf(id).name);
     });
-    onTap(btns.hide, () => { if (!this.sel) return; const ov = own(this.sel); ov.hide = !ov.hide; pick(this.sel); this.layout(); onSave(settings); });
+    onTap(btns.hide, () => { if (!this.sel) return; const ov = own(this.sel); ov.hide = !ov.hide; pick(this.sel); this.layout(); });
     // 同期の入・切: 切ると、今の歩兵の値を写してから別々に。入れると、乗り物の HUD で動かした値を捨てて歩兵の値に
     onTap(btns.sync, () => {
       const id = this.sel; if (!id || !vehE()) return;
@@ -1264,14 +1271,14 @@ export class Hud {
       else if (vsyncNow(id)) { copyLayout(allOf(id), v); v.sync = false; v.vsync = false; }
       // この組だけ → 歩兵と同期（共通の項目）／乗り物で同期（乗り物だけの項目）
       else { for (const k of SYNC_KEYS) delete v[k]; if (isCommon(id)) { v.sync = true; delete v.vsync; } else { v.vsync = true; } }
-      pick(id); this.layout(); onSave(settings);
+      pick(id); this.layout();
     });
     // 元に戻す: 同期している項目は、歩兵の HUD の場所・大きさ・濃さも元に戻す（同じ物なので）
     onTap(btns.reset1, () => {
       if (!this.sel) return;
       if (syncedNow(this.sel)) { const i = (settings.hud || {})[this.sel]; if (i) for (const k of SYNC_KEYS) delete i[k]; }
       if (vsyncNow(this.sel)) { const A = (settings.hudVeh || {})[VALL]; if (A) delete A[this.sel]; }
-      delete HH()[this.sel]; pick(this.sel); this.layout(); onSave(settings);
+      delete HH()[this.sel]; pick(this.sel); this.layout();
     });
     // すべて同期（12-04 15:45「歩兵時と乗り物間でも同じやつは全て同期できるように。一括でもできるようにして」）: 乗り物のどの組（地上・空、運転・同乗）でも、
     //  歩兵と共通の項目は歩兵と同期、乗り物だけの項目は乗り物どうしで同期にする（その組だけで動かした場所は捨てる。隠すはそのまま）。2 回押すと実行
@@ -1294,7 +1301,7 @@ export class Hud {
       if (!vehE()) return;
       syncAllLayouts(settings, PROFS.slice(1), this.editProf);
       if (this.sel) pick(this.sel);
-      this.layout(); onSave(settings);
+      this.layout();
     });
     bindDoubleTap(btns.resetAll, 'もう一度押して初期化', () => {
       const H = HH();
@@ -1302,10 +1309,11 @@ export class Hud {
       // 保存を押すまで編集欄を動かさない。次回編集時に自動配置へ戻す。
       delete settings.hudBarPos;
       if (this.sel) pick(this.sel, false);
-      this.layout(); onSave(settings);
+      this.layout();
     });
-    onTap(btns.done, () => {
-      cancelConfirm(); nudgeStop();
+    const stop = () => { cancelConfirm(); nudgeStop(); drag = gd = null; };
+    const finish = () => {
+      this._savedHud = null;
       this._placeEditBar = null;
       this.editing = false; this.editProf = 'inf'; this.vehEl.classList.toggle('on', !!this.vehProf); this.cache.seatsT = null;
       this.cache.vehRoot = null; this.cache.vehOn = null; this.cache.vehT = null; // 乗っている間の見せ方を次のこまで付け直す
@@ -1318,8 +1326,35 @@ export class Hud {
       this.root.removeEventListener('pointerup', this._editUp, true);
       this.root.removeEventListener('pointercancel', this._editUp, true);
       this.layout();
-      onSave(settings);
       onDone();
+    };
+    const prompt = (message, discard) => {
+      const panel = el('dialog', 'tm-panel hud-share hud-leave', `<div class="tm-title">${message}</div>
+        <div class="tm-row"><button class="btn ghost tm-cancel">編集を続ける</button></div>`);
+      panel.onclose = () => panel.remove();
+      onTap(panel.querySelector('.tm-cancel'), () => panel.close());
+      if (discard) {
+        const ok = el('button', 'btn primary tm-ok', '破棄して戻る');
+        panel.querySelector('.tm-row').appendChild(ok);
+        onTap(ok, () => {
+          panel.close();
+          Object.assign(settings, this._savedHud);
+          if (settings.hudBarPos === undefined) delete settings.hudBarPos;
+          finish();
+        });
+      }
+      document.body.appendChild(panel);
+      panel.showModal();
+    };
+    onTap(btns.discard, () => {
+      stop();
+      if (JSON.stringify(snapshot()) === JSON.stringify(this._savedHud)) finish();
+      else prompt('保存していない変更を破棄しますか？', true);
+    });
+    onTap(btns.done, () => {
+      stop();
+      if (onSave(settings) === false) prompt('保存できませんでした', false);
+      else finish();
     });
   }
 }

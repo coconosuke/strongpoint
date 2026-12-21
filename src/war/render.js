@@ -530,7 +530,7 @@ function rockMesh(B, b0, col, onGround, ww) {
 function boxMesh(B, ww, b, tops, near) {
   if (b.hide || b.noDraw) return;
   // 斜めに置いた土のう・HESCO（12-11）: 軸にそろえた形を原点で作り、回して置く（当たりの小さな箱は描かない）
-  if (b.vis) {
+  if (b.vis && !Array.isArray(b.vis)) { // 斜めの土のう・HESCO。岩の vis は外接箱の配列なので rockMesh へ
     const V = b.vis, r = mulberry(1000 + b.id * 13), col = jitter(hex(b.col || '#a0a0a0'), r, 0.05);
     const lb = { ...b, x0: -V.L / 2, x1: V.L / 2, z0: -V.T / 2, z1: V.T / 2, vis: null };
     const sv = B.xf; B.xf = xfYaw(V.cx, 0, V.cz, -V.th); B.room = 1;
@@ -791,7 +791,7 @@ export function buildWarFarChunk(ww, k) {
     const BR = bldRects(ww);
     for (const b of it[k].boxes) {
       if ((b.kind === 'crate' || b.kind === 'rail' || b.detail) && !b.far || b.kind === 'glass') continue;
-      if (b.bld >= 0 && b.kind !== 'roof') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
+      if (b.bld >= 0 && b.kind !== 'roof' && b.kind !== 'rock') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
       boxMesh(B, ww, b, tops, false); y1 = Math.max(y1, b.y1); y0 = Math.min(y0, b.y0);
     }
     for (const rp of it[k].ramps) if (rp.kind === 'roof' || rp.kind === 'bridge') { smoothRamp(B, rp, hex(rp.col || '#8d8a84'), rp.layer ?? LAYER.concrete); y1 = Math.max(y1, rp.y1); }
@@ -815,7 +815,7 @@ export function buildWarFar2Chunk(ww, k) {
   const BR = bldRects(ww);
   for (const b of it[k].boxes) {
     if ((b.kind === 'crate' || b.kind === 'rail' || b.detail) && !b.far || b.kind === 'glass' || b.hide) continue;
-    if (b.bld >= 0 && b.kind !== 'roof') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
+    if (b.bld >= 0 && b.kind !== 'roof' && b.kind !== 'rock') { const r = BR.get(b.bld); if (r && b.x0 > r[0] + 0.5 && b.x1 < r[2] - 0.5 && b.z0 > r[1] + 0.5 && b.z1 < r[3] - 0.5) continue; }
     if (b.shape === 'wheelX' || b.shape === 'wheelZ') continue;
     if (b.kind === 'trim' && Math.min(b.x1 - b.x0, b.z1 - b.z0) < 0.3) continue;
     if (b.kind === 'rock') { rockMesh2(B, b); continue; }

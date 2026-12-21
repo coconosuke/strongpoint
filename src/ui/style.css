@@ -649,6 +649,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-editbar .nm { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar label { flex: 1 1 0; min-width: 0; }
 .hud-editbar label input { flex: 1 1 auto; width: 0; min-width: 40px; }
+.hud-editbar .r3 button[data-a="discard"], .hud-editbar .r3 button[data-a="done"] { flex: 0 0 40px; }
 .hud-editbar .r3 button { padding-inline: 1px; text-wrap: balance; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.15; }
 .hud-editbar button { padding: 0 6px; font-size: 11px; }
 .hud-editbar.mid { top: 50%; transform: translate(-50%, -50%); }
@@ -733,7 +734,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .dps-p b { flex: none; }
 .dps-p.mate b { border-radius: 13px; font: 800 11px var(--f-body); background: rgba(58,150,82,.94); border-color: #e6ffe9; white-space: nowrap; }
 .dps-p.bcn b { font: 800 11px var(--f-body); background: rgba(58,150,82,.94); border-color: #e6ffe9; }
-.dps-mapw.pick::before { content: '出撃の場所を選び直す'; position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 2; padding: 4px 12px; border-radius: 4px; background: rgba(160,40,30,.88); color: #fff; font: 800 12px var(--f-body); letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
+.dps-mapw.pick::before { content: '出撃の場所を選び直す'; position: absolute; left: var(--map-center,50%); top: 8px; transform: translateX(-50%); z-index: 2; padding: 4px 12px; border-radius: 4px; background: rgba(160,40,30,.88); color: #fff; font: 800 12px var(--f-body); letter-spacing: .04em; white-space: nowrap; pointer-events: none; }
 .dps-mapw.pick .dps-p b { animation: dpsPick .9s ease-in-out infinite alternate; }
 @keyframes dpsPick { from { box-shadow: 0 0 0 0 rgba(255,255,255,.0), 0 1px 4px rgba(0,0,0,.6); } to { box-shadow: 0 0 0 6px rgba(255,255,255,.45), 0 1px 4px rgba(0,0,0,.6); } }
 /* 乗り物に乗って出る（12-04 03:05）: 地図の下の札。選ぶと地図に乗り物の場所の小さな印 */

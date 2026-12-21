@@ -198,7 +198,7 @@ class App {
     this.lossTimes = this.lossTimes.filter(t => now - t < 120000);
     if (this.lossTimes.length >= 2) {
       const i = QORDER.indexOf(this.settings.quality);
-      if (i > 0) { this.settings.quality = QORDER[i - 1]; saveSettings(this.settings); }
+      if (i > 0) { this.settings.quality = QORDER[i - 1]; saveSettings(this.hud.savedSettings(this.settings)); }
       this.lossTimes = [];
     }
     try {
@@ -298,7 +298,7 @@ class App {
     this.audio.setSession(S.playSilent);
     this.fpsEl.hidden = !S.showFps;
     if (this.game) this.game.applySettings && this.game.applySettings();
-    if (persist) saveSettings(S);
+    if (persist) saveSettings(this.hud.savedSettings(S));
     if (this.game && this.mode === 'pause') this.game.redraw();
   }
   saveProfile() { saveProfile(this.profile); }
@@ -312,7 +312,7 @@ class App {
     this.hud.show(true);
     this.hud.edit(this.settings, (s) => saveSettings(s), () => { this.hud.show(this.mode === 'game'); this.hud.setMode(prevMode); onDone(); });
   }
-  exportCode() { saveSettings(this.settings); saveProfile(this.profile); saveLoadouts(this.loadouts); return exportCode(); }
+  exportCode() { saveSettings(this.hud.savedSettings(this.settings)); saveProfile(this.profile); saveLoadouts(this.loadouts); return exportCode(); }
   checkCode(code) { return !!parseCode(code); }
   importCode(code) {
     if (!importCode(code)) return false;

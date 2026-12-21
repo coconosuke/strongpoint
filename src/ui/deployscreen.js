@@ -62,7 +62,7 @@ export class DeployScreen {
     this.mapw = el('div', 'dps-mapw'); root.appendChild(this.mapw);
     this.cv = document.createElement('canvas'); this.cv.className = 'dps-cv'; this.mapw.appendChild(this.cv);
     this.pts = el('div', 'dps-pts'); this.mapw.appendChild(this.pts);
-    // 乗り物に乗って出る（12-04 03:05）: 地図の下に札を並べる（本陣の乗り物は地図の上で重なって押せないので）
+    // 乗り物に乗って出る（12-04 03:05）: 地図の右に札を並べる（本陣の乗り物は地図の上で重なって押せないので）
     this.vehs = el('div', 'dps-vehs dps-scroll'); this.mapw.appendChild(this.vehs);
     this.sq = el('div', 'dps-sq'); root.appendChild(this.sq);
     this.card = el('div', 'dps-card'); root.appendChild(this.card);
@@ -169,25 +169,39 @@ export class DeployScreen {
       if (st) { const r = this.previewRect(); if (r) { const l = Math.round(r.left + 4) + 'px', tp = Math.round(r.top + 2) + 'px', w = Math.round(Math.min(252, r.width - 8)) + 'px'; if (this.stats.style.left !== l) this.stats.style.left = l; if (this.stats.style.top !== tp) this.stats.style.top = tp; if (this.stats.style.width !== w) this.stats.style.width = w; } } }
     // 予約をやめられた（選んだ場所が使えなくなった）: 地図の上に「場所を選び直す」・印を点滅
     if (C.pick !== d.pick) { C.pick = d.pick; this.mapw.classList.toggle('pick', !!d.pick); }
-    this._map(d);
+    if (!d.lo) this._map(d);
   }
   // 地図: 範囲に合わせて大きさを決め、拠点・本陣・仲間を描く。出撃の場所は押せる印（DOM）
   _map(d) {
-    // 大きさは配置の大きさ（画面を回していても同じ）
-    const W = Math.max(40, this.mapw.clientWidth), H = Math.max(40, this.mapw.clientHeight);
+    const vo = d.opts.filter(o => o.veh), po = d.opts.filter(o => !o.veh);
+    const kv = vo.map(o => o.id + ':' + o.free + (o.id === d.sel ? '*' : '')).join(',');
+    if (this.cache.vehs !== kv) {
+      this.cache.vehs = kv;
+      this.vehs.classList.toggle('on', vo.length > 0);
+      // 1 台ずつの札（場所の見出しごと）。指で上下にずらせる（input.js の dps-scroll）
+      let last = null;
+      this.vehs.innerHTML = vo.length ? '<span class="t">乗り物</span>' + vo.map(o => { const head = o.at !== last ? `<span class="g">${o.at === 'HQ' ? 'HQ' : '拠点 ' + esc(o.at)}</span>` : ''; last = o.at; return head + `<div class="dps-v${o.id === d.sel ? ' on' : ''}${o.free ? '' : ' full'}" data-btn="dsel" data-sub="${o.id}" role="button" aria-label="${esc(o.label)}${o.num ? ' ' + o.num : ''}に乗って出る（${o.at === 'HQ' ? '本陣' : '拠点 ' + esc(o.at)}・空き ${o.free}/${o.n} 席）"><svg viewBox="0 0 24 24" aria-hidden="true">${VEH_ICON[o.kind] || VEH_ICON.car}</svg><b>${esc(o.label)}${o.num ? `<small>${o.num}</small>` : ''}</b><span>${o.free}/${o.n}</span></div>`; }).join('') : '';
+      // 選んでいる札が見える所まで送る
+      const on = this.vehs.querySelector('.dps-v.on'); if (on && (on.offsetTop < this.vehs.scrollTop || on.offsetTop + on.offsetHeight > this.vehs.scrollTop + this.vehs.clientHeight)) this.vehs.scrollTop = on.offsetTop - 30;
+    }
+    // 車両の列も先に実測し、残りの領域だけで戦域全体と出撃ボタンを収める。
+    const L = this.sq.offsetWidth ? this.sq.offsetLeft + this.sq.offsetWidth + 6 : Math.ceil(parseFloat(getComputedStyle(this.top).paddingLeft));
+    const edge = this.card.offsetLeft - 6, vx = edge - this.vehs.offsetWidth;
+    if (vo.length && this.vehs.style.left !== vx + 'px') this.vehs.style.left = vx + 'px';
+    const Rx = vo.length ? vx - 6 : edge;
+    const W = Rx - L, H = this.mapw.clientHeight;
+    const R = d.rect, pad = 23; // 出撃ボタンの半径（CSS px）
+    if (W <= pad * 2 || H <= pad * 2) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    // 左右の欄にかからない所に範囲を収める（狭すぎるときは全体）
-    const sqW = this.sq.offsetWidth ? this.sq.offsetLeft + this.sq.offsetWidth + 6 : 0;
-    const cdX = this.card.offsetWidth ? this.card.offsetLeft - 6 : W;
-    const [L, Rx] = cdX - sqW > W * 0.4 ? [sqW, cdX] : [0, W];
-    const R = d.rect, pad = 18;
-    const rw = R[2] - R[0] + pad * 2, rh = R[3] - R[1] + pad * 2;
-    const ppm = Math.min((Rx - L) / rw, H / rh);
-    const ox = (L + Rx) / 2 - ((R[0] + R[2]) / 2) * ppm, oz = H / 2 - ((R[1] + R[3]) / 2) * ppm;
+    const ppm = Math.min((W - 2 * pad) / (R[2] - R[0]), (H - 2 * pad) / (R[3] - R[1]));
+    const ox = W / 2 - ((R[0] + R[2]) / 2) * ppm, oz = H / 2 - ((R[1] + R[3]) / 2) * ppm;
     const toXY = (x, z) => [ox + x * ppm, oz + z * ppm];
-    const key = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.mapKey;
+    const key = W + 'x' + H + '|' + L + '|' + Rx + '|' + R.join(',') + '|' + d.mapKey;
     if (this.cache.map !== key) {
       this.cache.map = key;
+      this.cv.style.left = this.pts.style.left = L + 'px';
+      this.pts.style.width = W + 'px';
+      this.mapw.style.setProperty('--map-center', (L + W / 2) + 'px');
       const cv = this.cv;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
       cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -212,19 +226,6 @@ export class DeployScreen {
     // 出撃の場所の印（押せる）は、場所と選び方が変わったときだけ作り直す（押している間に消えないように）
     //  仲間の印は動くので、作り直さずに位置だけ動かす（11-27: 仲間が動くたびに作り直して、本陣を押した指が消えた印に当たり、
     //  重なった仲間の印が選ばれて本陣から離れた所に出ていた）。仲間の印は下に（本陣・拠点・ビーコンの印が上で、押せる）
-    const vo = d.opts.filter(o => o.veh), po = d.opts.filter(o => !o.veh);
-    const kv = vo.map(o => o.id + ':' + o.free + (o.id === d.sel ? '*' : '')).join(',');
-    if (this.cache.vehs !== kv) {
-      this.cache.vehs = kv;
-      this.vehs.classList.toggle('on', vo.length > 0);
-      // 1 台ずつの札（場所の見出しごと）。指で上下にずらせる（input.js の dps-scroll）
-      let last = null;
-      this.vehs.innerHTML = vo.length ? '<span class="t">乗り物</span>' + vo.map(o => { const head = o.at !== last ? `<span class="g">${o.at === 'HQ' ? 'HQ' : '拠点 ' + esc(o.at)}</span>` : ''; last = o.at; return head + `<div class="dps-v${o.id === d.sel ? ' on' : ''}${o.free ? '' : ' full'}" data-btn="dsel" data-sub="${o.id}" role="button" aria-label="${esc(o.label)}${o.num ? ' ' + o.num : ''}に乗って出る（${o.at === 'HQ' ? '本陣' : '拠点 ' + esc(o.at)}・空き ${o.free}/${o.n} 席）"><svg viewBox="0 0 24 24" aria-hidden="true">${VEH_ICON[o.kind] || VEH_ICON.car}</svg><b>${esc(o.label)}${o.num ? `<small>${o.num}</small>` : ''}</b><span>${o.free}/${o.n}</span></div>`; }).join('') : '';
-      // 選んでいる札が見える所まで送る
-      const on = this.vehs.querySelector('.dps-v.on'); if (on && (on.offsetTop < this.vehs.scrollTop || on.offsetTop + on.offsetHeight > this.vehs.scrollTop + this.vehs.clientHeight)) this.vehs.scrollTop = on.offsetTop - 30;
-    }
-    // 札の列は地図の見える範囲の右の端（右の兵科の欄の左）に寄せる
-    if (vo.length) { const lx = Math.round(Rx - (this.vehs.offsetWidth || 70) - 6) + 'px'; if (this.vehs.style.left !== lx) this.vehs.style.left = lx; }
     // 選んだ乗り物の場所（地図の上の小さな印。押せない）
     const sv = vo.find(o => o.id === d.sel);
     const k2 = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.rect.join(',') + '|' + po.map(o => o.id + (o.id === d.sel ? '*' : '')).join(',') + '|' + (sv ? sv.id : '');
