@@ -96,7 +96,7 @@ export async function install({rows,phases}) {
       switchable:!h.btn.zoom.classList.contains('na')
     };
     const rays=probe(info);
-    const trace=[],models=[];
+    const trace=[],models=[],eyepiece=[];
     const scoped=!!vm.scoped, boostIn=!!vm.boostIn;
     const options={pip:!!g._pipMode,vmFov:frame.vm.fov,aspect:r.canvas.width/r.canvas.height};
     const reticle=h.reticle.className, scope=h.scope.className;
@@ -107,9 +107,10 @@ export async function install({rows,phases}) {
       models.push(!vm.on?'-':vm.scoped?'S':vm.boostIn?'B':'V');
       g._hud(0);
       trace.push(observe());
+      eyepiece.push(h.booster && shown(h.booster)?1:0);
     }
     const full=trace[phases.indexOf(1)];
-    return {...info,key:row.key,reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
+    return {...info,key:row.key,eyepiece:eyepiece.join(''),reticle,scope,zoom:+actual.toFixed(5),trace:trace.join(''),full,rays,
       base:P.optic?.kind||'',aux:!!P.cant,flip:!!vm.gm.flip,boostIn,models:models.join(''),
       scoped,thermal:!!frame.post.thermal};
   }

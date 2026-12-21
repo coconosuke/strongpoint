@@ -548,6 +548,11 @@ export function sightModes(att) {
   _modes.set(key, out);
   return out;
 }
+// 可変倍率＋補助照準のときだけ操作を分離。補助照準は常に末尾。
+export function auxIndex(att) {
+  const modes = sightModes(att), last = modes.length - 1;
+  return last > 1 && modes[last].cant ? last : -1;
+}
 export function zoomsOf(att) { const m = sightModes(att); return m.length > 1 ? m.map(q => q.zoom) : null; }
 export function modeOf(wi) { const m = sightModes(wi && wi.att); return m[((wi && wi.zi) || 0) % m.length]; }
 export function zoomOf(wi) { if (!wi) return 1; return modeOf(wi).zoom || 1; }

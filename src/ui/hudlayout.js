@@ -46,7 +46,7 @@ export const BTN = {
   vR: { name: '右へ（ハンドル）', ax: 'l', ay: 'b', x: 160, y: 78, s: 72, icon: 'arR', warOnly: true, vehOnly: true, arrow: true },
   vF: { name: '前へ（アクセル）', ax: 'r', ay: 'b', x: 226, y: 150, s: 72, icon: 'arU', warOnly: true, vehOnly: true, arrow: true },
   vB: { name: '後ろへ（ブレーキ・後退）', ax: 'r', ay: 'b', x: 226, y: 62, s: 72, icon: 'arD', warOnly: true, vehOnly: true, arrow: true },
-  zoom: { name: 'スコープの倍率', ax: 'r', ay: 't', x: 258, y: 92, s: 36, icon: 'zoom', zoomOnly: true },
+  zoom: { name: '倍率・補助照準', ax: 'r', ay: 't', x: 258, y: 92, s: 36, icon: 'zoom', zoomOnly: true },
   light: { name: 'ライト', ax: 'r', ay: 't', x: 170, y: 92, s: 36, icon: 'light' },
   nvg: { name: '暗視装置', ax: 'r', ay: 't', x: 126, y: 92, s: 36, icon: 'nvg', noWar: true },
   pause: { name: 'メニュー', ax: 'r', ay: 't', x: 30, y: 28, s: 38, icon: 'pause' },

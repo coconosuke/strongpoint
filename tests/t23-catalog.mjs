@@ -35,22 +35,41 @@ function exercise(gun,wi,modes,only=null) {
   a.warCls=gun.classes[0]||'assault';
   const step = (ads,cycle=false) => {
     S.t++;
-    stepWeapon(S,ground,a,{ads,act:cycle?[{a:'zoom'}]:[]},S.dt,[]);
+    stepWeapon(S,ground,a,{ads,act:cycle?[{a:'zoom',aux:cycle==='aux'}]:[]},S.dt,[]);
   };
   const trace=[];
+  const last=modes.length-1, split=last>1 && !!modes[last].cant;
+  function cycle(ads,i) {
+    step(ads,true);
+    if (!split) return (wi.zi||0)===(i+1)%modes.length;
+    if (i===last) {
+      const kept=wi.zi===last;
+      step(ads,'aux');
+      return kept && wi.zi===last-1;
+    }
+    const next=wi.zi===(i+1)%last;
+    wi.zi=i;
+    step(ads,'aux');
+    const out=wi.zi===last && opticOf(wi).cant===wi.att.cant;
+    step(ads,'aux');
+    return next && out && wi.zi===i && opticOf(wi).zoom===modes[i].zoom;
+  }
   for (const [i,m] of modes.entries()) {
     if (only!==null && i!==only) continue;
+    if (split) {
+      wi.zi=Math.min(i,last-1);
+      if (i===last) step(false,'aux');
+    }
     let up=0,down=0;
     while (a.ads<1 && up<90) {step(true);up++;}
     const o=opticOf(wi);
     const entered = a.ads===1 && wi.zi===i && o.zoom===m.zoom && o.kind===m.kind;
-    step(true,true);
-    const cycled = (wi.zi||0)===(i+1)%modes.length;
+    const cycled=cycle(true,i);
     wi.zi=i;
     while (a.ads>0 && down<90) {step(false);down++;}
     const left=a.ads===0;
-    step(false,true);
-    trace.push({up,down,ok:entered && left && cycled && (wi.zi||0)===(i+1)%modes.length});
+    const hip=cycle(false,i);
+    trace.push({up,down,ok:entered && left && cycled && hip});
   }
   return trace;
 }

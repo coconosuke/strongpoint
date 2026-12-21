@@ -1,5 +1,5 @@
 // 銃の動き: 撃つ・弾倉（1本ずつ残弾）・通常/速いリロード・1発ずつ込める・ポンプ・持ち替え・反動・散らばり
-import { WEAPONS, AMMO, ATTACH, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
+import { WEAPONS, AMMO, ATTACH, auxIndex, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
 import { LONG, HAND_LONG, GEAR } from './data/equipment.js';
 import { curWeapon, curW, magCap } from './actor.js';
 import { spawnBullet, eyeOf, startMelee } from './combat.js';
@@ -176,7 +176,18 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
     else if (ac.a === 'zoom' && ws.slot === 2 && ws.gear === 'binoc') { const Z = GEAR.binoc.zooms; ws.bz = ((ws.bz ?? GEAR.binoc.zi) + 1) % Z.length; ev.push({ e: 'zoom', id: a.id, z: Z[ws.bz], binoc: true }); }
     // 倍率を切り替えられる照準器: 倍率のボタン。
     //  古い手元（'mode' に zoom: true）も受ける
-    else if ((ac.a === 'zoom' || (ac.a === 'mode' && ac.zoom === true)) && W && wi && zoomsOf(wi.att)) { const zs = zoomsOf(wi.att); wi.zi = ((wi.zi || 0) + 1) % zs.length; ev.push({ e: 'zoom', id: a.id, z: zs[wi.zi], sight: wi.att.sight }); }
+    else if ((ac.a === 'zoom' || (ac.a === 'mode' && ac.zoom === true)) && W && wi && zoomsOf(wi.att)) {
+      const zs = zoomsOf(wi.att), aux = auxIndex(wi.att), i = wi.zi || 0;
+      if (aux < 0) wi.zi = (i + 1) % zs.length;
+      else if (ac.aux) {
+        if (i === aux) wi.zi = (wi.primaryZi || 0) % aux;
+        else { wi.primaryZi = i; wi.zi = aux; }
+      } else {
+        if (i === aux) continue; // 補助使用中の短押しでは記憶した倍率を変えない
+        wi.zi = (i + 1) % aux;
+      }
+      ev.push({ e: 'zoom', id: a.id, z: zs[wi.zi], sight: wi.att.sight });
+    }
     else if (ac.a === 'mode' && W && wi && W.modes.length > 1 && ws.st === 'ready') { wi.mode = (wi.mode + 1) % W.modes.length; ev.push({ e: 'fmode', id: a.id, m: W.modes[wi.mode] }); }
     else if (ac.a === 'pickmag') pickMagNear(S, a, ev);
     else if (ac.a === 'pickdep') pickDepNear(S, a, ev);

@@ -20,7 +20,7 @@ function beamOf(wi) { const x = wi && wi.att && ATTACH.side[wi.att.side]; return
 function binocZoom(p) { const ws = p && p.ws; return ws && ws.slot === 2 && ws.gear === 'binoc' && GEAR.binoc ? (p.ads > 0.5 ? GEAR.binoc.zooms[ws.bz ?? GEAR.binoc.zi] : 1) : 0; }
 const AA_WAR = { off: [1], weak: [0.85], mid: [0.75], strong: [0.65], max: [0.55] };
 import { sideOf, isOpen } from '../engine/doors.js';
-import { WEAPONS, warW, ATTACH, attachOptions, zoomOf, opticOf, zoomsOf, swayCamK, scopePip, BOOST_OK, cantOK } from '../engine/data/weapons.js';
+import { WEAPONS, warW, ATTACH, attachOptions, zoomOf, opticOf, auxIndex, zoomsOf, swayCamK, scopePip, BOOST_OK, cantOK } from '../engine/data/weapons.js';
 import { GEAR, LONG } from '../engine/data/equipment.js';
 import { MAPS } from '../engine/maps/index.js';
 import { MISSIONS } from '../engine/data/missions.js';
@@ -527,7 +527,14 @@ export class Match {
         // 射撃モード（フル・バースト・単発）。倍率は別のボタン（11-19 14:03）
         // 戦車の砲手: 弾の切り替え（徹甲 → 榴弾 → 同軸の機関銃）
         case 'fmode': if (k === 'down') { if (this._tankGunner()) this.acts.push({ a: 'vehAmmo' }); else this.acts.push({ a: 'mode', zoom: false }); } break;
-        case 'zoom': if (k === 'down') this.acts.push({ a: 'zoom' }); break;
+        case 'zoom': {
+          const wi = p?.ws && p.ws.slot !== 2 && curWeapon(p);
+          if (wi && auxIndex(wi.att) >= 0) {
+            if (k === 'tap') this.acts.push({ a: 'zoom' });
+            if (k === 'long' || (k === 'longup' && e.key)) this.acts.push({ a: 'zoom', aux: true });
+          } else if (k === 'down') this.acts.push({ a: 'zoom' });
+          break;
+        }
         // 敵に印をつける（大規模戦。PC は中ボタン）
         case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) this.acts.push({ a: 'spot' }); break;
         // 指示・要請（土のう など）: ずらすか長押しで、その指で選ぶ（投げ物の円と同じ）。12-10 18:58「タップで全画面になるのなくていい」:

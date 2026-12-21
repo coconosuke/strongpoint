@@ -150,6 +150,14 @@ try {
     const report=t24.verify(rows,seen,checked,options);
     if (!meta.menu) report.errors.push(['一覧','未点検']);
     else for (const item of meta.menu.errors) report.errors.push(['一覧',...item]);
+    // 既存の窓枠・レティクル検査とは独立に、接眼筒の出入りを全段階で確認。
+    for (const r of rows) {
+      const active=(r.integrated || r.boost!=='none') && r.index===0;
+      const trace=phases.map(a=>active && a>.7?1:0).join('');
+      for (const o of seen.get(r.key)||[]) {
+        if (o.eyepiece!==trace) report.errors.push(['接眼筒',r.key,o.cell,o.eyepiece,trace]);
+      }
+    }
     save('t24.json',report);
     summary.t24={choices:options.length,panels:meta.menu?.panels,items:meta.menu?.choices,
       loadoutChanges:report.changes.filter(([group])=>group==='loadout').length,
