@@ -87,7 +87,9 @@ try {
     return window.__BUILD;
   });
   await page.waitForSelector('#hud .hud-deploy.on .dps-go',{timeout:180000});
-  await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05);
+  // 暗転開始直後の透明なフレームで停止すると、撮影中に覆いが不透明になる。
+  await page.waitForFunction(() => window.__app.game.intro <= 0 &&
+    +getComputedStyle(document.querySelector('#fade')).opacity === 0, null, {timeout:180000});
   await page.evaluate(async () => { window.__app.freeze=true; await document.fonts.ready; });
   for (const size of SIZES) {
     await page.setViewportSize({ width:size.w,height:size.h });
