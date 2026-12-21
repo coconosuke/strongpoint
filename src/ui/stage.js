@@ -69,6 +69,7 @@ export class Stage {
   // 画面の座標 → ステージの座標
   toStage(cx, cy) {
     if (!this.rotated) return [cx, cy];
-    return [cy, this.viewport().W - cx];
+    // layoutで実際に適用した回転の原点を使う。入力ごとの安全領域・スタイル再取得を避ける。
+    return [cy, this.h - cx];
   }
 }

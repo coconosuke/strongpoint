@@ -48,12 +48,24 @@ export class LookResampler {
     else P.push({ t, x: this.cx, y: this.cy });
     if (P.length > 32) P.splice(0, P.length - 32);
   }
+  // 最後の見回し指が離れたら補間区間を閉じる。未反映の実変位は次の描画で一度だけ渡す。
+  finish() {
+    // 最終の移動と解除が一緒に届いた場合、初回の取り出しまで通常の補間を保つ。
+    // 例: 60Hz入力・120Hz描画で最後の移動だけ2倍にしない。
+    if (!this.pts.length || !(this.prevTime >= this.pts.at(-1).t)) return;
+    this.pts.length = 0;
+    this.age = this.peak = 0;
+  }
   // こまの時刻 now（ms）で、前のこまからの動きを取り出す
   take(now) {
     const P = this.pts;
     this.frameMs = this.prevTime == null ? Infinity : now - this.prevTime;
     this.prevTime = now;
-    if (!P.length) return [0, 0];
+    if (!P.length) {
+      const rest = this.pending();
+      this.ox = this.cx; this.oy = this.cy;
+      return rest;
+    }
     const last = P[P.length - 1];
     // 初動は実際に届いた時刻から始める。入力間隔を過ぎた古い点は遅れの推定に使わない。
     // 連続入力中は間隔の揺れで毎こま補間時刻が動かないよう、直近の山を50ms保つ。

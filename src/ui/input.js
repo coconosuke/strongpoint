@@ -93,8 +93,8 @@ export class Input {
     } catch (e) { p.ux = p.x0; p.uy = p.y0; p.ur = UNDER_D; }
   }
   _releaseHold(p) {
-    // 交差中に同じ矢印に指が重なっても、最後の指が離れるまで入力と表示を保つ。
-    if (SLIDE_TO.has(p.btn)) {
+    // 同じ矢印・射撃ボタンの上に指が重なっても、最後の指が離れるまで保持。
+    if (SLIDE_TO.has(p.btn) || p.btn === 'fire' || p.btn === 'fireL') {
       for (const other of this.ptr.values()) {
         if (other !== p && other.kind === 'btn' && other.btn === p.btn) return;
       }
@@ -233,13 +233,13 @@ export class Input {
       this.ptr.delete(e.pointerId);
       if (!p) return;
       // 指を離した位置だけに残る差も一度だけ渡す。取消・投げ物・見回し無効のボタンは除外。
-      if (!cancel && p.pt === 'touch' && (p.kind === 'look' || (p.kind === 'btn' &&
-          (p.btn === 'fire' || p.btn === 'fireL') && !p.nade && this.S.fireLook !== false))) {
+      if (!cancel && this._isLookTouch(p)) {
         const [ux, uy] = this.stage.toStage(e.clientX, e.clientY);
         // 最後の代表座標がそのまま再送された軸では、既に採用した小数位置を保つ。
         const dx = ux === p.rawX ? 0 : ux - p.x, dy = uy === p.rawY ? 0 : uy - p.y;
         if (dx || dy) this._lookDelta(p, dx, dy, evT(e));
       }
+      this._finishLook(p);
       if (p.kind === 'stick') {
         // ダッシュの所で離した: 「ダッシュの固定」がオンなら走り続ける
         const lock = !cancel && this.sprintArm && this.S.stickLock === true;
@@ -284,8 +284,8 @@ export class Input {
     //  （「離した」の出来事が届かなかった時の救い。スティックが残って効かなくなるのを防ぐ）
     this._touchN = 0;
     const tcount = (e) => { this._touchN = e.touches ? e.touches.length : 0; };
-    window.addEventListener('touchstart', (e) => { tcount(e); this._touchT = performance.now(); }, { passive: true, capture: true });
-    window.addEventListener('touchmove', tcount, { passive: true, capture: true });
+    window.addEventListener('touchstart', (e) => { tcount(e); this._touchT = performance.now(); this._preciseTouch(e, true); }, { passive: true, capture: true });
+    window.addEventListener('touchmove', e => { tcount(e); this._preciseTouch(e, false); }, { passive: true, capture: true });
     const tend = (e) => {
       tcount(e);
       if (this._touchN !== 0) return;
@@ -323,11 +323,49 @@ export class Input {
     a.addEventListener('contextmenu', (e) => e.preventDefault());
     a.addEventListener('wheel', (e) => { if (this.enabled && document.pointerLockElement) this.edges.push({ b: e.deltaY > 0 ? 'wpn2' : 'wpn1', k: 'tap', wheel: true }); }, { passive: true });
   }
+  _isLookTouch(p) {
+    return p.pt === 'touch' && (p.kind === 'look' || (p.kind === 'btn' &&
+      (p.btn === 'fire' || p.btn === 'fireL') && !p.nade && this.S.fireLook !== false));
+  }
+  _finishLook(p) {
+    if (!p.lookMoved) return;
+    for (const other of this.ptr.values()) if (other.lookMoved) return;
+    this.lk.finish();
+  }
+  // PointerEvent の代表点だけが整数の場合。同じ時刻・同じ位置の接触が一意に対応するときに限り、
+  // Touch の小数部分を補う。移動時は同じ identifier で照合し、個別点の小数を上書きしない。
+  _preciseTouch(e, start) {
+    if (!this.enabled || !this.ptr.size || !e.changedTouches) return;
+    for (const touch of e.changedTouches) {
+      if (Number.isInteger(touch.clientX) && Number.isInteger(touch.clientY) && !start) continue;
+      const [x, y] = this.stage.toStage(touch.clientX, touch.clientY);
+      let found;
+      for (const p of this.ptr.values()) {
+        if (!this._isLookTouch(p)) continue;
+        if (start) {
+          if (p.lookMoved || p.touchId != null || p.t0 !== e.timeStamp) continue;
+        } else if (p.touchId !== touch.identifier || p.rawT !== e.timeStamp) continue;
+        if (Math.abs(x - p.x) >= 1 || Math.abs(y - p.y) >= 1) continue;
+        if (found) { found = null; break; }
+        found = p;
+      }
+      if (!found) continue;
+      const p = found;
+      if (start) {
+        p.touchId = touch.identifier;
+        p.rawX = p.x; p.rawY = p.y;
+      }
+      const dx = Number.isInteger(p.x) && !Number.isInteger(x) ? x - p.x : 0;
+      const dy = Number.isInteger(p.y) && !Number.isInteger(y) ? y - p.y : 0;
+      if (!start && (dx || dy)) this._lookDelta(p, dx, dy, evT(e));
+      p.x += dx; p.y += dy;
+    }
+  }
   // 見回しの指の動きを足す（11-26）: 重いこまで間の動きがまとめて届いたときは、まとめられた一つ一つ（時刻つき）を足す
   //  （時刻で直線に求める lookres.js が、こまの間の指の動きを正しくたどれる。動いた合計は同じ）
   _lookAdd(e, p, sx, sy) {
     const cs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
-    if (p.pt === 'touch') { p.rawX = sx; p.rawY = sy; }
+    if (p.pt === 'touch') { p.rawX = sx; p.rawY = sy; p.rawT = e.timeStamp; }
     for (let i = 0; cs && i < cs.length; i++) {
       const c = cs[i], [cx, cy] = this.stage.toStage(c.clientX, c.clientY);
       // 同時刻の代表点だけが整数になった軸は、個別点の小数を優先する。1点だけでも対象。
@@ -355,7 +393,7 @@ export class Input {
     for (const [pid, p] of this.ptr) {
       if (p.pt !== 'touch') continue;
       if (kind && p.kind !== kind) continue;
-      this.ptr.delete(pid); this.diag.stale++;
+      this.ptr.delete(pid); this._finishLook(p); this.diag.stale++;
       if (p.kind === 'btn') { this._releaseHold(p); this.edges.push({ b: p.btn, k: 'cancel', sub: p.el ? p.el.dataset.sub || null : null }); if (this.onBtn) this.onBtn(p.btn, 'cancel', p); }
       if (p.kind === 'radialTap' || (this.radial && this.radial.pid === pid)) this.closeRadial();
     }

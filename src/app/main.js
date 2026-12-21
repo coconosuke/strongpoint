@@ -130,7 +130,7 @@ class App {
     document.addEventListener('visibilitychange', () => {
       this.diagnostics.visibilityChanged();
       if (document.visibilityState === 'hidden') { this.hidden = true; if (this.game && this.mode === 'game' && !this.game.net) this.pauseGame(); this.audio.suspend(); this._releaseWake(); }
-      else { this.hidden = false; this.audio.resume(); this.last = performance.now(); if (this.net || this.mode === 'game') this._requestWake(); }
+      else { this.hidden = false; this.audio.resume(); this.last = performance.now(); this._due = null; if (this.net || this.mode === 'game') this._requestWake(); }
     });
     // 背景化だけでは実行停止と決めつけない。停止通知のある区間だけを別計測する。
     document.addEventListener('freeze', () => {
@@ -216,11 +216,17 @@ class App {
 
   loop = (now) => {
     requestAnimationFrame(this.loop);
-    if (this.ctxLost || this.hidden || this.freeze) { this.last = now; return; }
+    if (this.ctxLost || this.hidden || this.freeze) { this.last = now; this._due = null; return; }
     const raw = (now - this.last) / 1000;
     let cap = this.fpsCap();
     if (this.mode === 'title' || this.mode === 'menu') cap = 30;
-    if (raw < 1 / cap - 0.003) return;
+    // 直前の実時刻だけで間引くと、長短が交互のとき短いこまを毎回捨ててしまう。
+    // 上限の周期を基準に判定。長い停止の負債は追わない。dt は実際の経過時間のまま。
+    const period = 1000 / cap;
+    const due = this._cap === cap && this._due != null ? this._due : this.last + period;
+    if (now < due - 3) return;
+    this._cap = cap;
+    this._due = (now - due >= period ? now : due) + period;
     this.last = now;
     const dt = Math.min(0.1, raw);
     if (this.mode === 'game' && !this.paused && raw < 0.5) this._dynStep(raw);
@@ -369,7 +375,7 @@ class App {
     this.hud.show(true);
     this.diagnostics.interrupt();
     this.input.reset(); this.input.enabled = true;
-    this.last = performance.now();
+    this.last = performance.now(); this._due = null;
     this._requestWake();
   }
   pauseGame() {
