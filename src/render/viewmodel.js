@@ -214,7 +214,7 @@ export class ViewModel {
     const pip = !!(o.pip && os && os.scope && os.zoom < PIP_MAX_ZOOM && P.optic.zb != null);
     this.pip = pip;
     // ブースターを使っている（12-11 11:17「ブースター使ってる時の枠がスコープみたくなっていて、もとのサイトの枠がなくなってる」）:
-    //  銃とホロ・ドットの窓は描いたまま（筒の黒い輪にしない）、世界だけ倍率で寄せる。目の前のブースターの筒は描かない（中から外側は見えない）
+    //  銃とホロ・ドットの窓を残す。接眼部に目を寄せたときは、外から見た筒の代わりにHUDで内側の縁を描く。
     const boosted = !!(os && os.scope && (os.flip || os.boost));
     this.boostIn = boosted && a.ads > 0.5;
     this.scoped = !!(os && os.scope && a.ads > 0.9 && !pip && !boosted);

@@ -61,6 +61,8 @@ export class Hud {
     r.innerHTML = '';
     // スコープの像（外側の黒）はいちばん下に置く。上に置くと、ミニマップ・体力・弾数・味方・方位などが黒に隠れていた（11-12 22:05）
     this.scope = el('div', 'hud-scope', '<div class="ret"></div>'); r.appendChild(this.scope);
+    this.booster = el('div', 'hud-booster', '<i class="foot"></i><i class="hinge"></i><i class="dial"></i>');
+    r.appendChild(this.booster);
     // 大規模戦: 世界の上の印（拠点・味方）を描く透明な画面と、出撃の場所を選ぶ板
     this.ov = document.createElement('canvas'); this.ov.className = 'hud-ov'; r.appendChild(this.ov); this.ovCtx = this.ov.getContext('2d');
     this.deployEl = el('div', 'hud-deploy'); r.appendChild(this.deployEl);
@@ -487,6 +489,21 @@ export class Hud {
     }
     // レンジファインダー: 照準の下に距離
     { const rm = v.rangeM == null ? '' : v.rangeM + ' m'; if (this.cache.rf !== rm) { this.cache.rf = rm; this.rfEl.textContent = rm; this.rfEl.classList.toggle('on', !!rm); } }
+    // 拡大鏡は目のずれに少し追従。前方の照準器の点・ホロは独立して残す。
+    const bf = v.boosterFx;
+    if (bf) {
+      const x = (bf.dx * 0.4).toFixed(1), y = (bf.dy * 0.4).toFixed(1), k = bf.k.toFixed(3);
+      const key = x + ',' + y + ',' + k;
+      if (this.cache.booster !== key) {
+        this.cache.booster = key;
+        this.booster.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px) scale(' + (0.7 + 0.3 * bf.k) + ')';
+        this.booster.style.opacity = k;
+        this.booster.classList.add('on');
+      }
+    } else if (this.cache.booster) {
+      this.cache.booster = null;
+      this.booster.classList.remove('on');
+    }
     const retOn = !!(optic && ads > 0.85 && !optic.scope);
     { const rc = 'hud-reticle' + (retOn ? ' on ' + optic.kind : ''); if (this.cache.retC !== rc) { this.cache.retC = rc; this.reticle.className = rc; } }
     // 等倍の照準器: 揺れのうち銃が受け持つ分だけ、点が真ん中からずれる（弾が飛ぶ所。game.js _aimFx）

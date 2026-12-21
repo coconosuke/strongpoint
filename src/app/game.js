@@ -691,7 +691,7 @@ export class Match {
     ww[0] += ((dt > 0 ? wy / dt : 0) - ww[0]) * kk; ww[1] += ((dt > 0 ? wp / dt : 0) - ww[1]) * kk; this._aimW = ww;
     const o = binocZoom(p) ? BINOC_OPTIC : opticOf(wi);
     const a = Math.max(0, Math.min(1, (p.ads - 0.7) / 0.25)), k = a * a * (3 - 2 * a);
-    if (!o.scope || k <= 0 || this._pipMode || o.flip || o.boost) { this._scopeFx = null; return; }
+    if (!o.scope || k <= 0 || this._pipMode || o.flip) { this._scopeFx = null; return; }
     const R = Math.min(H, Wd) * (0.3 + 0.13 * k); // 接眼レンズの像の半径（目に寄るほど大きい）
     const m = Math.min(1, (p.spd || 0) / 2.4), ph = p.phase || 0;
     let dx = ww[0] * 0.05 * R + Math.sin(ph) * m * 0.05 * R + (swx / 0.5) * 0.06 * R;
@@ -701,7 +701,9 @@ export class Match {
     const d = Math.hypot(dx, dy), mx = 0.14 * R;
     if (d > mx) { dx *= mx / d; dy *= mx / d; }
     const off = Math.min(d, mx) / R;
-    this._scopeFx = { k, r: R, dx, dy, e: R * (0.02 + 0.22 * off) };
+    // 拡大鏡では元の3D窓の見かけの大きさも変える。横に広い反射照準は控えめに寄せる。
+    const magnify = o.boost ? 1 + k * (o.kind === 'srs' ? 0.48 : o.kind === 'holo' ? 0.55 : 0.98) : 1;
+    this._scopeFx = { k, r: R, dx, dy, e: R * (0.02 + 0.22 * off), magnify };
   }
 
   // のぞくのをやめる（1回だけ送る）
@@ -2120,7 +2122,10 @@ export class Match {
     this._unlerp(keep);
     this.av.hideCam = this.camView; // 見ているカメラ自身は描かない
     const fp = !this.dead && p.alive && !(p.down && !S.pvp) && !(drone && drone.alive) && this.camView == null && !p.peek && !this.debugCam && !p.tk && !(p.veh && (seatView(S, p) !== 'arms' || !this._fpOn(p)));
-    if (fp) this.vm.update(p, cam, dt, { pip: !!this._pipMode, vmFov: (st.vmFov || 54) * DEG, aspect: r.canvas.width / Math.max(1, r.canvas.height) }); else this.vm.on = false;
+    // 武器の投影だけを接眼倍率に合わせる。世界の画角・弾道・照準点の計算には使わない。
+    let vmFov = (st.vmFov || 54) * DEG;
+    if (this._scopeFx?.magnify > 1) vmFov = 2 * Math.atan(Math.tan(vmFov / 2) / this._scopeFx.magnify);
+    if (fp) this.vm.update(p, cam, dt, { pip: !!this._pipMode, vmFov, aspect: r.canvas.width / Math.max(1, r.canvas.height) }); else this.vm.on = false;
     // スコープの中の像: レンズの画面の上の位置と大きさ。像の向きは銃の向き（揺れ・反動の跳ねも映る）
     this._pip = null;
     { const L = fp && this._pipMode && p.ads > 0.3 ? this.vm.out.lens : null, wi2 = curWeapon(p);
@@ -2235,7 +2240,7 @@ export class Match {
     r.render({
       cam, doors: S.doors, lights, dt,
       post: { smoke: smk, exposure: this.exposure * (st.bright || 1) * (S.war ? 1 : 1), nvg: nvg && !p.peek, thermal: (fp && p.alive && p.ads > 0.7 && !binocZoom(p) && !!opticOf(curWeapon(p)).thermal) || (!!this.cmdrTh && S.war && p.alive && !!p.veh && seatView(S, p) === 'cmdr'), flash, damage: Math.max(this.dmgK * 0.8, lowHp), supp: Math.max(this.suppK * 0.8, oobK * 0.7), gas, o2fx: this._o2fx, drown: this._drownP, blur: Math.max(this.blurK, gas * 0.5, (this._drownP || 0) * 0.35 + (this._o2fx || 0) * 0.12, p.stun > 0 ? 0.4 : 0, flash * 0.6), vig: (p.peek ? 0.15 : (st.vignette === false ? 0.08 : 0.32)) + 0.22 * (this.hpK || 0), grade: S.war ? this._grade(st) : null, glare, sat: (st.sat ?? 1.08) * (S.war ? WAR_GRADE.sat : 1) * (1 - 0.85 * oobK) * (1 - 0.45 * (this.hpK || 0)) * (1 - 0.7 * (this.deathK || 0)), peek: p.peek ? (p.peek.k === 'mirror' ? 2 : 1) : 0 },
-      vm: fp ? { fov: (st.vmFov || 54) * DEG, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
+      vm: fp ? { fov: vmFov, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
     if (this.app.diagnostics) this.app.diagnostics.drawn(performance.now());
@@ -2490,6 +2495,7 @@ export class Match {
     if (v.zoneOK) { const zs = attackZones(this.w, this.def); v.zoneLabel = (zs[p.zone ?? 0] || zs[0] || {}).name || ''; if (zs.length < 2) v.zoneOK = false; }
     // 照準器の今の状態（倍率を切り替えると、模様・スコープの像・広い視野が変わる）
     if (wi) { const g = gunModel(wi.id, wi.att); if (g && g.pts.optic) { const o = opticOf(wi), key = wi.att.sight + o.kind + o.zoom; if (!this._opt || this._opt.key !== key || this._opt.base !== g.pts.optic) this._opt = { key, base: g.pts.optic, v: { ...g.pts.optic, kind: o.kind, scope: o.scope && !o.boost, wide: o.wide, zoom: o.zoom } }; v.optic = this._opt.v; } }
+    v.boosterFx = this.vm?.on && this.vm.boostIn && this._scopeFx?.magnify > 1 ? this._scopeFx : null;
     v.retOff = this._retOff; v.scopeFx = this._scopeFx; v.pipFx = this._pip ? this._pip.css : null;
     if (this.droneId != null || this.camView != null) v.hideCross = true;
     // 案内

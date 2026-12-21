@@ -397,6 +397,30 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-reticle.on.holo::before { content: ''; position: absolute; left: -17px; top: -17px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,70,50,.92); box-shadow: 0 0 3px rgba(255,70,50,.8); }
 .hud-reticle.on.holo::after { content: ''; position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,70,50,.95); box-shadow: 0 0 4px rgba(255,70,50,.6); }
 .hud-reticle.on.iron::before { content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: rgba(255,255,255,.5); }
+/* 拡大鏡。手前の接眼筒と縁の陰影を、元の3D窓とHUDの印の間に置く。
+   中心は透明。筒の外も周囲が見える明るさを残す。 */
+.hud-booster { display: none; position: absolute; pointer-events: none; left: 50%; top: 50%;
+  width: calc(min(var(--sw), var(--sh)) * .78); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 46%, rgba(14,45,50,.07) 62%,
+    rgba(4,17,23,.38) 75%, rgba(20,40,44,.72) 80%, #071014 83%, #020506 86%,
+    #30363a 86.6%, #090c0e 87.8%, #050609 90%, transparent 90.5%);
+  box-shadow: 0 0 0 max(var(--sw), var(--sh)) rgba(4,9,12,.38), 0 2px 7px #000a; }
+.hud-booster.on { display: block; }
+.hud-booster::before { z-index: 1; content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 90%, #07090b 90.5%, transparent 91.5%, transparent 96%, #080a0c 98%, #141619 100%),
+    repeating-conic-gradient(#0004 0deg 1deg, transparent 1.3deg 3deg),
+    linear-gradient(145deg,#646970,#303337 32%,#17191d 64%,#0b0e11);
+  mask-image: radial-gradient(closest-side, transparent 89.4%, black 90%); }
+/* 下の台座、左の蝶番、右の調整ねじ */
+.hud-booster .foot { position: absolute; left: 16%; right: 16%; top: 85%; height: 45%;
+  clip-path: polygon(0 0,7% 0,23% 20%,34% 24%,66% 24%,77% 20%,93% 0,100% 0,91% 36%,91% 100%,9% 100%,9% 36%);
+  background: linear-gradient(90deg,#0d1012 13%,#2c2e30 16%,#16171a 21%,#0d0e0f 74%,#23272b 85%,#060708 88%); }
+.hud-booster .hinge { position: absolute; left: -4%; top: 59%; width: 12%; height: 18%;
+  border-radius: 12% 0 0 20%; background: linear-gradient(#101216 8%,#41444b 10%,#202225 22%,#0b0d10 66%,#06070a 80%,#16181b 83%); }
+.hud-booster .dial { position: absolute; top: 41%; left: 98%; height: 18%; width: 8%; border-radius: 10% 23% 23% 10%;
+  background: linear-gradient(90deg,#101214 40%,#35393c 41%,#0b0b0e 50%,transparent 52%,#0003 90%,#05070a),
+    repeating-linear-gradient(#323539 0 2px,#101114 2px 4px); }
+#hud.peeking .hud-booster, #hud.downed .hud-booster, #hud.inveh .hud-booster { display: none; }
 /* スコープの像: 接眼レンズの丸い視界（半径 --sr）。目と筒の軸のずれ（--scx・--scy）で丸がずれ、縁がぼやけて暗くなる（--se。スコープの影）。
    内側の縁ほど少し暗い（筒の中）。ずれても照準の模様は画面の真ん中（弾が飛ぶ所）のまま。値は game.js _aimFx → hud.js */
 .hud-scope { position: absolute; inset: 0; display: none; pointer-events: none; --sr: calc(min(var(--sh), var(--sw)) * 0.43); --scx: 0px; --scy: 0px; --se: 6px;
