@@ -364,6 +364,14 @@ export class ViewModel {
       const c = P.cant.p, dist = c[2] - P.cant.eye;
       for (let i = 0; i < 3; i++) { const d = -gR[i] * c[0] + gU[i] * c[1] + gF[i] * c[2]; const tg = [cx, cy, cz][i] + F[i] * dist - d; org[i] += (tg - org[i]) * ck; }
     }
+    // 横の補助照準や倒した拡大鏡では、使っていない接眼部も目の前に残る。
+    // 最後端と近平面(10 mm)の間に揺れの余裕を取り、視線に沿って構えだけを前へ出す。
+    if (P.optic && ((P.cant && ck > 0.001) || (P.flipPivot && !this.boostIn))) {
+      const rear = (P.boost || P.optic).zb;
+      const depth = (org[0] - cx) * F[0] + (org[1] - cy) * F[1] + (org[2] - cz) * F[2];
+      const push = 0.025 - (depth + rear);
+      if (push > 0) for (let i = 0; i < 3; i++) org[i] += F[i] * push;
+    }
     const M = this.M;
     M[0] = -gR[0]; M[1] = -gR[1]; M[2] = -gR[2]; M[3] = 0;
     M[4] = gU[0]; M[5] = gU[1]; M[6] = gU[2]; M[7] = 0;
@@ -402,7 +410,7 @@ export class ViewModel {
     }
     // 腕: 肩（カメラ空間）→ 手
     const shR = camP(0.17, -0.25, -0.08), shL = camP(-0.17, -0.24, -0.05);
-    let hR, hL, handUp = null;
+    let hR, hL, handUp = null, holdR = 0, holdL = 0;
     if (nade) {
       const th = clamp(a.throwT || 0, 0, 1);
       // 11-19 23:27: 投げ物を持っている時も、銃と同じ歩き・走り・呼吸・見回しの揺れを手に（前は手が画面に貼りついて動かず、安っぽかった）。
@@ -509,10 +517,8 @@ export class ViewModel {
       }
       if (kind !== 'hammer' && kind !== 'melee') { this.nadeM = this.Mm; this.Mm.set([-qR[0], -qR[1], -qR[2], 0, qU[0], qU[1], qU[2], 0, qF[0], qF[1], qF[2], 0, mAt[0], mAt[1], mAt[2], 1]); }
     } else {
-      // 拳銃（11-20）: 手首を握りの後ろへ（手の箱は手首から前へ伸びるので、前は手が握りの前の引き金の下に浮いていた）。
-      //  右手は手のひらが握りの背に当たり指が前へ回る。左手は右手の左下から包む（右手の指の上に左の指）
-      const GR = pistol ? [P.gripR[0] - 0.004, P.gripR[1] - 0.004, P.gripR[2] - 0.03] : P.gripR;
-      const GL = pistol ? [P.gripL[0] + 0.022, P.gripL[1] - 0.014, P.gripL[2] - 0.024] : P.gripL;
+      // 握りの中心。手首は手のひらの厚みと長さだけ、この点から外・後ろへ置く。
+      const GR = P.gripR, GL = P.gripL;
       hR = toW(GR);
       hL = toW(GL);
       // 手の甲の向き（11-20）: 前は両手とも甲が真上（手のひらが下）で、握りの上に平たい箱が載ったように見えた。
@@ -520,12 +526,16 @@ export class ViewModel {
       //  縦のグリップは右手と同じに縦に握る、ほかは前の筒を左下から支える（甲は左下・指は右の側へ回る）
       if (!P.rocket && !P.heavy) {
         const mix = (a, ka, b, kb, c, kc) => norm3([a[0] * ka + b[0] * kb + c[0] * kc, a[1] * ka + b[1] * kb + c[1] * kc, a[2] * ka + b[2] * kb + c[2] * kc]);
-        const bR = mix(gR, 0.9, gU, 0.42, gF, 0);
-        let bL = pistol ? mix(gR, -0.82, gU, -0.5, gF, 0.08) : P.vgrip ? mix(gR, -0.92, gU, 0.2, gF, 0) : mix(gR, -0.55, gU, -0.84, gF, 0);
+        const bR = mix(gR, 1, gU, 0.1, gF, 0);
+        let bL = pistol ? mix(gR, -1, gU, -0.25, gF, 0) : P.vgrip ? mix(gR, -0.92, gU, 0.2, gF, 0) : mix(gR, -0.55, gU, -0.84, gF, 0);
         // リロードで弾倉を持つ間の左手は、手のひらを上へ（下から差し込む。甲は下）
         const rk = rel >= 0 && !P.tube ? (rel < 0.12 ? sm(rel / 0.12) : rel < 0.75 ? 1 : 1 - sm((rel - 0.75) / 0.2)) : 0;
         if (rk > 0) { const dn = mix(gR, -0.3, gU, -0.95, gF, 0); bL = norm3([bL[0] + (dn[0] - bL[0]) * rk, bL[1] + (dn[1] - bL[1]) * rk, bL[2] + (dn[2] - bL[2]) * rk]); }
         handUp = [bR, bL];
+        if (wi) {
+          holdR = 1 - boltHand;
+          holdL = P.tube && rel >= 0 ? 0 : 1 - rk;
+        }
       }
       if (rel >= 0 && P.rocket) {
         // 左手: 前の握り → ポーチ（左下）→ 弾頭を持って筒の先へ → 押し込む → 前の握りへ
@@ -556,7 +566,11 @@ export class ViewModel {
         const c = Math.cos(pumpRot), sn = Math.sin(pumpRot), b = P.boltPt;
         hR = lerpV(hR, toW([b[0] * c - b[1] * sn, b[0] * sn + b[1] * c, b[2] + pumpOff]), boltHand);
       }
-      if (this.sprK > 0.5 && pistol) hL = camP(-0.15, -0.35, 0.2);
+      if (pistol && this.sprK > 0) {
+        const drop = sm(this.sprK);
+        hL = lerpV(hL, camP(-0.15, -0.35, 0.2), drop);
+        holdL *= 1 - drop;
+      }
       if (shieldHand) hL = shieldHand;
     }
     // ---- 動作の手（三人称の姿勢と同じ動き）。手を当てる所（世界の点）があれば、手はそこへ（腕の長さまで）
@@ -621,22 +635,35 @@ export class ViewModel {
       hL = lerpV(hL, tL, kk); hR = lerpV(hR, tR, kk);
       if (this.freeK > 0.9) this.gm = null; // 銃は吊った（画面の外）
     }
-    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); }
+    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
     // 蹴る: ひざを上げ、かかとから扉へ（当たる瞬間に画面の下へブーツが入る）
     if (ap === 'kick') { const e = Math.sin(Math.PI * clamp((actT - 0.3) / 0.38, 0, 1)); tool = { k: 'boot', at: camP(0.08, -0.6 + 0.38 * e, 0.4 + 0.36 * e), f: F, u: U, r: R }; }
     // ノブへ左手を伸ばす → 扉を押す・引く
-    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); }
-    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); }
-    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); }
+    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
+    // 手を離す動作では、握りに合わせる重みを各動作と一緒に戻す。
+    holdR *= 1 - this.freeK;
+    holdL *= 1 - this.freeK;
+    if (shieldHand) holdL = 0;
+    // 前腕をそのまま延ばすと指が銃の反対側へ出る。銃の軸に手の向きを合わせ、
+    // 遠い前床では握りを後退させず、届かない分だけ肩を前に出してからひじを解く。
+    const wrist = (sh, h, up, weight, offset) => {
+      for (let i = 0; i < 3; i++) h[i] += (offset * up[i] - 0.052 * gF[i]) * weight;
+      const d = Math.hypot(h[0] - sh[0], h[1] - sh[1], h[2] - sh[2]);
+      if (d > 0.585) for (let i = 0; i < 3; i++) sh[i] += (h[i] - sh[i]) * (1 - 0.585 / d) * weight;
+    };
+    if (holdR) wrist(shR, hR, handUp[0], holdR, 0.033);
+    if (holdL) wrist(shL, hL, handUp[1], holdL, pistol ? 0.017 : P.vgrip ? 0.033 : 0.022);
     // 腕の長さまで（肩から 0.6m。ひざをついて前へかがむ動作は体ごと伸ばすので少し長く）
     const armMax = ap === 'kneel' || ap === 'grab' || ap === 'place' ? 0.68 : 0.585;
     const clampArm = (sh, h) => { const d = [h[0] - sh[0], h[1] - sh[1], h[2] - sh[2]], l = Math.hypot(d[0], d[1], d[2]), mx = armMax; return l > mx ? [sh[0] + d[0] * mx / l, sh[1] + d[1] * mx / l, sh[2] + d[2] * mx / l] : h; };
     hL = clampArm(shL, hL); if (!this.gm || this.freeK > 0.5) hR = clampArm(shR, hR);
-    this._arms(shR, hR, shL, hL, gF, gU, R, U, tool, this.freeK > 0.5 ? null : handUp);
+    this._arms(shR, hR, shL, hL, gF, gU, R, U, tool, this.freeK > 0.5 ? null : handUp, holdR, holdL);
   }
 
   // handUp: 手の甲の向き（右・左）。箱や双眼鏡を横から持つ時は、手のひらを内へ向ける
-  _arms(shR, hR, shL, hL, gF, gU, R, U, tool, handUp) {
+  _arms(shR, hR, shL, hL, gF, gU, R, U, tool, handUp, holdR, holdL) {
     const B = new MeshBuilder();
     let bandageDraw = null;
     // 動作の道具（結束バンド・ピック・ウェッジ・C2・包帯・ブーツ…）
@@ -698,7 +725,9 @@ export class ViewModel {
       B.tube(lerpV(el, hd, 0.8), wr, 0.041, 0.04, 9, LAYER.cloth, sleeveD, { caps: true });
       B.tube(wr, hd, 0.032, 0.03, 8, LAYER.rubber, this.glove);
       // 手: 手のひら（平たい箱）・握った指（下へ巻く）・親指（銃の横へ）。手袋の縫い目の濃い帯
-      const f = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
+      const hold = side === 1 ? holdR : holdL;
+      const fore = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
+      const f = hold === 1 ? gF : hold ? norm3(lerpV(fore, gF, hold)) : fore;
       const uu = hu || gU;
       let r = norm3([uu[1] * f[2] - uu[2] * f[1], uu[2] * f[0] - uu[0] * f[2], uu[0] * f[1] - uu[1] * f[0]]);
       const u = norm3([f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]]);
@@ -706,7 +735,8 @@ export class ViewModel {
       hbox(at(0.035, 0, 0), r, u, f, 0.04, 0.022, 0.042, this.glove, 0.012);
       hbox(at(0.07, -0.022, 0), r, u, f, 0.038, 0.026, 0.02, gloveD, 0.011);
       hbox(at(0.008, 0.004, 0), r, u, f, 0.037, 0.024, 0.008, gloveD, 0.006);
-      B.tube(at(0.02, 0.01, -0.034 * side), at(0.07, 0.006, -0.03 * side), 0.012, 0.01, 6, LAYER.rubber, this.glove, { caps: true });
+      const thumb = handUp && this.gm ? side : -side;
+      B.tube(at(0.02, 0.01, 0.034 * thumb), at(0.07, 0.006, 0.03 * thumb), 0.012, 0.01, 6, LAYER.rubber, this.glove, { caps: true });
       side = -1;
     }
     // 包帯: 左の前腕（実際のひじ eL → 手 hL）の巻いた所（太さは袖より少し大きい・巻いた分だけ長く）、右手の巻き、巻きから腕へ伸びる帯

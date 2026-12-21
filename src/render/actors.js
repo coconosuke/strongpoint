@@ -173,7 +173,7 @@ export class ActorView {
       // 近接武器（構えている・銃から 1 回振っている）は右手に
       else if (!(me && me.noGun) && a.inv && a.inv.mel && a.ws && (a.ws.slot === MELEE_SLOT || (a.melee && a.melee.k) || (a.tk && a.tk.r === 'a')) && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'mel:' + a.inv.mel, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw, m: res.mel || null }; }
       // 包帯を巻いている間: 右手に包帯の巻き（12-11 09:26）
-      if (!held && a.act && a.act.k === 'bandage' && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'bandRoll', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
+      if (!(me && me.noGun) && !held && a.act && a.act.k === 'bandage' && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'bandRoll', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
       // 濡れ（12-11 05:22）: 水から出て 8 秒は濡れたまま、そこから 60 秒で乾く（uWet: 濡れた高さの世界の y・強さ）
       let wet = null;
       if (a.wetT != null && a.wetH) { const k = Math.min(1, 1 - ((S.t - a.wetT) * S.dt - 8) / 60); if (k > 0) wet = [a.y + a.wetH, k]; }
