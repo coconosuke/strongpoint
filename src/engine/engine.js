@@ -19,6 +19,7 @@ import { bakeLight, HS } from './light.js';
 import { initBars, barGlass, linkBars } from './barricade.js';
 import { WAR_MAPS, warWorld } from '../war/maps/index.js';
 import { restoreWorld, stepCars } from '../war/destruct.js';
+import { dumpWar, loadWar } from '../war/state.js';
 import { stepAir } from '../war/air.js';
 import { stepDrag } from './drag.js';
 import { stepVehicles, vehBlocks, seatOf, stepMount, stepCmg, vehById } from '../war/vehicles.js';
@@ -192,9 +193,10 @@ function actingInput(a, inp, dt) {
 }
 export function idle(a) { return { mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch, fire: false, ads: false, low: false, stance: a.stance, lean: 0, sprint: false, act: null }; }
 
-// 保存と復元（壊れた壁は差分だけ）
+// 保存と復元（壊れた壁は差分だけ）。大規模戦は war/state.js
 export function dump(G) {
   const { S, w } = G;
+  if (S.war) return dumpWar(G);
   const blocks = [];
   for (const k of Object.keys(S.bdiff)) { const b = +k * 4; blocks.push([+k, w.blocks[b], w.blocks[b + 1], w.blocks[b + 2], w.blocks[b + 3], w.bhp[b], w.bhp[b + 1], w.bhp[b + 2], w.bhp[b + 3]]); }
   const o = JSON.parse(JSON.stringify(S, (k, v) => (k === 'byId' || k === '_caps' || k === '_eye' || k === '_capT' || k === '_inp' || k === '_whiz' || k === '_shieldF' || k === '_wr' ? undefined : v)));
@@ -203,6 +205,7 @@ export function dump(G) {
 }
 export function load(o) {
   if (!o || o.v !== COMPAT) throw new Error('互換番号が違うセーブ');
+  if (o.war) return loadWar(o);
   const w = instWorld(o.map);
   const S = JSON.parse(JSON.stringify(o));
   if (S.bars) barGlass(S, w); else initBars(S, w);

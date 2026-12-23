@@ -124,7 +124,6 @@ function bombThrow(v, h) {
   return x;
 }
 
-let _airId = 1;
 // 呼ぶ（callin.js から）: 機体が遠くに現れて、目標へ向かう
 // 飛ぶ道の型（12-11 02:36「爆撃機や補給機の飛行経路は複数パターンを用意しておいて要請時にランダム決まるように」）:
 //  味方の本陣の方からまっすぐ・左右の斜め（35〜60°）・前線を横切る（80〜100°）。高さも 0.85〜1.3 倍（補給機は落下傘が開く高さを残して 0.95 倍から）。
@@ -153,7 +152,7 @@ export function spawnAir(S, w, k, team, by, tgt, ev) {
   if (k === 'cargo') rel = dropThrow(A.v, H - 1.8)[0];
   else rel = bombThrow(A.v, H - 1.5) + A.v * A.gap * (A.bombs - 1) / 2;
   const rx = tgt[0] - dx * rel, rz = tgt[2] - dz * rel, D = A.v * A.appr;
-  const p = { id: _airId++, k, team, by, x: rx - dx * D, y, z: rz - dz * D, dx, dz, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: A.v, vy: 0, hp: A.hp, st: 'in', t: 0, rx, rz, tx: tgt[0], ty, tz: tgt[2], route: RT.k, dropped: false, bombs: k === 'attack' ? A.bombs : 0, nextAlong: 0, fire: 0 };
+  const p = { id: (S.airN = (S.airN || 0) + 1), k, team, by, x: rx - dx * D, y, z: rz - dz * D, dx, dz, yaw: Math.atan2(dx, dz), pitch: 0, roll: 0, v: A.v, vy: 0, hp: A.hp, st: 'in', t: 0, rx, rz, tx: tgt[0], ty, tz: tgt[2], route: RT.k, dropped: false, bombs: k === 'attack' ? A.bombs : 0, nextAlong: 0, fire: 0 };
   (S.air || (S.air = [])).push(p);
   ev.push({ e: 'air', k: 'spawn', id: p.id, what: k, team, x: p.x, y: p.y, z: p.z, tx: tgt[0], tz: tgt[2], eta: A.appr });
   return p;

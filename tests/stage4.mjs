@@ -1,0 +1,21 @@
+// 第4段階の独立試験（標準の115項目・単体381件には数えない）。作業ごとに、決めた仕様の境目を調べる。
+//   node tests/stage4.mjs 1.5        作業番号を指定（いくつでも）
+//   node tests/stage4.mjs all        全部
+// 結果は test-results/stage4/<作業番号>.json。不合格があれば終了コード 1
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const self = fileURLToPath(import.meta.url);
+const PARTS = { '1.5': './stage4/state.mjs' };
+if (process.argv[1] && path.resolve(process.argv[1]) === self) {
+  const want = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = !want.length || want.includes('all') ? Object.keys(PARTS) : want;
+  let ng = 0;
+  for (const id of ids) {
+    if (!PARTS[id]) { console.error('知らない作業番号: ' + id); process.exit(2); }
+    // 前の作業の試合が残らないように、作業ごとに別のプロセスで
+    if (ids.length > 1) { const r = spawnSync(process.execPath, [self, id], { stdio: 'inherit' }); ng += r.status ? 1 : 0; continue; }
+    ng += await (await import(PARTS[id])).default();
+  }
+  process.exit(ng ? 1 : 0);
+}

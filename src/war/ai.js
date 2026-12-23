@@ -15,7 +15,7 @@ import { curW, curWeapon, ammoCount } from '../engine/actor.js';
 import { CALLIN, callinOK } from './callin.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
-import { bldOf, bldNav, navStep, navReady, cellOf, findInPath } from './inav.js';
+import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET } from '../engine/nades.js';
 import { VEH, vehById, seatOf, toLocal, vehToWorld } from './vehicles.js';
@@ -994,6 +994,18 @@ function navFor(w, bd, ctx) {
 // 試合ごとの覚え（建物の道の進み・拠点の近くの建物）。S.m の中に置くと dump で JSON にされるので、外の WeakMap に
 const MST = new WeakMap();
 export function matchMem(S) { let o = MST.get(S.m); if (!o) MST.set(S.m, o = {}); return o; }
+// 保存と復元（T82）。拠点の近くの建物（fbld）は作り直せるので書かない
+export function packMem(S, w) {
+  const M = matchMem(S);
+  return { navs: packNavs(w, M), smoke: [...(M.sqSmoke || [])], why: M.smokeWhy || null, hunt: [...(M.hunt || [])] };
+}
+export function unpackMem(S, w, o) {
+  const M = matchMem(S);
+  unpackNavs(w, o.navs, M);
+  if (o.smoke.length) M.sqSmoke = new Map(o.smoke);
+  if (o.why) M.smokeWhy = { ...o.why };
+  if (o.hunt.length) M.hunt = new Map(o.hunt.map(([k, L]) => [k, L.map(q => ({ ...q }))]));
+}
 // 出入り口を選ぶ: 外の点 (px, pz) に近く、中の点 (qx, qz) にも近い所
 function pickExit(nav, px, pz, qx, qz) {
   let best = null, bs = Infinity;

@@ -76,9 +76,29 @@ function step1(job) {
   const r = job.it.next();
   if (r.done) { job.done = true; job.nav = r.value; if (!job.nav.units) job.nav.units = job.n; }
 }
+// 道の入れ物（マス・高さと、位置とマスの変換。中身は build か unpackNavs が入れる）
+function shell(bd, lv) {
+  const [x0, z0, x1, z1] = bd.rect, W = Math.max(1, Math.round((x1 - x0) / IS)), D = Math.max(1, Math.round((z1 - z0) / IS));
+  const L = lv.length, NC = W * D, N = L * NC, open = new Uint8Array(N);
+  const cx = (i) => x0 + (i + 0.5) * (x1 - x0) / W, cz = (j) => z0 + (j + 0.5) * (z1 - z0) / D;
+  const cellAt = (l, x, z) => { const i = Math.floor((x - x0) / (x1 - x0) * W), j = Math.floor((z - z0) / (z1 - z0) * D); return i < 0 || j < 0 || i >= W || j >= D ? -1 : l * NC + j * W + i; };
+  const nearOpen = (l, x, z, r = 3) => {
+    const i0 = Math.floor((x - x0) / (x1 - x0) * W), j0 = Math.floor((z - z0) / (z1 - z0) * D);
+    for (let s = 0; s <= r; s++) for (let dj = -s; dj <= s; dj++) for (let di = -s; di <= s; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== s) continue;
+      const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= W || j >= D) continue;
+      const k = l * NC + j * W + i; if (open[k]) return k;
+    }
+    return -1;
+  };
+  const lvOf = (y) => { let best = -1, bd2 = 0.3; for (let l = 0; l < L; l++) { const d = Math.abs(lv[l] - y); if (d < bd2) { bd2 = d; best = l; } } return best; };
+  // 壁ぎわのマスの外向き（いちばん近い辺）
+  const edgeN = (x, z) => { const d = [x - x0, x1 - x, z - z0, z1 - z], m = Math.min(...d), k = d.indexOf(m); return { d: m, n: k === 0 ? [-1, 0] : k === 1 ? [1, 0] : k === 2 ? [0, -1] : [0, 1] }; };
+  return { bd, x0, z0, x1, z1, W, D, L, NC, lv, open, links: new Map(), exits: [], wins: [], cellAt, nearOpen, lvOf, cx, cz, edgeN,
+    g: new Float32Array(N), from: new Int32Array(N), via: new Int32Array(N), seen: new Uint32Array(N), closed: new Uint32Array(N), gen: 1 };
+}
 // 作る本体（ジェネレーター: 何マスかごとに yield して、続きは次の呼び出しで）
 function* build(ww, bd) {
-  const [x0, z0, x1, z1] = bd.rect, W = Math.max(1, Math.round((x1 - x0) / IS)), D = Math.max(1, Math.round((z1 - z0) / IS));
   // 高さ: 1 階・床の上面・階段の上と下（近い物はまとめる）
   const hs = [bd.y];
   for (const b of ww.boxes) if (b.bld === bd.id && b.kind === 'floor' && b.alive) hs.push(b.y1);
@@ -86,8 +106,7 @@ function* build(ww, bd) {
   for (const r of stairs) hs.push(r.y0, r.y1);
   hs.sort((a, b) => a - b);
   const lv = []; for (const h of hs) if (!lv.length || h - lv[lv.length - 1] > 0.3) lv.push(h);
-  const L = lv.length, NC = W * D, open = new Uint8Array(L * NC);
-  const cx = (i) => x0 + (i + 0.5) * (x1 - x0) / W, cz = (j) => z0 + (j + 0.5) * (z1 - z0) / D;
+  const nav = shell(bd, lv), { x0, z0, x1, z1, W, D, L, NC, open, links, exits, wins, nearOpen, lvOf, cx, cz } = nav;
   let tick = 0;
   for (let l = 0; l < L; l++) {
     const F = lv[l];
@@ -100,19 +119,7 @@ function* build(ww, bd) {
       open[l * NC + j * W + i] = 1;
     }
   }
-  const cellAt = (l, x, z) => { const i = Math.floor((x - x0) / (x1 - x0) * W), j = Math.floor((z - z0) / (z1 - z0) * D); return i < 0 || j < 0 || i >= W || j >= D ? -1 : l * NC + j * W + i; };
-  const nearOpen = (l, x, z, r = 3) => {
-    const i0 = Math.floor((x - x0) / (x1 - x0) * W), j0 = Math.floor((z - z0) / (z1 - z0) * D);
-    for (let s = 0; s <= r; s++) for (let dj = -s; dj <= s; dj++) for (let di = -s; di <= s; di++) {
-      if (Math.max(Math.abs(di), Math.abs(dj)) !== s) continue;
-      const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= W || j >= D) continue;
-      const k = l * NC + j * W + i; if (open[k]) return k;
-    }
-    return -1;
-  };
-  const lvOf = (y) => { let best = -1, bd2 = 0.3; for (let l = 0; l < L; l++) { const d = Math.abs(lv[l] - y); if (d < bd2) { bd2 = d; best = l; } } return best; };
   // 階段のつながり
-  const links = new Map();
   const link = (a, b, cost, pts) => { if (!links.has(a)) links.set(a, []); links.get(a).push({ to: b, cost, pts }); };
   for (const r of stairs) {
     const [fx, fz] = UP[r.dir] || [0, 1], ccx = (r.x0 + r.x1) / 2, ccz = (r.z0 + r.z1) / 2;
@@ -124,10 +131,9 @@ function* build(ww, bd) {
     link(a, b, len, [[lo[0] - fx * 0.15, lo[1] - fz * 0.15], [hi[0] + fx * 0.15, hi[1] + fz * 0.15]]);
     link(b, a, len, [[hi[0] + fx * 0.15, hi[1] + fz * 0.15], [lo[0] - fx * 0.15, lo[1] - fz * 0.15]]);
   }
-  // 壁ぎわのマスの外向き（いちばん近い辺）
-  const edgeN = (x, z) => { const d = [x - x0, x1 - x, z - z0, z1 - z], m = Math.min(...d), k = d.indexOf(m); return { d: m, n: k === 0 ? [-1, 0] : k === 1 ? [1, 0] : k === 2 ? [0, -1] : [0, 1] }; };
+  const edgeN = nav.edgeN;
   // 出入り口（いちばん下の高さ）
-  const exits = [], l0 = lvOf(bd.y) >= 0 ? lvOf(bd.y) : 0, F0 = lv[l0];
+  const l0 = lvOf(bd.y) >= 0 ? lvOf(bd.y) : 0, F0 = lv[l0];
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
     const k = l0 * NC + j * W + i; if (!open[k]) continue;
     if ((++tick & 15) === 0) yield;
@@ -156,7 +162,6 @@ function* build(ww, bd) {
     for (let k = 0; k < open.length; k++) if (open[k] && !reach[k]) open[k] = 0;
   }
   // 窓（どの高さでも）: 目の高さで外へ見通せて、腰の高さに壁がある
-  const wins = [];
   for (let l = 0; l < L; l++) {
     const F = lv[l];
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
@@ -172,13 +177,40 @@ function* build(ww, bd) {
       wins.push({ k, l, x, z, y: F, n: e.n });
     }
   }
-  const nav = { bd, x0, z0, x1, z1, W, D, L, NC, lv, open, links, exits, wins, cellAt, nearOpen, lvOf, cx, cz,
-    g: new Float32Array(L * NC), from: new Int32Array(L * NC), via: new Int32Array(L * NC), seen: new Uint32Array(L * NC), closed: new Uint32Array(L * NC), gen: 1 };
   ww._inav = ww._inav || new Map();
   // 別の試合が先に作り終えていたら、そちらを使う（中身は同じ）
   const had = ww._inav.get(bd.id); if (had) return had;
   ww._inav.set(bd.id, nav);
   return nav;
+}
+// ---- 試合の保存と復元（T82）
+// 道は試合の途中で、その時の建物の形（壁の穴など）から作るので、作り直すと元と違うことがある。中身ごと書く。
+//  M: その試合の進み（navStep の M）。作りかけの道は、ここで作り終えて、使った区切りの数だけを「途中」として残す
+//  （navStep は区切りの数を数え終わるまで使わせないので、使い始める時は変わらない）
+export function packNavs(ww, M) {
+  for (const [id, job] of M.jobs || []) { const c = job.n; while (!job.done) step1(job); M.prog.set(id, c); }
+  if (M.jobs) M.jobs.clear();
+  const out = [];
+  for (const [id, st] of [...(M.prog || [])].sort((a, b) => a[0] - b[0])) {
+    const n = ww._inav.get(id); if (!n) continue;
+    // 立てるマス: 4 マスずつ 16 進の 1 文字
+    let hex = ''; for (let k = 0; k < n.open.length; k += 4) hex += ((n.open[k] ? 8 : 0) | (n.open[k + 1] ? 4 : 0) | (n.open[k + 2] ? 2 : 0) | (n.open[k + 3] ? 1 : 0)).toString(16);
+    out.push([id, st === true ? -1 : st, n.units, n.lv, hex, [...n.links].map(([a, L]) => [a, L.map(e => [e.to, e.cost, e.pts])]), n.exits.map(e => [e.k, e.x, e.z]), n.wins.map(q => q.k)]);
+  }
+  return out;
+}
+export function unpackNavs(ww, list, M) {
+  M.prog = new Map(); M.jobs = new Map(); ww._inav = ww._inav || new Map();
+  const blds = new Map((ww.blds || []).map(b => [b.id, b]));
+  for (const [id, st, units, lv, hex, links, exits, wins] of list) {
+    const bd = blds.get(id); if (!bd) throw new Error('壊れた保存: 建物がない ' + id);
+    const n = shell(bd, lv), at = (k) => { const c = k % n.NC, i = c % n.W; return [n.cx(i), n.cz((c - i) / n.W)]; };
+    for (let k = 0; k < n.open.length; k++) n.open[k] = parseInt(hex[k >> 2], 16) >> (3 - (k & 3)) & 1;
+    for (const [a, L] of links) n.links.set(a, L.map(([to, cost, pts]) => ({ to, cost, pts })));
+    for (const [k, x, z] of exits) { const [ix, iz] = at(k); n.exits.push({ k, x, z, ix, iz }); }
+    for (const k of wins) { const [x, z] = at(k), l = Math.floor(k / n.NC); n.wins.push({ k, l, x, z, y: lv[l], n: n.edgeN(x, z).n }); }
+    n.units = units; ww._inav.set(id, n); M.prog.set(id, st < 0 ? true : st);
+  }
 }
 // 建物の中の点 (x, y, z) のマス（いちばん近い高さの、近い立てるマス）
 export function cellOf(nav, x, y, z) {

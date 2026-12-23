@@ -5,6 +5,7 @@
 //   壊れない物: コンクリートの壁は 2 回目から（1 回目は欠けるだけ。hp）、鉄（コンテナ・柵）、岩、土のう
 // 戻り値: 変わった描く塊（64m の塊）の番号の配列。事実（穴の大きさ・コンクリートの耐え方）は推測
 import { addBox, reindexBox, G, heightAt } from './world.js';
+import { pack, unpack } from '../engine/pack.js';
 import { M } from '../engine/data/materials.js';
 
 const CH = 64; // 描く塊の大きさ（render.js の CH と同じ）
@@ -56,7 +57,8 @@ function cut(ww, b, hx0, hy0, hz0, hx1, hy1, hz1, ax) {
 // 試合で変えた物の記録（マップの形は試合をまたいで使い回すので、次の試合の前に戻す）
 function mods(ww) { return ww._mods || (ww._mods = { base: ww.boxes.length, dead: [], dmg: [], decos: [], ramps: [], blds: [], cyls: [], wires: [], cars: [] }); }
 export function restoreWorld(ww) {
-  if (ww) { ww._carveN = 0; ww._bdmg = null; for (const b of ww.boxes) if (b.ham) b.ham = 0; } // 大ハンマー・近接武器で叩いた回数も戻す（前は次の試合へ持ち越していた）
+  // 建物の中の道も作り直す（前の試合で穴の開いた形から作った道が次の試合に残り、直った壁へ向かって歩いていた。0.1.135）
+  if (ww) { ww._carveN = 0; ww._bdmg = null; ww._inav = null; for (const b of ww.boxes) if (b.ham) b.ham = 0; } // 大ハンマー・近接武器で叩いた回数も戻す（前は次の試合へ持ち越していた）
   const m = ww && ww._mods; if (!m) return false;
   for (const b of m.dead) b.alive = true;
   for (const b of m.dmg) { b.dmg = 0; b.chip = false; }
@@ -71,6 +73,49 @@ export function restoreWorld(ww) {
   if (ww.boxes.length > m.base) { ww.boxes.length = m.base; for (const c of ww.cellBox) for (let i = c.length - 1; i >= 0; i--) if (c[i] >= m.base) c.splice(i, 1); }
   ww._mods = null; ww._chunkItems = null;
   return true;
+}
+
+// ---- 試合の保存と復元（T82）: 試合で変えた所だけを書く（マップの形は書かない。restoreWorld が戻す物と同じ一覧）
+//  足した箱（壁の残り・がれき・丸太・土のう・HESCO・物資の箱）は中身ごと、ほかは番号で。箱の番号の順に入れ直すので、引き出しの並びも同じになる
+export function packWorld(ww) {
+  const m = ww._mods, idx = (L) => { const M = new Map((L || []).map((x, i) => [x, i])); return (x) => M.get(x); };
+  const o = { boxes: m ? m.base : ww.boxes.length, n: ww._carveN || 0, ham: [], hit: ww._bdmg ? [...ww._bdmg] : [] };
+  for (const b of ww.boxes) if (b.ham) o.ham.push([b.id, b.ham]);
+  if (!m) return o;
+  const dI = idx(ww.decos), rI = idx(ww.ramps), bI = idx(ww.blds), wI = idx(ww.wires);
+  // 番号の順に並べる（同じ状態なら、いつも同じ文になる）
+  const ids = (L) => [...new Set(L)].sort((a, b) => a - b), rows = (L) => [...new Map(L.map(q => [q[0], q])).values()].sort((a, b) => a[0] - b[0]);
+  o.add = pack(ww.boxes.slice(m.base));
+  o.dead = ids(m.dead.filter(b => b.id < m.base).map(b => b.id));
+  o.dmg = rows(m.dmg.filter(b => b.id < m.base).map(b => [b.id, b.dmg, b.chip ? 1 : 0]));
+  o.decos = ids(m.decos.map(dI)); o.ramps = ids(m.ramps.map(rI)); o.cyls = ids(m.cyls.map(c => c.id));
+  o.blds = rows(m.blds.map(b => [bI(b), b.sdmg || 0, b.down ? 1 : 0]));
+  o.wires = rows(m.wires.map(q => [wI(q), q.a, q.b, q.sag]));
+  o.fallen = pack(ww.fallen || []);
+  o.cars = rows(m.cars.map(c => [c.id, c.hp, c.st, c.t]));
+  return o;
+}
+// o: packWorld の戻り値。ww は試合の前の形（restoreWorld の後）
+export function applyWorld(ww, o) {
+  if (ww.boxes.length !== o.boxes) throw new Error(`保存した時と地図の形が違う（箱 ${o.boxes} と ${ww.boxes.length}）`);
+  if (o.add) {
+    const m = mods(ww);
+    for (const b of unpack(o.add)) { if (b.id !== ww.boxes.length) throw new Error('壊れた保存: 箱の番号'); ww.boxes.push(b); reindexBox(ww, b); }
+    for (const [id, hp, st, t] of o.cars) { const c = ww.cars[id]; if (st === 2) burnCar(ww, id); c.hp = hp; c.st = st; c.t = t; if (!m.cars.includes(c)) m.cars.push(c); }
+    for (const id of o.dead) { const b = ww.boxes[id]; if (b.alive) m.dead.push(b); b.alive = false; }
+    for (const [id, d, chip] of o.dmg) { const b = ww.boxes[id]; b.dmg = d; b.chip = !!chip; m.dmg.push(b); }
+    // 足した箱のうち壊れた物・欠けた物も、次の試合の前に戻す一覧へ（restoreWorld は足した箱ごと消すので、印だけ合わせる）
+    for (let i = m.base; i < ww.boxes.length; i++) { const b = ww.boxes[i]; if (!b.alive) m.dead.push(b); if (b.dmg) m.dmg.push(b); }
+    for (const i of o.decos) { ww.decos[i].hide = true; m.decos.push(ww.decos[i]); }
+    for (const i of o.ramps) { ww.ramps[i].dead = true; m.ramps.push(ww.ramps[i]); }
+    for (const [i, d, down] of o.blds) { const b = ww.blds[i]; b.sdmg = d; b.down = !!down; m.blds.push(b); }
+    for (const id of o.cyls) { ww.cyls[id].alive = false; m.cyls.push(ww.cyls[id]); }
+    for (const [i, a, b, sag] of o.wires) { const q = ww.wires[i]; q.a0 = q.a; q.b0 = q.b; q.sag0 = q.sag; q.a = a; q.b = b; q.sag = sag; q.down = true; m.wires.push(q); }
+    ww.fallen = unpack(o.fallen);
+  }
+  for (const [id, n] of o.ham) ww.boxes[id].ham = n;
+  ww._bdmg = o.hit.length ? new Map(o.hit) : null;
+  ww._carveN = o.n; ww._treeGrid = null; ww._chunkItems = null;
 }
 
 // 爆発（x,y,z）で壁と床に穴を開ける。R: 届く距離（壁の面まで）。o.force: コンクリートも 1 回で。
