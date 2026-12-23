@@ -142,19 +142,21 @@ test('車の中でできないこと: 運転席で撃つ・乗り越え・近接
   void n0; void b0;
 });
 
-test('弾: 車の中の人は車体と防弾ガラスで守られる（車が少し傷む）。荷台の人には当たる', () => {
+test('弾: 車の中の人は車体と防弾ガラスで守られる（車が少し傷む）。荷台の人には当たる', async () => {
   const G = game(), S = G.S, me = S.actors[0], mate = S.actors.find(b => b !== me && b.team === me.team), foe = S.actors.find(b => b.team !== me.team);
   const v = S.veh.find(q => q.team === me.team);
   putBy(G, me, v); step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn' }] }) });
   putBy(G, mate, v, -1.9); step(G, { [mate.id]: idle(mate, { act: [{ a: 'vehIn', seat: 5 }] }) });
   eq(mate.veh && mate.veh.seat, 5, '荷台の右');
   for (const b of S.actors) if (b !== me && b !== mate && b !== foe) { b.alive = false; b.dead = true; }
-  // 車の左 15m から運転席の頭（窓）を狙う
+  // 敵の銃を決める（前は兵科しだいで、散弾銃や拳銃弾の銃になると車体を外した）
+  { const { classLoadout } = await import('../../src/war/classes.js'), { makeInventory } = await import('../../src/engine/actor.js'); foe.inv = makeInventory(classLoadout('assault', 'm4a1')); foe.warCls = 'assault'; foe.ws.slot = 0; }
+  // 車の左 15m から運転席の窓の下ぎわを狙う（弾の散りで、窓と車体の両方に当たる）
   const [fx, fz] = side(v, 15); foe.x = fx; foe.z = fz; foe.y = heightAt(G.w, fx, fz);
   for (let i = 0; i < 60; i++) step(G, { [foe.id]: idle(foe) });
   const aim = (a, h = 1.25) => { const [ex, ey, ez] = eyeOf(S, foe), tx = a.x, ty = a.y + h, tz = a.z; return { yaw: Math.atan2(tx - ex, tz - ez), pitch: Math.atan2(ty - ey, Math.hypot(tx - ex, tz - ez)) }; };
   const hp0 = me.hp, vh0 = v.hp;
-  let ev = []; for (let i = 0; i < 40; i++) { const q = aim(me); foe.yaw = q.yaw; foe.pitch = q.pitch; ev.push(...step(G, { [foe.id]: idle(foe, { ...q, fire: i % 6 < 3, ads: true }) })); }
+  let ev = []; for (let i = 0; i < 40; i++) { const q = aim(me, 0.95); foe.yaw = q.yaw; foe.pitch = q.pitch; ev.push(...step(G, { [foe.id]: idle(foe, { ...q, fire: i % 6 < 3, ads: true }) })); }
   ok(ev.some(e => e.e === 'shot' && e.id === foe.id), '撃った');
   ok(ev.some(e => e.e === 'imp' && e.k === 'veh'), '車体に当たった');
   eq(me.hp, hp0, '運転している人は無傷');

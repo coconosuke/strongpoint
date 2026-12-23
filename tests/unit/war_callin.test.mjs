@@ -51,7 +51,7 @@ test('土のう: 分隊長が目の前に建てる（分隊ポイント 100）�
   for (let i = 0; i < 120; i++) step(G, { [me.id]: idle(me, { mz: 1 }) });
   ok(me.z < b.z0, '通れない z=' + me.z.toFixed(2));
   // 分隊長でない
-  me.sqIdx = 1; const e2 = act(G, me, { a: 'callin', k: 'sandbag' }); ok(e2.some(e => e.e === 'callin' && e.k === 'no' && e.why === 'who'), '分隊長だけ'); me.sqIdx = 0;
+  { const L = S.m.lead[key], id = L.id; L.id = -1; const e2 = act(G, me, { a: 'callin', k: 'sandbag' }); ok(e2.some(e => e.e === 'callin' && e.k === 'no' && e.why === 'who'), '分隊長だけ'); L.id = id; }
   S.m.sqp[key] = 50; const e3 = act(G, me, { a: 'callin', k: 'hesco' }); ok(e3.some(e => e.e === 'callin' && e.k === 'no' && e.why === 'pts'), 'ポイントが足りない');
   restoreWorld(w);
   ok(!w.boxes.some(q => q.built), '次の試合で消える');

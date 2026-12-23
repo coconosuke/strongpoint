@@ -199,6 +199,7 @@ function packStraps(B, o, top) {
 }
 
 // ---- 装備と服の部品
+const PACKS = new Set(['backpack', 'packBig', 'packMed', 'packRpg']);
 const GEAR = {
   // SWAT の防弾ベスト（プレートキャリア）とポーチ
   vest(B, o) {
@@ -324,7 +325,8 @@ const GEAR = {
     B.bbox(-0.13, 0.0, -0.27, 0.13, 0.3, -0.112, 0.018, LAYER.nylon, B.c(PAL.gear)); packStraps(B, o, 0.3);
   },
   // 大規模戦の兵科の見た目
-  //  援護: 大きい背嚢と上に巻いた毛布、衛生: 背嚢と両わきの袋、工兵: 背嚢にロケットの筒 2 本、分隊長: 背中の無線機とアンテナ、偵察: つばの広い帽子
+  //  援護: 大きい背嚢と上に巻いた毛布、衛生: 背嚢と両わきの袋、工兵: 背嚢にロケットの筒 2 本、偵察: つばの広い帽子。
+  //  分隊長（兵科ではなく役職）: 背中の無線機とアンテナ。背嚢のある兵科は、無線機は背嚢の中で、アンテナだけが上に出る
   packBig(B, o) {
     B.joint = BI.chest;
     B.bbox(-0.15, -0.06, -0.31, 0.15, 0.3, -0.112, 0.02, LAYER.nylon, B.c(PAL.gear)); packStraps(B, o, 0.3);
@@ -344,7 +346,7 @@ const GEAR = {
   },
   radio(B, o) {
     B.joint = BI.chest;
-    B.bbox(-0.1, 0.05, -0.23, 0.1, 0.27, -0.112, 0.014, LAYER.nylon, B.c(PAL.gear)); packStraps(B, o, 0.27);
+    if (!(o.gear || []).some(g => PACKS.has(g))) { B.bbox(-0.1, 0.05, -0.23, 0.1, 0.27, -0.112, 0.014, LAYER.nylon, B.c(PAL.gear)); packStraps(B, o, 0.27); }
     B.box(0.04, 0.27, -0.2, 0.07, 0.3, -0.17, LAYER.rubber, B.c(PAL.dark));
     B.box(0.045, 0.3, -0.195, 0.062, 0.64, -0.178, LAYER.rubber, B.c(PAL.dark));
   },
@@ -438,8 +440,8 @@ export function lookFor(o) {
     // 目出し帽（半分くらい）
     if (!o.war && o.head !== 'gasmask' && rnd(s, 9) < 0.45) { set(PAL.faceU, hex('#1d1e21')); set(PAL.faceL, hex('#1d1e21')); }
     if (o.war) { set(PAL.hands, mulc(hex(o.gearCol || '#3f4631'), 0.8)); set(PAL.shoes, hex('#2a241c')); }
-    // 兵科の見た目（背嚢・無線機・帽子）
-    if (o.war && o.cls) { const g = { support: 'packBig', medic: 'packMed', engineer: 'packRpg', leader: 'radio' }[o.cls]; if (g) gear.push(g); if (o.cls === 'recon') gear.push('boonie'); }
+    // 兵科の見た目（背嚢・帽子）と、分隊長の無線機
+    if (o.war && o.cls) { const g = { support: 'packBig', medic: 'packMed', engineer: 'packRpg' }[o.cls]; if (g) gear.push(g); if (o.lead) gear.push('radio'); if (o.cls === 'recon') gear.push('boonie'); }
     if (sex === 'f' && o.helmet === 'none') gear.push('hairLong');
   } else if (o.kind === 'sus') {
     const top = pk(TOPS, s, 4), bot = pk(BOTTOMS, s, 5);

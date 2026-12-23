@@ -6,7 +6,15 @@ import { heightAt } from '../../src/war/world.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 
-test('双眼鏡: 偵察と分隊長が持つ', () => { ok(classLoadout('recon').gear.some(g => g[0] === 'binoc'), '偵察'); ok(classLoadout('leader').gear.some(g => g[0] === 'binoc'), '分隊長'); });
+test('双眼鏡: 偵察と分隊長が、ちょうど1個持つ（偵察の分隊長でも1個）。ほかは持たない', () => {
+  ok(classLoadout('recon').gear.some(g => g[0] === 'binoc'), '偵察');
+  const n = (a) => a.inv.gear.filter(g => g.id === 'binoc').length;
+  const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'small', seed: 4, roster: [{ pid: 0, name: 'me', team: 0, cls: 'recon' }] }), S = G.S; step(G, {});
+  const lead = (a) => S.m.lead[a.team + ':' + a.squad].id === a.id, me = S.actors[0];
+  ok(lead(me) && me.warCls === 'recon' && n(me) === 1, '偵察の分隊長でも1個 ' + n(me));
+  for (const a of S.actors) ok(n(a) === (a.warCls === 'recon' || lead(a) ? 1 : 0), `${a.warCls}${lead(a) ? '・分隊長' : ''} ${n(a)}個`);
+  ok(S.actors.some(a => lead(a) && a.warCls !== 'recon') && S.actors.some(a => !lead(a) && a.warCls !== 'recon'), '偵察でない分隊長・どちらでもない人がいる');
+});
 
 test('双眼鏡: 引き金で 600m 先の敵に印（印のボタンの 450m より遠く）', () => {
   const G = createGame({ map: 'range', mode: 'war', wmode: 'range', seed: 3, bots: false }); step(G, {});

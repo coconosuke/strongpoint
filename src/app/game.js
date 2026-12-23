@@ -46,6 +46,8 @@ import { GhostRender } from '../render/ghost.js';
 import { WarVehicles } from '../render/vehicles.js';
 import { WarFallen } from '../render/fallen.js';
 import { CALLIN, CALLIN_ORDER, callinOK, buildSpec, buildDim, BUILD_R, aimPoint } from '../war/callin.js';
+import { isLead, leadGen } from '../war/squad.js';
+import { leadIcon } from '../ui/icons.js';
 import { warPrefs, gunRow, attRows, melRow, gadRow, gunStats } from '../ui/lodata.js';
 import { MELEE_W, MELEE_SLOT, MELEE_IDS } from '../engine/data/melee.js';
 import { VEH, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
@@ -536,11 +538,11 @@ export class Match {
           break;
         }
         // 敵に印をつける（大規模戦。PC は中ボタン）
-        case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) this.acts.push({ a: 'spot' }); break;
+        case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) this.acts.push({ a: 'spot', lg: leadGen(this.S, p) }); break;
         // 指示・要請（土のう など）: ずらすか長押しで、その指で選ぶ（投げ物の円と同じ）。12-10 18:58「タップで全画面になるのなくていい」:
         //  前はタップで画面のまん中に大きな円が開いた。今はタップでは開かず、使い方を下に短く出す
         case 'comm': if (!this.S.war || !p.alive) break; if (k === 'tap') this._radialTip(); else if (k === 'long' && !this.app.input.radial) this._commMenu({ pid: e.pid, x: e.x, y: e.y }); break;
-        case 'rally': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: 'rally' }); this.au.ui('tap'); } break;
+        case 'rally': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: 'rally', lg: leadGen(this.S, p) }); this.au.ui('tap'); } break;
         case 'call': if (this.S.war && p.alive && !p.down && this._callBtn()) { if (k === 'tap') this._radialTip(); else if (k === 'long' && !this.app.input.radial) this._callMenu({ pid: e.pid, x: e.x, y: e.y }); } break;
         // 乗り物（12-04）: 乗る・降りる・席を替える
         case 'veh': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: p.veh ? 'vehOut' : 'vehIn' }); } break;
@@ -925,7 +927,8 @@ export class Match {
     const p = this.p, G = p.inv.gear;
     const of = (id) => { const g = G.find(x => x.id === id); return g ? { id, n: g.n, lb: GEAR[id].name.replace(/（.*）/, '') } : null; };
     if (c === 'long') { const L = p.inv.long; if (!L || L === 'none' || !LONG[L]) return null; return { id: '@long', n: L === 'rpg' && p.inv.rpg ? p.inv.rpg.in + p.inv.rpg.n : null, lb: LONG[L].name.replace(/（.*）/, '') }; }
-    if (c === 'tool') { for (const id of ['ammosmall', 'ammobig', 'medkit', 'repair', 'binoc']) { const r = of(id); if (r) return r; } return null; }
+    // 兵科の道具。分隊長は双眼鏡も持つので 2 つになる: 同じ方向を選び直すたびに、もう片方を出す（方向は増やさない）。使い切った物は飛ばす
+    if (c === 'tool') { const L = ['ammosmall', 'ammobig', 'medkit', 'repair', 'binoc'].map(of).filter(Boolean); return L.find(r => r.n > 0 && r.id !== this.gadSel) || L.find(r => r.id === this.gadSel) || L[0] || null; }
     if (c === 'gad') { for (const id of ['atmine', 'c4', 'clay', 'apmine']) { const r = of(id); if (r) return r; } return null; }
     return c && GEAR[c] ? of(c) : null;
   }
@@ -2536,8 +2539,8 @@ export class Match {
     if (S.war && S.m.mode !== 'range' && this.app.settings.squadList) {
       const team = S.actors.filter(a => a !== p && a.team === p.team && a.squad === p.squad && !a.isDrone);
       const stOf = (a) => !a.alive ? '出撃待ち' : a.down ? 'ダウン' : Math.round(Math.hypot(a.x - p.x, a.z - p.z)) + 'm';
-      v.squadKey = team.map(a => `${a.id}${Math.round(a.hp / 10)}${stOf(a)}${a.warCls || ''}`).join('|');
-      v.squadHTML = team.map(a => `<div class="sq w${a.down || !a.alive ? ' dn' : ''}"><i></i><b>${(CLASSES[a.warCls] || {}).short || ''} ${a.name || ''}</b><em style="width:${a.alive ? Math.max(0, a.hp / a.maxHp * 100) : 0}%"></em><small>${stOf(a)}</small></div>`).join('');
+      v.squadKey = team.map(a => `${a.id}${Math.round(a.hp / 10)}${stOf(a)}${a.warCls || ''}${isLead(S, a) ? 'L' : ''}`).join('|');
+      v.squadHTML = team.map(a => `<div class="sq w${a.down || !a.alive ? ' dn' : ''}"><i></i><b>${(CLASSES[a.warCls] || {}).short || ''} ${a.name || ''}${isLead(S, a) ? leadIcon : ''}</b><em style="width:${a.alive ? Math.max(0, a.hp / a.maxHp * 100) : 0}%"></em><small>${stOf(a)}</small></div>`).join('');
     }
     // 隊員
     if (!S.pvp) {
@@ -2749,7 +2752,7 @@ export class Match {
   // 分隊長の要請のボタン（war/callin.js）: 分隊長で、要請のあるモードの時だけ
   _callBtn() {
     const S = this.S, p = this.p, m = S.m;
-    if (!S.war || !m || p.sqIdx !== 0 || !p.alive || p.down || p.veh || !CALLIN_ORDER.some(k => callinOK(S, k))) return null;
+    if (!S.war || !m || !isLead(S, p) || !p.alive || p.down || p.veh || !CALLIN_ORDER.some(k => callinOK(S, k))) return null;
     return true;
   }
   _callMenu(e) {
@@ -2758,7 +2761,7 @@ export class Match {
     const items = CALLIN_ORDER.filter(k => callinOK(S, k)).map(k => ({
       label: CALLIN[k].name, sub: (k === 'bomb' && cd) ? cd + '秒' : (k === 'supply' && sc) ? sc + '秒' : CALLIN[k].cost + ' pt',
       disabled: pts < CALLIN[k].cost || (k === 'bomb' && cd > 0) || (k === 'supply' && sc > 0),
-      go: () => { if (CALLIN[k].build) { this._placeStart(k); return; } this.acts.push({ a: 'callin', k }); this.au.ui('radio'); },
+      go: () => { if (CALLIN[k].build) { this._placeStart(k); return; } this.acts.push({ a: 'callin', k, lg: leadGen(this.S, this.p) }); this.au.ui('radio'); },
     }));
     this.app.input.openRadial('call', items, e.pid, e.x, e.y);
     if (this.app.input.radial) this.app.input.radial.title = CALLIN.bomb && items.length > 2 ? '要請（照準の先・建てる物は置く所を決める）' : '要請';
@@ -2778,13 +2781,13 @@ export class Match {
   _placeGo() {
     const P = this.place; if (!P) return;
     if (!P.spec) { this.au.ui('deny'); return; } // 置けない時は理由を出さない（12-11 00:11）。形が赤いまま、押しても置かれない
-    this.acts.push({ a: 'callin', k: P.k, pl: { x: P.x, z: P.z, yaw: P.th } }); this.au.ui('radio');
+    this.acts.push({ a: 'callin', k: P.k, pl: { x: P.x, z: P.z, yaw: P.th }, lg: leadGen(this.S, this.p) }); this.au.ui('radio');
     this._plHoldFire = true; this._placeEnd();
   }
   _placeStep() {
     const P = this.place, p = this.p, S = this.S, m = S.m; if (!P) return;
     const pts = m && m.sqp ? m.sqp[p.team + ':' + p.squad] || 0 : 0;
-    if (!p.alive || p.down || p.veh || p.sqIdx !== 0) { this._placeEnd(); return; }
+    if (!p.alive || p.down || p.veh || !isLead(S, p)) { this._placeEnd(); return; }
     if (pts < CALLIN[P.k].cost) { this._placeEnd('分隊ポイントが足りない'); return; }
     // 照準の先の地面（遠すぎ・空を見ている時は 5m 先、近すぎる時は 0.9m 先）
     const yaw = this.yaw, pitch = this.pitch, eye = eyeOf(S, p), R0 = BUILD_R[0] + 0.05, R1 = BUILD_R[1] - 0.05;
@@ -2806,7 +2809,7 @@ export class Match {
   // 集合地点のボタン: 分隊長（コンクエスト・ドミネーション）だけ。ポイントが足りない・待ち の間は薄く
   _rallyBtn() {
     const S = this.S, p = this.p, m = S.m;
-    if (!S.war || !m || m.mode === 'range' || m.mode === 'tdm' || p.sqIdx !== 0 || !p.alive || p.down) return null;
+    if (!S.war || !m || m.mode === 'range' || m.mode === 'tdm' || !isLead(S, p) || !p.alive || p.down) return null;
     const key = p.team + ':' + p.squad, pts = (m.sqp || {})[key] || 0, cd = m.rallyCd && m.rallyCd[key] > S.t ? Math.ceil((m.rallyCd[key] - S.t) * S.dt) : 0;
     return { ok: pts >= RALLY.cost && !cd, lb: cd ? cd + 's' : rallyOf(S, p.team, p.squad) ? '置き直す' : 'ビーコン' };
   }
@@ -2821,12 +2824,12 @@ export class Match {
     const R = [Math.round(rc.left * kx), Math.round((this.hud.stage.h - rc.bottom) * ky), Math.max(2, Math.round(rc.width * kx)), Math.max(2, Math.round(rc.height * ky))];
     const pk = this._warPick(), W = this._warPrefs();
     const lo = classLoadout(pk.cls, pk.gun, pk.sec, W.att, pk.gad, pk.mel);
-    const key = JSON.stringify([pk.cls, lo.primary, lo.secondary, p.team]);
+    const lead = isLead(S, p), key = JSON.stringify([pk.cls, lo.primary, lo.secondary, p.team, lead]);
     let fa = this._pvA;
     if (!fa || this._pvK !== key) {
       const hq = S.m.hq[p.team] || [p.x, p.z], gy = heightAt(this.w, hq[0], hq[1]);
       fa = createActor({ nextId: -900, actors: [] }, { kind: 'soldier', team: p.team, x: hq[0], z: hq[1], y: Number.isFinite(gy) ? gy : p.y, lo, look: p.look });
-      Object.assign(fa.ws, { st: 'idle', t: 0 }); fa.warCls = pk.cls; fa.low = 1; fa.stateT = 2; fa._lookV = key;
+      Object.assign(fa.ws, { st: 'idle', t: 0 }); fa.warCls = pk.cls; fa.asLead = lead; fa.low = 1; fa.stateT = 2; fa._lookV = key;
       this._pvA = fa; this._pvK = key; this._pvT = this._pvT || 0;
     }
     // 指で回す（11-27 16:32「触れたら動かせるように」）: 横に動かすと回り、縦に動かすと上下から見る。触っている間と離して 4 秒は自動で回らない
@@ -2938,9 +2941,9 @@ export class Match {
     const GN = { frag: '破片', impact: '衝撃', smoke: '発煙', flash: '閃光', bandage: '包帯' };
     // 投げ物と包帯は「投げ物」の行、弾薬箱・医療キット・双眼鏡・大ハンマーは「道具」の行（前は道具も投げ物の行に id のまま出ていた）
     const isThrow = (id) => !!GN[id];
-    const toolTxt = (c, id0) => { const gs = classGadgets(id0), gd = gs.includes((W.gad || {})[id0]) ? (W.gad || {})[id0] : gs[0]; return c.gear.filter(([id]) => !isThrow(id)).map(([id, n]) => `${GEAR[id] ? GEAR[id].name : id}${n > 1 ? '×' + n : ''}`).concat(c.long ? [`${LONG[c.long].name}×${LONG[c.long].rockets || 1}`] : []).concat(gd && gd !== 'none' && GEAR[gd] ? [`${GEAR[gd].name}×${GEAR[gd].max || 1}`] : []).join('・'); };
+    const toolTxt = (c, id0) => { const gs = classGadgets(id0), gd = gs.includes((W.gad || {})[id0]) ? (W.gad || {})[id0] : gs[0]; return (isLead(S, p) && !c.gear.some(g => g[0] === 'binoc') ? [...c.gear, ['binoc', 1]] : c.gear).filter(([id]) => !isThrow(id)).map(([id, n]) => `${GEAR[id] ? GEAR[id].name : id}${n > 1 ? '×' + n : ''}`).concat(c.long ? [`${LONG[c.long].name}×${LONG[c.long].rockets || 1}`] : []).concat(gd && gd !== 'none' && GEAR[gd] ? [`${GEAR[gd].name}×${GEAR[gd].max || 1}`] : []).join('・'); };
     const squad = S.actors.filter(a => a.team === p.team && a.squad === p.squad).sort((x, y) => (x.sqIdx || 0) - (y.sqIdx || 0))
-      .map(a => ({ name: a.name || '?', cls: a.warCls || 'assault', st: !a.alive ? (a.deployed === false ? 'wait' : 'dead') : a.down ? 'down' : 'alive', me: a === p }));
+      .map(a => ({ name: a.name || '?', cls: a.warCls || 'assault', lead: isLead(S, a), st: !a.alive ? (a.deployed === false ? 'wait' : 'dead') : a.down ? 'down' : 'alive', me: a === p }));
     const dots = [];
     for (const a of S.actors) if (a.team === p.team && a.alive && a !== p) dots.push({ x: a.x, z: a.z, sq: a.squad === p.squad });
     if (p.deployed) dots.push({ x: p.x, z: p.z, me: true });

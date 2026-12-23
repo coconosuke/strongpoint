@@ -4,6 +4,7 @@ import { createGame, step } from '../../src/engine/engine.js';
 import { RALLY, rallyOf } from '../../src/engine/rally.js';
 import { placeRally } from '../../src/engine/modes/war.js';
 import { heightAt } from '../../src/war/world.js';
+import { isLead } from '../../src/war/squad.js';
 
 function game(o = {}) { const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, ...o }); step(G, {}); return G; }
 const put = (G, b, x, z) => { b.x = x; b.z = z; b.y = heightAt(G.w, x, z); b.vx = b.vz = 0; };
@@ -20,7 +21,7 @@ test('置く: 分隊ポイントが 200 ないと置けない・置くと 200 �
   ok(r && rallyOf(S, me.team, me.squad) === r, '置けた');
   eq(S.m.sqp[key], 50, '200 減る');
   ok(Math.abs(r.y - heightAt(G.w, r.x, r.z)) < 0.5, '地面の上');
-  const m2 = S.actors.find(b => b.team === me.team && b.squad === me.squad && b.sqIdx === 1);
+  const m2 = S.actors.find(b => b.team === me.team && b.squad === me.squad && !isLead(S, b));
   S.m.sqp[key] = 900;
   ok(!placeRally(S, G.w, m2, []), '分隊長でないと置けない');
   // 置き直すと前の物は消える（分隊に1つ）
@@ -110,7 +111,7 @@ test('撃つ: 敵の弾が当たると集合地点で止まって壊れていく
 test('ボットの分隊長: 分隊ポイントがたまると、目標の手前に集合地点を置く', () => {
   const G = game({ bots: true, per: 8 }), S = G.S;
   for (let i = 0; i < 30; i++) step(G, {});
-  const L = S.actors.find(a => a.ai && a.sqIdx === 0 && a.team === 1);
+  const L = S.actors.find(a => a.ai && isLead(S, a) && a.team === 1);
   const key = L.team + ':' + L.squad;
   S.m.sqp = { [key]: 400 };
   let placed = null;

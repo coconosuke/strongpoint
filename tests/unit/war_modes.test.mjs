@@ -9,7 +9,7 @@ const inp = (a, o = {}) => ({ [a.id]: Object.assign({ mx: 0, mz: 0, yaw: a.yaw, 
 const me = (cls = 'assault') => [{ pid: 0, name: 'me', team: 0, cls }];
 
 test('war modes: 兵科の装備（体力・ヘルメット・包帯・銃は兵科の中から）', () => {
-  ok(CLASS_LIST.length === 6 && CLASS_LIST[0] === 'leader', '兵科は6つ（分隊長から）');
+  ok(CLASS_LIST.length === 5 && CLASS_LIST[0] === 'assault' && !CLASS_LIST.includes('leader') && !CLASSES.leader, '兵科は5つ（突撃から。分隊長は兵科ではない）');
   for (const id of CLASS_LIST) {
     const L = classLoadout(id), C = CLASSES[id];
     ok(classGuns(id).includes(L.primary.id), `${id}: 主の銃 ${L.primary.id}`);
@@ -20,14 +20,17 @@ test('war modes: 兵科の装備（体力・ヘルメット・包帯・銃は兵
   ok(classLoadout('assault', 'akm').primary.id === 'akm' && classLoadout('assault', 'at308').primary.id !== 'at308', '兵科にない銃は選べない');
 });
 
-test('war modes: 出撃の画面から始まる（人は場所を選んでから出る・ボットは兵科ごと・分隊長は分隊の1人目）', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'small', seed: 4, roster: me('leader'), predeploy: true });
+test('war modes: 出撃の画面から始まる（人は場所を選んでから出る・ボットは兵科ごと・分隊長の役職は各分隊に1人）', () => {
+  const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'small', seed: 4, roster: me('assault'), predeploy: true });
   const S = G.S, p = S.actors[0];
   ok(!p.alive && p.deployed === false, '始めは出ていない');
   for (let i = 0; i < 60; i++) step(G, {});
   ok(!p.alive, '選ぶまで出ない');
   const bots = S.actors.filter(a => a.ai);
-  ok(bots.every(a => (a.sqIdx === 0) === (a.warCls === 'leader')), '分隊長は分隊の1人目だけ');
+  ok(!S.actors.some(a => a.warCls === 'leader'), '分隊長の兵科はいない');
+  const sq = new Map(); for (const a of S.actors) { const k = a.team + ':' + a.squad; if (!sq.has(k)) sq.set(k, []); sq.get(k).push(a); }
+  ok(sq.size === 4 && Object.keys(S.m.lead).length === 4, '4分隊');
+  for (const [k, L] of sq) { const h = L.filter(a => a.id === S.m.lead[k].id); ok(h.length === 1 && h[0].sqIdx === 0, `分隊 ${k} の分隊長は1人・始めは1人目`); }
   ok(new Set(bots.map(a => a.warCls)).size >= 5, '兵科がばらける ' + [...new Set(bots.map(a => a.warCls))].join(','));
   const t0 = S.m.tickets[0];
   step(G, { [p.id]: { act: [{ a: 'warDeploy', at: 'hq', cls: 'support', gun: 'rpk' }] } });

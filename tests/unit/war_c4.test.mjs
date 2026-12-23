@@ -9,7 +9,7 @@ import { eyeOf } from '../../src/engine/combat.js';
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 
 test('副の道具: 衛生と工兵のほかは C4 ×4（既定。工兵は対戦車地雷が既定で C4 も選べる）。「なし」も選べる', () => {
-  for (const c of ['leader', 'assault', 'support', 'recon']) { const g = classLoadout(c).gear.find(x => x[0] === 'c4'); ok(g && g[1] === 4, c); }
+  for (const c of ['assault', 'support', 'recon']) { const g = classLoadout(c).gear.find(x => x[0] === 'c4'); ok(g && g[1] === 4, c); }
   { const g = classLoadout('engineer', null, null, null, 'c4').gear.find(x => x[0] === 'c4'); ok(g && g[1] === 4, '工兵も C4 を選べる'); }
   ok(!classLoadout('medic').gear.some(x => x[0] === 'c4'), '衛生は医療キット');
   ok(!classLoadout('assault', null, null, null, 'none').gear.some(x => x[0] === 'c4'), 'なし');

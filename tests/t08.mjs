@@ -229,7 +229,7 @@ try {
     checks['本人の指定と分隊表示'] = await page.evaluate(id => {
       const { p, S } = window.__app.game, key = p.team + ':' + p.squad;
       const order = S.m.sqOrder?.[key];
-      return p.sqIdx === 0 && S.m.sqGoal[key] === id && order?.f === id && order.by === p.id &&
+      return S.m.lead[key].id === p.id && S.m.sqGoal[key] === id && order?.f === id && order.by === p.id &&
         !!document.querySelector('#hud .hud-vitals .sqp.on');
     }, flag);
     await up(ads);

@@ -1,4 +1,4 @@
-// タイトルとメニューの背景: 射撃場の谷の草地に立つ分隊（分隊長・突撃・衛生・援護）を、ゆっくり回るカメラで写す。
+// タイトルとメニューの背景: 射撃場の谷の草地に立つ分隊（先頭が分隊長）を、ゆっくり回るカメラで写す。
 // 世界は射撃場（小さく、すぐ作れる。射撃場を選んだときにもそのまま使う）
 import { createGame, step } from '../engine/engine.js';
 import { ActorView } from '../render/actors.js';
@@ -11,7 +11,7 @@ import { makeInventory, makeArmor } from '../engine/actor.js';
 const DEG = Math.PI / 180;
 // 分隊の並び（場所・向き・姿勢・兵科・銃）
 const POSE = [
-  { dx: 0, dz: 0, yaw: 0.25, stance: 0, cls: 'leader', gun: 'hk416' },
+  { dx: 0, dz: 0, yaw: 0.25, stance: 0, cls: 'assault', gun: 'hk416' },
   { dx: -1.6, dz: 1.3, yaw: 0.55, stance: 1, cls: 'assault', gun: 'm4a1' },
   { dx: 1.7, dz: 1.1, yaw: -0.1, stance: 0, cls: 'support', gun: 'rpk' },
   { dx: 0.4, dz: 2.6, yaw: 0.9, stance: 0, cls: 'medic', gun: 'mp7' },

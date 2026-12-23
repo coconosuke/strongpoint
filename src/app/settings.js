@@ -1,6 +1,7 @@
 // 設定の既定値と保存。sv: 設定の形の版（形を変えたら上げて、古い値を直す）
 import { load, save } from './save.js';
 import { LOADOUTS, PVP_LOADOUTS } from '../engine/data/npc.js';
+import { migrateWar } from '../war/classes.js';
 
 export const DEFAULTS = {
   sv: 2,
@@ -72,7 +73,13 @@ export function vfovOf(hfovDeg) { return 2 * Math.atan(Math.tan((hfovDeg || 82) 
 
 // 名前（オンラインと結果に出る）
 export const DEFAULT_PROFILE = { name: 'リード' };
-export function loadProfile() { const p = { ...DEFAULT_PROFILE, ...(load('profile', {}) || {}) }; if (p.name === 'あなた') p.name = DEFAULT_PROFILE.name; return p; }
+// 起動の時と引き継ぎコードを読み込んだ時の両方で通る。前の版の兵科の保存はここで直して、その場で保存する
+export function loadProfile() {
+  const p = { ...DEFAULT_PROFILE, ...(load('profile', {}) || {}) };
+  if (p.name === 'あなた') p.name = DEFAULT_PROFILE.name;
+  if (migrateWar(p.war)) saveProfile(p);
+  return p;
+}
 export function saveProfile(p) { save('profile', p); }
 
 // 装備（自分とAI隊員4人、対戦の陣営ごと）

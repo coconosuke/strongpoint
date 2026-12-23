@@ -13,6 +13,7 @@ import { baseInput, pushAct, steerToward, turnToward, trigger, SKILL, angDiff, y
 import { eyeAI } from '../engine/combat.js';
 import { curW, curWeapon, ammoCount } from '../engine/actor.js';
 import { CALLIN, callinOK } from './callin.js';
+import { isLead } from './squad.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
@@ -284,7 +285,7 @@ function think(S, w, a, dt, ctx) {
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   // 分隊長の要請（8 秒ごと。war/callin.js）
-  if (a.sqIdx === 0 && (S.t + a.id * 7) % SEC(S, 8) === 0) leaderCalls(S, w, a, inp, ctx);
+  if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
   if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 6))) { if (!tgt.alive || tgt.down) { ai.tgtPos = null; ai.tgtId = null; ai.flank = null; } ai.tgt = null; tgt = null; }
   const [, rEff, rMax] = rangeOf(a);

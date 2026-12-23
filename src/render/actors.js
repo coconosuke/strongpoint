@@ -32,6 +32,7 @@ export class ActorView {
     this.list = []; // このこまに描く人
     this.items = [];
     this.hidden = new Set(); // 一人称で自分は描かない
+    this.leads = new Set(); // 今の分隊長の番号（war/squad.js。prepare で毎こま写す）
     // 一人称で見える自分の体（12-04 03:43「歩兵の時の自分の体がみえる仕様」）: { id, hide: 隠す骨の番号, cam: 目の位置, back, up, noGun }。
     //  頭（と首）は目の中に入るので消す。手と銃は一人称の腕（viewmodel）が描くので、歩兵の時は腕も消す。
     //  歩兵: 下を狙うと体は前へ曲がり目が 0.5m ほど前へ出るので、見える体は上下の向きを up までにして（背すじが立つ）、
@@ -51,14 +52,15 @@ export class ActorView {
   }
   look(a) {
     let L = this.looks.get(a.id);
-    if (L && L.v === a._lookV && L.cls === a.warCls) return L;
+    const lead = a.asLead ?? this.leads.has(a.id); // asLead: 出撃の画面の見本の人（分隊に入っていない）
+    if (L && L.v === a._lookV && L.cls === a.warCls && L.lead === lead) return L;
     const ar = a.armor || {};
     const kind = a.kind === 'bot' ? 'sus' : a.kind;
     const o = { seed: a.look && a.look.seed || a.id * 977, kind: a.kind === 'swat' || (a.kind === 'bot' && a.team === 0) ? 'swat' : kind, armor: ar.vest || 'none', helmet: ar.helmet || 'none', head: ar.head || 'none', prof: a.ai && a.ai.prof, pro: a.ai && a.ai.prof === 'pro' };
     if (a.pvpSide === 'sus') { o.kind = 'sus'; o.armor = a.pvpArmor === 'light' ? 'none' : 'vestSus'; o.pro = a.pvpArmor === 'heavy'; o.helmet = a.pvpArmor === 'heavy' ? 'helmet' : 'none'; }
     if (a.pvpSide === 'swat') { o.kind = 'swat'; o.armor = 'heavy'; o.helmet = a.pvpArmor === 'light' ? 'none' : 'helmet'; }
     // 大規模戦の兵士: 陣営で服の色が違う（味方側 オリーブ・相手側 砂色）。目出し帽なし
-    if (a.kind === 'soldier') { const t = a.team === 1; Object.assign(o, { kind: 'swat', war: true, cls: a.warCls || null, armor: 'heavy', helmet: a.warCls === 'recon' ? 'none' : 'helmet', uniform: t ? '#857350' : '#4f5739', gearCol: t ? '#6b5d42' : '#3f4631', helmetCol: t ? '#77684a' : '#4a5036' }); }
+    if (a.kind === 'soldier') { const t = a.team === 1; Object.assign(o, { kind: 'swat', war: true, cls: a.warCls || null, lead, armor: 'heavy', helmet: a.warCls === 'recon' ? 'none' : 'helmet', uniform: t ? '#857350' : '#4f5739', gearCol: t ? '#6b5d42' : '#3f4631', helmetCol: t ? '#77684a' : '#4a5036' }); }
     // 自分で作った見た目（メニューの LOADOUT。profile.me → 名簿 → a.me）
     if (a.me) o.me = a.me;
     if (a.lookBare) o.helmet = 'none';
@@ -68,7 +70,7 @@ export class ActorView {
     // 遠くの形（22m より先と影。people.js の lod）
     const far = personMeshData(lk, 1);
     if (!this.people.has(far.key)) this.people.set(far.key, vaoSkin(this.gl, far.d.v, far.d.i));
-    L = { v: a._lookV, cls: a.warCls, key, keyF: far.key, pal: lk.pal, s: (a.h || 1.8) / 1.8 };
+    L = { v: a._lookV, cls: a.warCls, lead, key, keyF: far.key, pal: lk.pal, s: (a.h || 1.8) / 1.8 };
     this.looks.set(a.id, L);
     return L;
   }
@@ -130,6 +132,7 @@ export class ActorView {
   // 姿勢を作らず描かない（人が多いと、1こまごとの姿勢の計算と描く数が重い）
   prepare(S, w, opts = {}) {
     this.list.length = 0;
+    this.leads.clear(); if (S.war && S.m.lead) for (const k in S.m.lead) this.leads.add(S.m.lead[k].id);
     const C = opts.cull, sy = C ? Math.sin(C.yaw) : 0, cy = C ? Math.cos(C.yaw) : 0;
     const M = this._mats || (this._mats = new Map());
     if (M.size > S.actors.length * 2 + 16) M.clear();

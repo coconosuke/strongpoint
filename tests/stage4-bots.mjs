@@ -2,6 +2,7 @@
 // 合格条件はない。同じ試験で別の版を測れるよう、--src に別の作業ツリーを渡せる（読むのは src/ だけ）。
 //   node tests/stage4-bots.mjs                         全条件（64人・128人 × シード5種、各600秒）
 //   node tests/stage4-bots.mjs --src ../old --jobs 2   別の版を2並列で
+//   node tests/stage4-bots.mjs --swap                  東西の陣地を入れ替えて（チーム0が東）
 //   node tests/stage4-bots.mjs --one medium 7 36000    1条件だけ（標準出力に JSON）
 import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -12,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 
 const here = path.resolve(import.meta.dirname, '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i < 0 ? d : process.argv[i + 1]; };
-const src = path.resolve(arg('--src', here));
+const src = path.resolve(arg('--src', here)), swap = process.argv.includes('--swap');
 export const SEEDS = [7, 3, 11, 19, 29];
 export const SIZES = { medium: 64, large: 128 };
 const STEPS = 36000, WINDOW = 7200;
@@ -32,13 +33,18 @@ async function observe(size, seed, steps) {
   const { createGame, step } = await load('src/engine/engine.js');
   const { ammoCount } = await load('src/engine/actor.js');
   const { VERSION, COMPAT } = await load('src/engine/data/version.js');
-  const G = createGame({ mode: 'war', map: 'riverbend', wmode: 'conquest', size, seed, roster: [] }), S = G.S;
+  const make = () => createGame({ mode: 'war', map: 'riverbend', wmode: 'conquest', size, seed, roster: [] });
+  // 地図は試合で共有しているので、本陣の並びを入れ替えてから作り直すと、東西が入れ替わる（ゲームのコードは変えない）
+  if (swap) make().w.areas[size].hq.reverse();
+  const G = make(), S = G.S;
   if (S.dt !== 1 / 60 || S.actors.some(a => a.pid != null)) throw Error('条件が違う');
   const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
-  const out = { version: VERSION, compat: COMPAT, size, seed, players: S.actors.length, steps: 0, classes: {}, leaders: {}, total: {}, byClass: {}, byGun: {}, side: {}, dead: {}, down: { n: 0, by: {}, end: {}, wait: { revive: [], bleed: [], finish: [] }, medic: 0, other: 0 },
+  const out = { version: VERSION, compat: COMPAT, size, seed, swap, players: S.actors.length, steps: 0, classes: {}, leaders: {}, total: {}, byClass: {}, byGun: {}, side: {}, dead: {}, down: { n: 0, by: {}, end: {}, wait: { revive: [], bleed: [], finish: [] }, medic: 0, other: 0 },
     injury: { alive: 0, leg: 0, arm: 0, bleed: 0, any: 0 }, supply: { n: 0, items: {}, near: 0, still: 0, dry: 0 }, reload: { tac: 0, fast: 0, shell: 0, consol: 0, dropLive: 0, dropEmpty: 0 },
     leader: { alive: 0, down: 0, dead: 0, rally: 0, call: {}, order: 0, heal: 0 }, trace: {}, end: null, ms: 0 };
-  for (const a of S.actors) { inc(out.classes, a.warCls); if (a.sqIdx === 0) inc(out.leaders, a.warCls); }
+  // 分隊長: 0.1.136 からは役職の持ち主。前の版は分隊の1人目
+  const lead = a => S.m.lead ? S.m.lead[a.team + ':' + a.squad]?.id === a.id : a.sqIdx === 0;
+  for (const a of S.actors) { inc(out.classes, a.warCls); if (lead(a)) inc(out.leaders, a.warCls); }
   const T = out.total, was = new Map(), downAt = new Map(), lives = new Map();
   const cell = (o, k, w) => o[k] || (o[k] = { steps: 0, dry: 0, toDry: 0, spare0: w ? w.spare0 : 0, win: [] });
   const rounds = w => { if (!w) return 0; const [m, r] = ammoCount(w); return m + r; };
@@ -71,7 +77,7 @@ async function observe(size, seed, steps) {
     for (let j = 0; j < S.actors.length; j++) {
       const a = S.actors[j];
       if (!a.ai) continue;
-      if (a.sqIdx === 0) out.leader[a.alive ? a.down ? 'down' : 'alive' : 'dead']++;
+      if (lead(a)) out.leader[a.alive ? a.down ? 'down' : 'alive' : 'dead']++;
       const w0 = a.inv.w[0], w1 = a.inv.w[1];
       if (dry[j] && a.ai.dryT == null && !got.has(a.id) && a.alive && rounds(w0) > 0) out.supply.dry++;
       if (!a.alive || a.down || !a.deployed) { was.delete(a.id); continue; }
@@ -119,11 +125,11 @@ if (one > 0) {
   // 重い条件から始めて、並列でも終わりをそろえる
   jobs.sort((a, b) => SIZES[b[0]] - SIZES[a[0]]);
   let commit = null; try { commit = execFileSync('git', ['-C', src, 'describe', '--always', '--dirty'], { encoding: 'utf8' }).trim(); } catch { /* 取り出した作業ツリーでなければ空 */ }
-  const report = { src: commit || path.basename(src), node: process.version, cpu: os.cpus()[0].model, start: new Date().toISOString(), steps, rows: [] };
+  const report = { src: commit || path.basename(src), node: process.version, cpu: os.cpus()[0].model, start: new Date().toISOString(), steps, swap, rows: [] };
   const save = () => { report.rows.sort((a, b) => a.players - b.players || SEEDS.indexOf(a.seed) - SEEDS.indexOf(b.seed)); fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report)); };
   const run = () => new Promise((done, fail) => {
     const j = jobs.shift(); if (!j) return done();
-    execFile(process.execPath, [import.meta.filename, '--src', src, '--one', ...j.map(String), String(steps)], { maxBuffer: 1 << 28 }, (err, txt) => {
+    execFile(process.execPath, [import.meta.filename, '--src', src, '--one', ...j.map(String), String(steps), ...(swap ? ['--swap'] : [])], { maxBuffer: 1 << 28 }, (err, txt) => {
       if (err) return fail(err);
       const r = JSON.parse(txt); report.rows.push(r); save();
       console.log(r.size, r.seed, r.steps, 'ステップ', (r.ms / 1000).toFixed(0) + '秒', '弾切れ', r.total.toDry || 0, 'ダウン', r.down.n, '蘇生', r.down.end.revive || 0, r.trace[36000] || r.trace[600]);

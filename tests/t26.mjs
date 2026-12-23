@@ -92,7 +92,7 @@ function observe() {
         hp: h.info.vitals.querySelector('.hp b'), points: h.info.vitals.querySelector('.sqp b'),
         ammo: h.info.ammo.querySelector('.cnt'), mode: h.info.ammo.querySelector('.mode') };
       for (const id of ['fire', 'ads', 'reload', 'comm', 'nade', 'heal', 'gad', 'spot', 'wpn1', 'wpn2']) required[id] = h.btn[id];
-      if (p.sqIdx === 0) required.call = h.btn.call;
+      if (g.S.m.lead?.[p.team + ':' + p.squad]?.id === p.id) required.call = h.btn.call;
       for (const id of ['fireL', 'crouch', 'vault', 'melee', 'leanL', 'leanR', 'fmode', 'light', 'pause', 'rally'])
         required[id] = h.btn[id];
       for (const id of ['nade', 'heal', 'gad']) required[id + '.count'] = h.btn[id].querySelector('.ct');

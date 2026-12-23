@@ -236,3 +236,5 @@ export const ITEM_ICONS = {
   apmine: shift(GAD_ICON.apmine, 0, -0.5),
   atmine: shift(GAD_ICON.atmine, 0, 1),
 };
+// 分隊長の印（兵科ではなく役職なので、分隊の欄で兵科の絵の上に重ねて出す）
+export const leadIcon = '<svg class="ldm" viewBox="3 4.5 18 15" role="img" aria-label="分隊長"><path d="M4 18h16M6 18l-1-9 4 3 3-6 3 6 4-3-1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';

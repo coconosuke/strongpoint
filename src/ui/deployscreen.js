@@ -1,15 +1,15 @@
 // 大規模戦の出撃の画面
 // 上の帯（マップ・モード・人数・点）、地図（範囲・拠点・本陣・分隊の仲間。出撃の場所を押して選ぶ）、左に分隊の欄、
-// 下に兵科6つ、左下に LOADOUT（銃を選ぶ）、右下に DEPLOY（数秒待つ。先に押すと時間が来たら出る）。
+// 下に兵科5つ、左下に LOADOUT（銃を選ぶ）、右下に DEPLOY（数秒待つ。先に押すと時間が来たら出る）。
 // ボタンは HUD と同じ data-btn（押した瞬間に game.js へ届く）: dsel（場所）・dcls（兵科）・dlo（装備の板）・dgun・dsec・dgo・pause
 import { drawWarMarks, WAR_PX } from './warplan.js';
 import { TC, tcA } from './teamcol.js';
+import { leadIcon } from './icons.js';
 import { esc } from './widgets.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 // 兵科の印（小さな絵。独自の形）
 const CLS_ICON = {
-  leader: '<path d="M4 18h16M6 18l-1-9 4 3 3-6 3 6 4-3-1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
   assault: '<path d="M3 13h13l2-2h3v3h-3l-1 1H9l-2 4H5l1-4H3z" fill="currentColor"/>',
   medic: '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z" fill="currentColor"/>',
   engineer: '<path d="M14 3l-2 4 2 2 4-2 1 1-3 5-3-1-6 7-3-3 7-6-1-3 5-3z" fill="currentColor"/>',
@@ -90,12 +90,12 @@ export class DeployScreen {
       C.top = k1;
       this.top.innerHTML = `<div class="dps-t"><b>${esc(d.title)}</b><span>${esc(d.mode)}</span></div><div class="dps-score">${d.scoreHtml}</div>${d.board ? '<div class="dps-sb" data-btn="board" role="button" aria-label="スコア表">スコア</div>' : ''}<div class="dps-menu" data-btn="pause" role="button" aria-label="メニュー"><i></i><i></i><i></i></div>`;
     }
-    const k2 = d.squad.name + '|' + d.squad.list.map(m => m.name + m.cls + m.st).join(',') + '|' + !!d.noSquad;
+    const k2 = d.squad.name + '|' + d.squad.list.map(m => m.name + m.cls + (m.lead ? 'L' : '') + m.st).join(',') + '|' + !!d.noSquad;
     if (C.sq !== k2) {
       C.sq = k2;
       this.sq.style.display = d.noSquad ? 'none' : '';
       this.sq.innerHTML = `<div class="dps-h"><span>SQUAD</span><b>${esc(d.squad.name)}</b><em>${d.squad.list.filter(m => m.st !== 'dead').length}/${d.squad.list.length}</em></div>` +
-        d.squad.list.map(m => `<div class="dps-m ${m.st}${m.me ? ' me' : ''}"><i>${clsIcon(m.cls)}</i><span>${esc(m.name)}</span><small>${m.st === 'dead' ? 'KIA' : m.st === 'down' ? 'DOWN' : m.st === 'wait' ? 'READY' : ''}</small></div>`).join('');
+        d.squad.list.map(m => `<div class="dps-m ${m.st}${m.me ? ' me' : ''}"><i${m.lead ? ' class="dps-ld"' : ''}>${m.lead ? leadIcon : ''}${clsIcon(m.cls)}</i><span>${esc(m.name)}</span><small>${m.st === 'dead' ? 'KIA' : m.st === 'down' ? 'DOWN' : m.st === 'wait' ? 'READY' : ''}</small></div>`).join('');
     }
     const k3 = d.cls + '|' + d.lo + '|' + d.gun + '|' + d.sec + '|' + d.classes.map(c => c.ok ? 1 : 0).join('') + '|' + (d.att || []).map(r => r.sel).join(',') + '|' + (d.att2 || []).map(r => r.sel).join(',') + '|' + d.loTab + '|' + (d.gad ? d.gad.sel : '') + '|' + (d.mel ? d.mel.sel : '') + '|' + d.classes.map(c => c.long).join(',') + '|' + (d.attF || '');
     if (C.card !== k3) {

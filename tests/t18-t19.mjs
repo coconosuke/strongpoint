@@ -149,8 +149,9 @@ async function measure({ size, icon }) {
   g._events([{ e: 'sqp', team: p.team, sq: p.squad, n: 50, pts: 50 }]);
   checkPoints('resync', 0);
   for (const n of [9, 99, 999, 9999, 99999, 999999, 9999999, 99999999]) checkPoints(String(n), n);
-  p.sqIdx = 1; checkPoints('nonleader', 250, 0, false);
-  p.sqIdx = 0; checkPoints('leader', 250);
+  // 役職を外すと要請のボタンが消える（分隊ポイントは分隊員にも出たまま）。戻すと出る
+  m.lead[key].id = -1; checkPoints('nonleader', 250, 0, false);
+  m.lead[key].id = p.id; checkPoints('leader', 250);
   const mode = m.mode, menus = {};
   function checkMenu(expected) {
     g._callMenu({ pid: null, x: 218, y: 90 });

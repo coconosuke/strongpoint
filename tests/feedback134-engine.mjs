@@ -81,4 +81,4 @@ for (const key of Object.keys(builders)) {
 }
 console.log('damage',report.damage.length,report.damage.filter(x=>!x.ok).length,'network',report.network.length,report.errors.length);
 fs.writeFileSync(path.join(dir,'results.json'),JSON.stringify(report,null,2));
-if(report.damage.length!==4224 || report.network.length!==96 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;
+if(report.damage.length!==3520 || report.network.length!==80 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;

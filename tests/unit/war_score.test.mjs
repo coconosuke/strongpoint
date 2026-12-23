@@ -76,9 +76,9 @@ test('拠点: 奪った時に範囲にいた側の全員へ 200（範囲の外�
 });
 
 test('分隊長の目標: 敵のいない向きで印 → 狙っている拠点が分隊の目標（ボットの指揮より優先）。分隊長でないと決められない', async () => {
-  const { goalOf } = await import('../../src/war/ai.js');
+  const { goalOf } = await import('../../src/war/ai.js'), { isLead } = await import('../../src/war/squad.js');
   const G = game({ bots: true, per: 4 }), S = G.S, me = S.actors[0];
-  ok(me.sqIdx === 0, '自分は分隊長');
+  ok(isLead(S, me), '自分は分隊長');
   for (const b of S.actors) if (b.team === 1) { b.alive = false; b.dead = true; }
   const key = me.team + ':' + me.squad;
   const want = S.m.flags.find(f => f.id !== S.m.sqGoal[key]) || S.m.flags[0];
@@ -94,7 +94,7 @@ test('分隊長の目標: 敵のいない向きで印 → 狙っている拠点�
   const mate = S.actors.find(b => b.team === me.team && b.squad === me.squad && b !== me && b.ai);
   ok(!mate || goalOf(S, mate) === want, '分隊のボットもそこへ');
   // 分隊長でない人
-  const m2 = S.actors.find(b => b.team === me.team && b.sqIdx === 1);
+  const m2 = S.actors.find(b => b.team === me.team && b.squad === me.squad && !isLead(S, b));
   const ev2 = []; m2.alive = true; m2.down = false; m2.spotT = -1e9; m2.yaw = me.yaw;
   spotEnemy(S, G.w, m2, ev2);
   ok(!ev2.some(e => e.e === 'order'), '分隊長でないと決められない');

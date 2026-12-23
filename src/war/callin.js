@@ -12,6 +12,7 @@ import { heightAt, raycast } from './world.js';
 import { M } from '../engine/data/materials.js';
 import { AMMOBOX, AIDBOX } from '../engine/ammobox.js';
 import { spawnAir } from './air.js';
+import { leadAct } from './squad.js';
 
 export const CALLIN = {
   sandbag: { name: '土のう', cost: 100, build: true, modes: ['conquest', 'domination'] },
@@ -34,11 +35,11 @@ export function aimPoint(S, w, a, eye, max = 250) {
 }
 
 // 要請する（分隊長だけ）。tgt: 照準の先 [x,y,z]（建てる物は使わない）。pl: 建てる物の置き場所と向き（下の buildSpec）。戻り値: 理由（できなかった時）か null
-export function callIn(S, w, a, k, tgt, ev, pl) {
+export function callIn(S, w, a, k, tgt, ev, pl, lg = null) {
   const m = S.m, C = CALLIN[k], key = a.team + ':' + a.squad, P = m.sqp || (m.sqp = {});
   const no = (why) => { ev.push({ e: 'callin', k: 'no', what: k, why, by: a.id, team: a.team }); return why; };
   if (!C || !callinOK(S, k)) return no('mode');
-  if (!a.alive || a.down || a.sqIdx !== 0 || a.veh) return no('who');
+  if (!a.alive || a.down || !leadAct(S, a, lg) || a.veh) return no('who');
   if ((P[key] || 0) < C.cost) return no('pts');
   if (k === 'bomb') { const cd = m.bombCd || (m.bombCd = [0, 0]); if (cd[a.team] > S.t) return no('cool'); }
   if (C.sqCool) { const sc = m.sqCd || (m.sqCd = {}); if ((sc[key + k] || 0) > S.t) return no('cool'); }

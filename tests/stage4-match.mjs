@@ -3,6 +3,7 @@
 //   node tests/stage4-match.mjs --sizes large --seeds 7,3,11 --minutes 60 128人
 //   node tests/stage4-match.mjs --src ../old --minutes 10                 別の作業ツリーを測る（読むのは src/ だけ）
 // tests/baselines/S4-0.1.134/measure.patch を当てた作業ツリーでは、環境変数で条件を変えられる:
+//   node tests/stage4-match.mjs --swap                                 東西の陣地を入れ替えて（チーム0が東。パッチは要らない）
 //   HX=0 今のまま／1 頭が決め手ならダウンせず死亡／2 どの弾でも頭1発／3 小銃より強い弾は頭1発・拳銃弾は 1 と同じ
 //   SWAP=1 東西の陣地を入れ替える／HQS=-20 本陣を両方 20m 西へずらす
 import { execFile } from 'node:child_process';
@@ -14,7 +15,8 @@ import { pathToFileURL } from 'node:url';
 const here = path.resolve(import.meta.dirname, '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i < 0 ? d : process.argv[i + 1]; };
 const src = path.resolve(arg('--src', here)), minutes = +arg('--minutes', 10);
-const cond = { HX: process.env.HX || '0', SWAP: process.env.SWAP || '0', HQS: process.env.HQS || '0' };
+const swap = process.argv.includes('--swap');
+const cond = { HX: process.env.HX || '0', SWAP: swap ? '1' : process.env.SWAP || '0', HQS: process.env.HQS || '0' };
 const BANDS = [20, 50, 100, 200, Infinity];
 const PART = { head: 'head', neck: 'neck', arm: 'limb', leg: 'limb' };
 
@@ -24,7 +26,9 @@ async function observe(size, seed) {
   const { WEAPONS } = await load('src/engine/data/weapons.js');
   const { VERSION } = await load('src/engine/data/version.js');
   const kind = id => { const W = WEAPONS[id] || {}; return W.mount ? 'mount' : W.cat === 'rifle' ? 'rifle ' + W.cal : W.cat || '-'; };
-  const G = createGame({ mode: 'war', map: 'riverbend', wmode: 'conquest', size, seed, roster: [] }), S = G.S, m = S.m;
+  const make = () => createGame({ mode: 'war', map: 'riverbend', wmode: 'conquest', size, seed, roster: [] });
+  if (swap) make().w.areas[size].hq.reverse(); // 地図は試合で共有している。本陣の並びを入れ替えてから作り直す
+  const G = make(), S = G.S, m = S.m;
   const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
   const out = { version: VERSION, ...cond, size, seed, tickets0: m.tickets0, flags: m.flags.length, hq: m.hq.map(p => p.slice()), minute: [], first: {}, flag: 0, spawn: [0, 0], down: 0, revive: 0, bleedOut: 0, finish: 0, direct: {}, kills: 0,
     noMajority: 0, noMajorityMax: 0, lead: 0, hits: {}, end: { n: 0, head: 0, oneShot: 0, steps: [], shots: [] } };
@@ -72,7 +76,7 @@ else {
   const report = { ...cond, minutes, node: process.version, cpu: os.cpus()[0].model, start: new Date().toISOString(), rows: [] };
   const run = () => new Promise((done, fail) => {
     const j = jobs.shift(); if (!j) return done();
-    execFile(process.execPath, [import.meta.filename, '--src', src, '--minutes', String(minutes), '--one', ...j], { maxBuffer: 1 << 28 }, (err, txt) => {
+    execFile(process.execPath, [import.meta.filename, '--src', src, '--minutes', String(minutes), ...(swap ? ['--swap'] : []), '--one', ...j], { maxBuffer: 1 << 28 }, (err, txt) => {
       if (err) return fail(err);
       const r = JSON.parse(txt); report.rows.push(r); fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(report));
       console.log(r.size, r.seed, r.minutes + '分', r.over ? 'チーム' + r.winner + 'の勝ち' : '途中まで', '残り', r.left.join('/'), '拠点の変化', r.flag, '首位の交代', r.lead, 'ダウン', r.down, '蘇生', r.revive, (r.ms / 1000).toFixed(0) + '秒');

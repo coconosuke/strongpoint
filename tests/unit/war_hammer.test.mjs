@@ -1,4 +1,4 @@
-// 大ハンマー（分隊長・突撃・偵察）: 振って壁に穴（レンガ・木 2 回、コンクリート 4 回）・近くの敵は 1 回で倒れる
+// 大ハンマー（突撃・偵察）: 振って壁に穴（レンガ・木 2 回、コンクリート 4 回）・近くの敵は 1 回で倒れる
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { classLoadout } from '../../src/war/classes.js';
@@ -14,8 +14,8 @@ function hold(G, me) {
 }
 function swing(G, me) { step(G, { [me.id]: idle(me, { fire: true }) }); for (let i = 0; i < Math.round(1.0 / G.S.dt); i++) step(G, { [me.id]: idle(me) }); }
 
-test('大ハンマーは分隊長・突撃・偵察が持つ', () => {
-  for (const c of ['leader', 'assault', 'recon']) ok(classLoadout(c).gear.some(g => g[0] === 'hammer'), c);
+test('大ハンマーは突撃・偵察が持つ', () => {
+  for (const c of ['assault', 'recon']) ok(classLoadout(c).gear.some(g => g[0] === 'hammer'), c);
   for (const c of ['medic', 'support', 'engineer']) ok(!classLoadout(c).gear.some(g => g[0] === 'hammer'), c + ' は持たない');
 });
 

@@ -15,6 +15,7 @@ import { groundAt, pushOut } from '../world.js';
 import { heightAt, groundAt as wGround, ceilAt as wCeil } from '../../war/world.js';
 import { warThink, warPrep, botSpawnPoint, goalOf, SQUAD } from '../../war/ai.js';
 import { CLASSES, classLoadout, classGuns } from '../../war/classes.js';
+import { setLead, isLead, leadAct, leadLo } from '../../war/squad.js';
 import { hrand } from '../rng.js';
 import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
@@ -87,11 +88,10 @@ export const RESPAWN_T = 7;
 export const respawnT = (m) => (WAR_MODES[m.mode] || WAR_MODES.conquest).respawn;
 export const modeName = (m) => (WAR_MODES[m.mode] || WAR_MODES.conquest).en;
 
-// ボットの兵科（分隊の1人目は分隊長。ほかは重みつき）
+// ボットの兵科（重みつきの抽選。分隊長になる 1 人目も同じ）
 const BOT_CLS = [['assault', 34], ['medic', 20], ['support', 14], ['engineer', 16], ['recon', 16]];
 const SKILLS = ['bot1', 'bot2', 'bot2', 'bot2', 'bot3'];
 function botClass(S, t, k) {
-  if (k % SQUAD === 0) return 'leader';
   const tot = BOT_CLS.reduce((s, x) => s + x[1], 0);
   let r = hrand(S.seed + t * 7, k, 63) * tot;
   for (const [c, wgt] of BOT_CLS) { r -= wgt; if (r <= 0) return c; }
@@ -225,15 +225,15 @@ export function deployLost(S, a, at) {
   const f = S.m.flags.find(q => q.id === at);
   return f && !canSpawnAt(S, f, a.team) ? 'flag' : null;
 }
-// 兵科を選べるか（分隊長は分隊の1人目だけ）
 const m0over = (S) => !!(S.m && S.m.over);
-export function canPick(a, cls) { return !!CLASSES[cls] && (cls !== 'leader' || a.sqIdx === 0); }
+// 兵科を選べるか（前の版の「分隊長」など、ない兵科は選べない）
+export function canPick(a, cls) { return Object.hasOwn(CLASSES, cls); }
 
-// 兵科と銃を決める（次の出撃から）
-function setClass(a, cls, gun, sec, att, gad, mel) {
+// 兵科と銃を決める（次の出撃から）。分隊長には双眼鏡が付く
+function setClass(S, a, cls, gun, sec, att, gad, mel) {
   if (!canPick(a, cls)) cls = 'assault';
   a.warCls = cls;
-  a.warLo = classLoadout(cls, gun, sec, att, gad, mel);
+  a.warLo = leadLo(S, a, classLoadout(cls, gun, sec, att, gad, mel));
 }
 
 // 出撃し直す（at: 'hq' か拠点の id。ドミネーション・TDM は出撃の場所から）
@@ -274,12 +274,12 @@ function redeploy(S, w, a, at, ev) {
 // 印: S.m.spots = [{ id, team, sq, by, until }]。チームのボットも場所を知る（ai の intel）
 export const SPOT_T = 7;
 // 分隊長の目標
-// 印の向きに敵がいなければ、狙っている向きの拠点（左右 6° か、拠点の範囲が見える角度の内）を分隊の目標にする。分隊長（分隊の1人目）だけ
+// 印の向きに敵がいなければ、狙っている向きの拠点（左右 6° か、拠点の範囲が見える角度の内）を分隊の目標にする。分隊長だけ
 // 分隊ポイント: 目標を中立に戻す・奪うと 1000、目標の範囲で敵を倒すと 50（分隊みんなで1つ）
 export const SQP = { obj: 1000, objKill: 50 };
-export function orderFlag(S, a, ev) {
+export function orderFlag(S, a, ev, lg = null) {
   const m = S.m;
-  if (a.sqIdx !== 0 || !m.flags || !m.flags.length || m.mode === 'range' || m.mode === 'tdm') return null;
+  if (!leadAct(S, a, lg) || !m.flags || !m.flags.length || m.mode === 'range' || m.mode === 'tdm') return null;
   let best = null, bk = 1;
   for (const f of m.flags) {
     const dx = f.x - a.x, dz = f.z - a.z, d = Math.hypot(dx, dz);
@@ -295,10 +295,10 @@ export function orderFlag(S, a, ev) {
   return best;
 }
 // 集合地点を置く（分隊長。分隊ポイント 200。立って地面の上。置き直すと前の物は消える）。置けない時は理由の出来事
-export function placeRally(S, w, a, ev) {
+export function placeRally(S, w, a, ev, lg = null) {
   const m = S.m, key = rallyKey(a.team, a.squad), P = m.sqp || (m.sqp = {});
   const no = (why) => { if (ev) ev.push({ e: 'rally', k: 'no', why, by: a.id, team: a.team, sq: a.squad }); return null; };
-  if (!a.alive || a.down || a.sqIdx !== 0 || m.mode === 'range' || m.mode === 'tdm') return no('who');
+  if (!a.alive || a.down || !leadAct(S, a, lg) || m.mode === 'range' || m.mode === 'tdm') return no('who');
   if ((P[key] || 0) < RALLY.cost) return no('pts');
   if (m.rallyCd && (m.rallyCd[key] || 0) > S.t) return no('cool');
   if (a.air || Math.abs(a.vy || 0) > 0.5 || a.climb) return no('ground');
@@ -348,7 +348,7 @@ export function spotEnemy(S, w, a, ev, o = {}) {
     if (!warLos(w, e[0], e[1], e[2], b.x, ty, b.z) || smokeBetween(S, e[0], e[1], e[2], b.x, ty, b.z) >= 0.6) continue;
     bc = c; best = b;
   }
-  if (!best) { if (o.noFlag) return null; const f = orderFlag(S, a, ev); if (!f && ev) ev.push({ e: 'spot', id: -1, by: a.id }); return null; }
+  if (!best) { if (o.noFlag) return null; const f = orderFlag(S, a, ev, o.lg); if (!f && ev) ev.push({ e: 'spot', id: -1, by: a.id }); return null; }
   const m = S.m, L = m.spots || (m.spots = []);
   const old = L.find(q => q.id === best.id && q.team === a.team);
   const until = S.t + Math.round(SPOT_T / S.dt);
@@ -447,13 +447,14 @@ export default {
       const name = r.name || `${squadName(sq, t)}${sqIdx + 1}`;
       const a = createActor(S, { kind: 'soldier', team: t, pid: r.pid ?? null, name, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: 100, lo: r.lo || classLoadout('assault'), h: 1.72 + hrand(S.seed, k * 3 + t, 81) * 0.16 });
       a.role = 'soldier'; a.oob = 0; a.squad = sq; a.sqIdx = sqIdx;
+      if (sqIdx === 0) setLead(S, a); // 始めの分隊長は分隊の 1 人目
       if (r.me) a.me = r.me;
       // 向き: 敵の本陣の方
       { const eh = S.m.hq[1 - t]; a.yaw = Math.atan2(eh[0] - a.x, eh[1] - a.z); }
-      if (r.lo) { a.warCls = r.cls || 'assault'; a.warLo = r.lo; }
+      if (r.lo) { a.warCls = canPick(a, r.cls) ? r.cls : 'assault'; a.warLo = r.lo; }
       // ボットの副の道具: クレイモア 4 割・対人地雷 3 割・C4 3 割（守る拠点に地雷を置く。C4 はまだ使わない）。工兵は対戦車地雷 6 割・クレイモア 2 割・C4 2 割
-      else if (isBot) { const c = botClass(S, t, k), r = hrand(S.seed, t * 100 + k, 91); setClass(a, c, botGun(S, c, t, k), null, null, c === 'engineer' ? (r < 0.6 ? 'atmine' : r < 0.8 ? 'clay' : 'c4') : r < 0.4 ? 'clay' : r < 0.7 ? 'apmine' : 'c4', ['knife', 'knife', 'machete', 'tomahawk', 'shovel', 'axe'][Math.floor(hrand(S.seed, t * 100 + k, 93) * 6)]); }
-      else setClass(a, r.cls || 'assault', r.gun, r.sec);
+      else if (isBot) { const c = botClass(S, t, k), r = hrand(S.seed, t * 100 + k, 91); setClass(S, a, c, botGun(S, c, t, k), null, null, c === 'engineer' ? (r < 0.6 ? 'atmine' : r < 0.8 ? 'clay' : 'c4') : r < 0.4 ? 'clay' : r < 0.7 ? 'apmine' : 'c4', ['knife', 'knife', 'machete', 'tomahawk', 'shovel', 'axe'][Math.floor(hrand(S.seed, t * 100 + k, 93) * 6)]); }
+      else setClass(S, a, r.cls || 'assault', r.gun, r.sec);
       a.inv = makeInventory(a.warLo); a.armor = makeArmor(a.warLo);
       a.ws.slot = a.inv.w[0] ? 0 : 1;
       a.hp = a.maxHp = (CLASSES[a.warCls] || CLASSES.assault).hp;
@@ -486,14 +487,14 @@ export default {
   think(S, w, dt, ev) { return S.m.mode === 'range' ? {} : warThink(S, w, dt, ev); },
   // 出撃の画面から（倒れている間）: 兵科・銃を変える、出撃する場所を選ぶ
   act(S, w, a, ac, ev) {
-    if (ac.a === 'warClass') { if (!a.alive) setClass(a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel); return true; }
+    if (ac.a === 'warClass') { if (!a.alive) setClass(S, a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel); return true; }
     // 敵に印をつける: 狙っている向きから 5° 以内・450m 以内・見えている敵のうち一番まっすぐの1人
-    if (ac.a === 'spot') { spotEnemy(S, w, a, ev); return true; }
+    if (ac.a === 'spot') { spotEnemy(S, w, a, ev, { lg: ac.lg }); return true; }
     // 要請（11-27 16:51。弾薬・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）
     if (ac.a === 'req') { request(S, w, a, ac.k, ev, spotEnemy); return true; }
-    if (ac.a === 'rally') { placeRally(S, w, a, ev); return true; }
+    if (ac.a === 'rally') { placeRally(S, w, a, ev, ac.lg); return true; }
     // 分隊長の要請（war/callin.js）: 照準の先はホストが目から決める
-    if (ac.a === 'callin') { const T = CALLIN[ac.k] && !CALLIN[ac.k].build ? (a.ai && Array.isArray(ac.tgt) ? ac.tgt : aimPoint(S, w, a, eyeOf(S, a))) : null; const pl = ac.pl && typeof ac.pl === 'object' ? { x: +ac.pl.x, z: +ac.pl.z, o: ac.pl.o === 1 ? 1 : 0, yaw: Number.isFinite(+ac.pl.yaw) && ac.pl.yaw != null ? +ac.pl.yaw : undefined } : null; callIn(S, w, a, ac.k, T, ev, pl); return true; }
+    if (ac.a === 'callin') { const T = CALLIN[ac.k] && !CALLIN[ac.k].build ? (a.ai && Array.isArray(ac.tgt) ? ac.tgt : aimPoint(S, w, a, eyeOf(S, a))) : null; const pl = ac.pl && typeof ac.pl === 'object' ? { x: +ac.pl.x, z: +ac.pl.z, o: ac.pl.o === 1 ? 1 : 0, yaw: Number.isFinite(+ac.pl.yaw) && ac.pl.yaw != null ? +ac.pl.yaw : undefined } : null; callIn(S, w, a, ac.k, T, ev, pl, ac.lg); return true; }
     // 乗り物（12-04）: 乗る（近くの車の空いた席。運転席が空いていれば運転席）・降りる・席を替える
     if (ac.a === 'vehIn') { if (a.alive && !a.down && !m0over(S)) vehEnter(S, w, a, ev, { id: ac.id, seat: ac.seat }); return true; }
     if (ac.a === 'vehOut') { if (a.veh) vehExit(S, w, a, ev); return true; }
@@ -518,7 +519,7 @@ export default {
     if (a.alive) return true;
     // 出撃の予約をやめる（11-27。待ちの間にもう一度押した）
     if (ac.cancel) { a.deployAt = null; return true; }
-    if (ac.cls) setClass(a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel);
+    if (ac.cls) setClass(S, a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel);
     a.deployAt = ac.at || 'hq';
     return true;
   },
@@ -556,7 +557,7 @@ export default {
     // ボットの分隊長: 分隊ポイントがたまり、目標の手前（35〜110m）で敵を追っていない時に集合地点を置く（2 秒ごとに調べる）
     if (m.mode !== 'range' && m.mode !== 'tdm' && S.t % Math.max(1, Math.round(2 / S.dt)) === 0) {
       for (const a of S.actors) {
-        if (!a.ai || a.sqIdx !== 0 || !a.alive || a.down || a.ai.tgt != null) continue;
+        if (!a.ai || !isLead(S, a) || !a.alive || a.down || a.ai.tgt != null) continue;
         const key = rallyKey(a.team, a.squad);
         if (((m.sqp || {})[key] || 0) < RALLY.cost || (m.rallyCd && (m.rallyCd[key] || 0) > S.t)) continue;
         const g = goalOf(S, a); if (!g) continue;

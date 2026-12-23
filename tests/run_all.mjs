@@ -825,7 +825,7 @@ try {
       await rec('大規模戦', '出撃の画面は暗くない（始まりの暗転が明ける）', fd, 'opacity ' + op); }
     await shot('WAR-出撃の画面');
     const dp = await page.evaluate(() => { const g = window.__app.game; return { alive: g.p.alive, cls: document.querySelectorAll('#hud .dps-c').length, sq: document.querySelectorAll('#hud .dps-m').length, pts: [...document.querySelectorAll('#hud .dps-p')].map(e => e.dataset.sub), n: g.S.actors.length, bots: g.S.actors.filter(a => a.ai).length }; });
-    await rec('大規模戦', '試合は出撃の画面から始まる（兵科6つ・分隊8人・地図の出撃の場所・ボット31体）', !dp.alive && dp.cls === 6 && dp.sq === 8 && dp.pts.includes('hq') && dp.n === 32 && dp.bots === 31, JSON.stringify(dp));
+    await rec('大規模戦', '試合は出撃の画面から始まる（兵科5つ・分隊8人・地図の出撃の場所・ボット31体）', !dp.alive && dp.cls === 5 && dp.sq === 8 && dp.pts.includes('hq') && dp.n === 32 && dp.bots === 31, JSON.stringify(dp));
     // 出撃の画面のスコアのボタン（11-26 22:33）: 押すとスコア表が出撃の画面の上に出て、表を押すと閉じる
     { await tapAt(await center('#hud .hud-deploy .dps-sb'), 82);
       const on1 = await page.waitForFunction(() => document.querySelector('#hud .hud-board.on tr'), null, { timeout: 5000 }).then(() => true).catch(() => false);
