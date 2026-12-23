@@ -453,23 +453,32 @@ export class Match {
           break;
         }
         // 押した瞬間に反応する（長押しの動作はそのあとで上書き）
-        // リロード: 1回押すと弾倉を残す（ポーチへ）、すばやく2回押すと弾倉を落として速く。長押しも速い。
-        //  設定で「1回押しで落とす」にもできる
+        // リロード（大規模戦は第4段階から）: 1回押すと普通（弾倉を残す）、すばやく2回押すと弾倉を落として速く、押し続けると弾倉をまとめる。
+        //  1 回目は押した瞬間に普通のリロードを始める（2 回目を待つ遅れはない）。押し続けた時は、その押し方で始めた普通のリロードだけをやめてまとめ、
+        //  まとめられなければリロードを続ける。2 回目を押し続けても、まとめには移らない。
+        //  this._rl: 前の押し方 { pid, slot, own この押し方で始めた, t 押した時刻 ms, gt 試合の時刻, q 押した時のステップ }。OS に指を取られた・走ってやめた時は捨てる
         case 'reload': {
-          if (this.place) { if (k === 'down') this._placeRot(); break; }
           if (k === 'down') {
-            // 2 回目: 1 回目を押してから、またはリロードが始まってから 0.4 秒以内（こまが遅い端末で、1 回目がリロードになるまでに窓が過ぎないように）
-            const win = st.rlDbl ?? 0.4, dbl = p.ws.st === 'reload' && p.ws.rk === 'tac' && (this.time - (this._rlT ?? -9) < win || (p.ws.rd != null && p.ws.t != null && p.ws.rd - p.ws.t < win + 0.25));
-            this.acts.push({ a: 'reload', fast: dbl || (this.S.war && st.reloadDrop === true) }); this._rlT = dbl ? -9 : this.time;
-          } else if (k === 'long' || (k === 'longup' && e.key)) this.acts.push({ a: 'reload', fast: true });
+            if (e.multi) break; // もう 1 本の指で同じボタンを触った: 2 回押しと数えない
+            if (this.place) { this._placeRot(); this._rl = null; break; } // 建築の回転だけ。押している間に建築が終わっても、リロードへは渡さない
+            // 2 回目: 1 回目を押してから、またはリロードが始まってから 0.4 秒以内（こまが遅い端末で、1 回目がリロードになるまでに窓が過ぎないように）。
+            //  2 回とも同じこまに届いた時は、押した時刻だけで決める
+            const win = st.rlDbl ?? 0.4, r = this._rl, t = e.t ?? performance.now(), soon = !!r && r.t != null && t - r.t < win * 1000;
+            const dbl = !!r && r.own && (p.ws.st === 'reload' && p.ws.rk === 'tac' ? soon || this.time - r.gt < win || p.ws.rd - p.ws.t < win + 0.25 : soon && r.q === this.S.t);
+            this.acts.push({ a: 'reload', fast: dbl });
+            this._rl = dbl ? null : { pid: e.pid, slot: p.ws.slot, own: p.ws.st === 'ready' || p.ws.st === 'pump', t, gt: this.time, q: this.S.t };
+          } else if (k === 'long' || (k === 'longup' && e.key)) {
+            const r = this._rl;
+            if (!this.S.war) this.acts.push({ a: 'reload', fast: true });
+            else if (r && r.own && r.slot === p.ws.slot && (e.key || r.pid === e.pid)) { this.acts.push({ a: 'consol', hold: true }); this._rl = null; }
+          } else if (k === 'cancel') this._rl = null;
           break;
         }
-        // 弾の欄（大規模戦）: 押すと弾倉の残りを知らせる、長押しで弾倉をまとめる
+        // 弾の欄（大規模戦）: 押すと弾倉の残りを知らせる（まとめるのはリロードの長押しだけ）
         case 'ammo': {
           if (!this.S.war || !p.alive || p.down) break;
           const wi = curWeapon(p);
-          if (k === 'long') this.acts.push({ a: 'consol' });
-          else if (k === 'tap' && wi && wi.mags) { this.hud.feed(`弾倉: ${[wi.mag + (wi.ch ? '+1' : '')].concat(wi.mags.slice().sort((a, b) => b - a).map(String)).join(' / ')}`, 'ok'); this.au.ui('tap'); }
+          if (k === 'tap' && wi && wi.mags) { this.hud.feed(`弾倉: ${[wi.mag + (wi.ch ? '+1' : '')].concat(wi.mags.slice().sort((a, b) => b - a).map(String)).join(' / ')}`, 'ok'); this.au.ui('tap'); }
           break;
         }
         // 姿勢（11-27 20:22「しゃがみから長押しで伏せたいのに、一度立ってからしゃがむ時がある。タップで立つ・長押しで伏せを、きっちり分けて」）:
@@ -1557,7 +1566,7 @@ export class Match {
         case 'vault': { const a = S.byId[e.id]; if (!a) break; const mine = a === p; if (!mine && Math.hypot(e.x - this.cam.x, e.z - this.cam.z) > 22) break;
           au.sfx('vaultS', mine ? null : [e.x, e.y + 1, e.z], { vol: mine ? 0.6 : 0.7, verb: mine ? 0.12 : 0.3 }); break; }
         // リロードを途中でやめた（自分だけ。手を止める小さな音）
-        case 'reloadx': { const a = S.byId[e.id]; if (a && a._rlSnd) { for (const h of a._rlSnd) try { h.stop(0.03); } catch (er) { /* 済み */ } a._rlSnd = null; a._rlSeq = false; } if (e.id === me) au.sfx('click', null, { vol: 0.25, rate: 0.9 }); break; }
+        case 'reloadx': { const a = S.byId[e.id]; if (e.id === me) this._rl = null; if (a && a._rlSnd) { for (const h of a._rlSnd) try { h.stop(0.03); } catch (er) { /* 済み */ } a._rlSnd = null; a._rlSeq = false; } if (e.id === me) au.sfx('click', null, { vol: 0.25, rate: 0.9 }); break; }
         case 'wire': { const near = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); if (near < 30) au.sfx('impMetal', e.id === me ? null : [e.x, e.y, e.z], { vol: e.id === me ? 0.35 : 0.55, rate: 1.6 + Math.random() * 0.3 }); break; }
         // 着地: 自分なら画面が揺れる。高い所から落ちたほど重い音（まわりにも聞こえる）
         case 'fall': {

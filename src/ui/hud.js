@@ -159,8 +159,8 @@ export class Hud {
   setMode(m) {
     this.mode = m;
     // 対戦: 画面上部のスコア（目的の欄）をタップするとスコア表（専用のボタンはない）
-    // 大規模戦: 弾の欄を押すと弾倉の残り・長押しで弾倉をまとめる
-    if (this.info.ammo) { if (m && m.war && !m.edit) { this.info.ammo.dataset.btn = 'ammo'; this.info.ammo.setAttribute('role', 'button'); this.info.ammo.setAttribute('aria-label', '弾倉（長押しでまとめる）'); } else { delete this.info.ammo.dataset.btn; this.info.ammo.removeAttribute('role'); } }
+    // 大規模戦: 弾の欄を押すと弾倉の残り（指を受けるのは数字と弾倉の絵だけ。style.css）
+    if (this.info.ammo) { if (m && m.war && !m.edit) { this.info.ammo.dataset.btn = 'ammo'; this.info.ammo.setAttribute('role', 'button'); this.info.ammo.setAttribute('aria-label', '弾倉の残り'); } else { delete this.info.ammo.dataset.btn; this.info.ammo.removeAttribute('role'); } }
     if (this.info.obj) { if (m && (m.pvp || (m.war && !m.range))) { this.info.obj.dataset.btn = 'board'; this.info.obj.setAttribute('role', 'button'); this.info.obj.setAttribute('aria-label', 'スコア表を開く'); } else { delete this.info.obj.dataset.btn; this.info.obj.removeAttribute('role'); } }
     this.layout();
   }

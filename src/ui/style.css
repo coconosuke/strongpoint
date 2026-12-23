@@ -354,6 +354,8 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-vitals .st span { padding: 0 4px; border-radius: 2px; background: rgba(12,15,13,.55); }
 .hud-vitals .st .bad { color: #ff9a8e; } .hud-vitals .st .warn { color: #ffd59a; }
 .hud-ammo { position: absolute; width: 110px; display: flex; flex-direction: column; align-items: flex-end; }
+/* 弾の欄を押せるように（第4段階で直した。親の #hud が指を通すので、届いていなかった）。編集中は枠ごと動かす */
+.hud-ammo[data-btn] .mode, .hud-ammo[data-btn] .cnt, .hud-ammo[data-btn] .mags { pointer-events: auto; cursor: pointer; touch-action: none; }
 .hud-ammo .mode { font-size: 11px; color: #d2d5ca; font-family: var(--f-body); white-space: nowrap; }
 .hud-ammo .cnt b { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .hud-ammo .cnt b.lowa { color: var(--warn); } .hud-ammo .cnt b.empty { color: var(--bad); }

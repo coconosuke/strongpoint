@@ -163,7 +163,7 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
   // 操作
   for (const ac of (inp.act || [])) {
     if (ac.a === 'reload') startReload(S, a, !!ac.fast, ev);
-    else if (ac.a === 'consol') startConsol(S, a, ev);
+    else if (ac.a === 'consol') startConsol(S, a, ev, !!ac.hold);
     else if (ac.a === 'switch') switchTo(S, a, ac.slot, ev);
     else if (ac.a === 'mode' && ws.slot === 3) m320Next(a, ev);
     // C4 を持っている: 構えのボタン（右クリック）で、貼った C4 をまとめて起爆
@@ -286,12 +286,14 @@ function finishState(S, a, ev) {
 }
 
 // 弾倉をまとめる: 満タンでない弾倉が2本以上ある時。1回で1本を満タンに（足りなければできるだけ）。0.6秒 + 使う弾倉1本 0.35秒（時間は推測）。撃てない。ダッシュを入れ直すとやめる
+//  hold: リロードのボタンを押し続けた。押した時に始まった普通のリロードをやめてまとめる（弾倉はまだ替えていない）。まとめられなければリロードを続け、知らせも出さない
 export const CONSOL = { base: 0.6, per: 0.35 };
-export function startConsol(S, a, ev) {
-  const ws = a.ws, wi = curWeapon(a), W = curW(a);
-  if (!wi || !W || !wi.mags || ws.st !== 'ready' || a.vault) return false;
+export function startConsol(S, a, ev, hold = false) {
+  const ws = a.ws, wi = curWeapon(a), W = curW(a), tac = hold && ws.st === 'reload' && ws.rk === 'tac' && ws.rd - ws.t < 1.5;
+  if (!wi || !W || !wi.mags || (ws.st !== 'ready' && !tac) || a.vault) return false;
   const cap = magCap(wi), P = wi.mags.filter(n => n > 0 && n < cap).sort((x, y) => y - x);
-  if (P.length < 2) { if (ev) ev.push({ e: 'consoled', id: a.id, none: true }); return false; }
+  if (P.length < 2) { if (ev && !hold) ev.push({ e: 'consoled', id: a.id, none: true }); return false; }
+  if (tac) cancelReload(a, ev);
   // 使う弾倉の数（少ない方から、いちばん多い弾倉が満タンになるまで）
   let need = cap - P[0], used = 0; for (let k = P.length - 1; k >= 1 && need > 0; k--) { need -= P[k]; used++; }
   ws.st = 'consol'; ws.t = CONSOL.base + CONSOL.per * used; ws.rd = ws.t; if (a.sprint) a.sprint = false;
@@ -389,12 +391,19 @@ export function pickMagNear(S, a, ev) {
   if (ev) ev.push({ e: 'magFull', id: a.id });
   return false;
 }
+// 弾倉を替える時間（大規模戦は第4段階から）: 弾の残った弾倉を残す普通の交換は、しまう STOW 秒が付く。
+//  弾倉が空なら（薬室に 1 発あっても）、普通に押しても落とす時と同じ速さ。薬室も空なら、どちらもボルトを戻す時間が付く
+export const STOW = 0.4;
+export function swapTime(S, a, W, wi, fast) {
+  const quick = fast || (S.war && !(wi.mag > 0)), empty = !wi.ch && W.chamber;
+  return ((quick ? W.rl.fast : W.rl.tac) + (empty ? W.rl.empty : 0)) * attMods(wi).reload * (a.inj.arm ? 1.15 : 1) * (S.war && a.warCls === 'assault' ? CLS_FAST : 1) + (S.war && !quick ? STOW : 0);
+}
 export function startReload(S, a, fast, ev) {
   const ws = a.ws, wi = curWeapon(a), W = curW(a);
-  // 押してすぐ普通のリロードが始まり、そのまま長押しなら速いリロード（弾倉を落とす）に切り替える
+  // 押してすぐ普通のリロードが始まり、すばやくもう 1 回押すと速いリロード（弾倉を落とす）に切り替える
   if (fast && wi && W && ws.st === 'reload' && ws.rk === 'tac' && ws.rd - ws.t < 0.7 && W.rl.fast) {
     const done = ws.rd - ws.t, empty = !wi.ch && W.chamber;
-    ws.rk = 'fast'; ws.rd = (W.rl.fast + (empty ? W.rl.empty : 0)) * attMods(wi).reload * (a.inj.arm ? 1.15 : 1) * (S.war && a.warCls === 'assault' ? CLS_FAST : 1); ws.t = Math.max(0.05, ws.rd - done);
+    ws.rk = 'fast'; ws.rd = swapTime(S, a, W, wi, true); ws.t = Math.max(0.05, ws.rd - done);
     if (ev) ev.push({ e: 'reload', id: a.id, k: 'fast', dur: ws.t, empty, up: 1 });
     return true;
   }
@@ -418,8 +427,7 @@ export function startReload(S, a, fast, ev) {
   if (wi.mag >= magCap(wi) && (wi.ch || !W.chamber)) return false;
   const empty = !wi.ch && W.chamber;
   ws.rk = fast ? 'fast' : 'tac';
-  ws.t = ((fast ? W.rl.fast : W.rl.tac) + (empty ? W.rl.empty : 0)) * attMods(wi).reload * (S.war && a.warCls === 'assault' ? CLS_FAST : 1);
-  if (a.inj.arm) ws.t *= 1.15;
+  ws.t = swapTime(S, a, W, wi, fast);
   ws.rd = ws.t; ws.st = 'reload'; if (run) a.sprint = false;
   if (ev) ev.push({ e: 'reload', id: a.id, k: ws.rk, dur: ws.t, empty });
   return true;

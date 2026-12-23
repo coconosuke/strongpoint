@@ -4,7 +4,7 @@ import { WEAPONS, warW, ATTACH, attachOptions, BOOST_OK, cantOK } from '../engin
 import { GEAR } from '../engine/data/equipment.js';
 import { MELEE_W, MELEE_IDS } from '../engine/data/melee.js';
 import { makeWeapon, magCap } from '../engine/actor.js';
-import { attMods } from '../engine/weapon.js';
+import { attMods, STOW } from '../engine/weapon.js';
 import { warGun } from '../war/guns.js';
 import { classGadgets, classGuns, classSecs, classLoadout } from '../war/classes.js';
 import { weaponIcon, attIcon, gearIcon } from './icons.js';
@@ -39,7 +39,7 @@ export function gadRow(cls, sel) {
 export function gunStats(cls, gun, A, sec, war = true) {
   const W = war ? warW(gun) : WEAPONS[gun]; if (!W) return null;
   const lo = sec ? classLoadout(cls, null, gun, { [gun]: A || {} }) : classLoadout(cls, gun, null, { [gun]: A || {} }), wi = makeWeapon(sec ? lo.secondary : lo.primary); if (!wi) return null;
-  const m = attMods(wi), g = warGun(gun), rc = W.rc || {};
+  const m = attMods(wi), g = warGun(gun), rc = W.rc || {}, stow = war && wi.mags ? STOW : 0;
   const row = (lb, base, v, max, lo2, fmt) => ({ lb, base, v, max, lo: !!lo2, t: fmt(v) });
   const f0 = (x) => String(Math.round(x)), f2 = (x) => x.toFixed(2);
   return [
@@ -49,7 +49,8 @@ export function gunStats(cls, gun, A, sec, war = true) {
     row('縦反動', rc.v || 0, (rc.v || 0) * m.rcv, 2, true, f2),
     row('横反動', rc.h || 0, (rc.h || 0) * m.rch, 1.2, true, f2),
     row('ADS 時間', W.ads || 0, ((W.ads || 0) + m.ads) * m.adsK, 0.8, true, (x) => x.toFixed(2) + 's'),
-    row('リロード時間', (W.rl && W.rl.tac) || 0, ((W.rl && W.rl.tac) || 0) * m.reload, 8, true, (x) => x.toFixed(1) + 's'),
+    // 弾の残った弾倉を替える時間（しまう時間を含む）
+    row('リロード時間', ((W.rl && W.rl.tac) || 0) + stow, ((W.rl && W.rl.tac) || 0) * m.reload + stow, 8, true, (x) => x.toFixed(1) + 's'),
     row('装弾数', W.mag || 0, magCap(wi), 100, false, f0),
   ];
 }
