@@ -1,0 +1,37 @@
+diff --git a/src/engine/combat.js b/src/engine/combat.js
+index ec13438..366e790 100644
+--- a/src/engine/combat.js
++++ b/src/engine/combat.js
+@@ -803,12 +803,16 @@ function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
+   let d = g.dmg * b.k * warFall(g, dist);
+   const head = part === 'head';
+   if (head) d *= g.head; else if (part === 'arm' || part === 'leg') d *= 0.75; else if (part === 'neck') d *= 1.2;
++  // 計測用: 頭の扱い（HX）。1 頭が決め手ならダウンしない／2 どの弾でも必ず死亡／3 拳銃弾のほかは必ず死亡。散弾の粒はどれも 1 と同じ
++  const hk = head && HX ? 'head' : 'bullet';
++  if (head && !b.pellet && (HX === 2 || (HX === 3 && !LIGHT.has(W.cal)))) d = 999;
+   ev.push({ e: 'blood', x: hx, y: hy, z: hz, dx, dy, dz, n: Math.min(4, 1 + d / 25), id: a.id });
+   a.flinch = Math.max(a.flinch, Math.min(1, 1 - Math.exp(-d / 30)));
+   if (part === 'leg') a.inj.leg = Math.min(2, (a.inj.leg || 0) + 1);
+-  ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head });
+-  pvpDamage(S, a, d, shooter, part, dx, dz, ev, 'bullet');
++  ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head, W: b.wid, D: dist, H: a.hp });
++  pvpDamage(S, a, d, shooter, part, dx, dz, ev, hk);
+ }
++const HX = +(globalThis.process?.env?.HX || 0), LIGHT = new Set(['9mm', '45', '57', '9x18', '32', '46']);
+ 
+ export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind) {
+   if (!a.alive) return;
+diff --git a/src/engine/modes/war.js b/src/engine/modes/war.js
+index 3e1ed02..9684551 100644
+--- a/src/engine/modes/war.js
++++ b/src/engine/modes/war.js
+@@ -433,7 +433,8 @@ export default {
+     S.war = true;
+     S.rules.ff = false; S.rules.dbno = true;
+     const T = SZ.tickets || 0;
+-    S.m = { kind: 'war', mode, size, per: SZ.per, rect: A.rect.slice(), hq: A.hq.map(p => p.slice()), spawns: A.spawns ? A.spawns.map(l => l.map(p => p.slice())) : null,
++    S.m = { kind: 'war', mode, size, per: SZ.per, rect: A.rect.slice(), hq: (globalThis.process?.env?.SWAP === '1' ? [A.hq[1], A.hq[0]] : A.hq).map(p => [p[0] + +(globalThis.process?.env?.HQS || 0), p[1]]), // 計測用: 東西の入れ替え・ずらし
++      spawns: A.spawns ? A.spawns.map(l => l.map(p => p.slice())) : null,
+       tickets: [T, T], tickets0: T, score: [0, 0], limit: mode === 'domination' ? MD.score : mode === 'tdm' ? SZ.kills : 0, timeLimit: MD.time || 0, capT: MD.capT || CAP_T,
+       over: false, winner: -1, startT: S.t, spawnN: 0,
+       flags: (A.flags || []).map(id => { const d = w.flagDefs[id]; return { id, name: d.name, x: d.x, z: d.z, r: d.r, y: heightAt(w, d.x, d.z), owner: -1, prog: 0, contested: false, n: [0, 0] }; }),

@@ -343,5 +343,6 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 
 - `node tests/stage4-bots.mjs --jobs 2` は、ボットだけのコンクエストを64人・128人×シード5種（7・3・11・19・29）で600秒ずつ進め、弾・補給・負傷・ダウン・分隊の数と、100秒ごとの状態の指紋を残す。2並列で約30分。1条件だけなら `--one medium 7 36000`。0.1.134の基準は [baselines/S4-0.1.134/bots.json](baselines/S4-0.1.134/bots.json)。
 - `node tests/stage4-saves.mjs --root <ビルド済みの旧版>` は、画面を押して保存の見本7種を作る。0.1.134の見本は [baselines/S4-0.1.134/saves.json](baselines/S4-0.1.134/saves.json)。移行の試験ではこれを読み、作り直さない。
+- `node tests/stage4-match.mjs --minutes 70 --jobs 2` は、ボットだけのコンクエストを決着まで進め、長さ・チケット・拠点の持ち主・首位の交代・頭の命中を数える（64人×シード5種を2並列で約15分）。`--sizes large` で128人、`--minutes 10` で始めの10分だけ。`baselines/S4-0.1.134/measure.patch` を当てた別の作業ツリーを `--src` で渡すと、環境変数で頭の扱い（`HX=1〜3`）・東西の入れ替え（`SWAP=1`）・本陣のずらし（`HQS=-20`）を変えて測れる。この差分は計測だけに使い、ゲームには入れない。結果は[作業1の続き](../STAGE4-WORK1B-0.1.134.md)の3・6章、値は [match.json](baselines/S4-0.1.134/match.json)。
 - `node tests/stage4-shore.mjs --step 2` は、倒れた味方を引きずって上がれる岸を両岸2mおきに調べる。
 - `node tests/stage4-state.mjs` は、試合の状態の保存・復元と通信用の写しが大規模戦でどこまで使えるかを測る。
