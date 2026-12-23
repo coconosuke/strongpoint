@@ -983,7 +983,7 @@ function hammerHit(S, w, a, ev) {
   for (const h of raycast(w, eye[0], eye[1], eye[2], dx, dy, dz, H.reach, S.doors, _rcH)) { if (h.mat === M.GLASSBROKEN) continue; hw = h; break; }
   if (who && (!hw || best <= hw.t0)) {
     const hx = eye[0] + dx * best, hy = eye[1] + dy * best, hz = eye[2] + dz * best;
-    if (S.pvp) pvpDamage(S, who, H.dmg, a, part === 'head' ? 'head' : 'chest', who.x - a.x, who.z - a.z, ev, 'melee');
+    if (S.pvp) pvpDamage(S, who, H.dmg, a, part === 'head' ? 'head' : 'chest', who.x - a.x, who.z - a.z, ev, 'melee', 'hammer');
     else hurt(S, w, who, H.dmg, part, a, null, who.x - a.x, who.z - a.z, ev, 'melee');
     ev.push({ e: 'hammer', id: a.id, k: 'body', x: hx, y: hy, z: hz });
     return;

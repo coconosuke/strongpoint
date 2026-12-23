@@ -237,5 +237,8 @@ export const ITEM_ICONS = {
   apmine: shift(GAD_ICON.apmine, 0, -0.5),
   atmine: shift(GAD_ICON.atmine, 0, 1),
 };
+// 倒された時の表示の絵: 銃は横からの形、投げ物・道具・近接・乗り物は小さな印。なければ空
+const SRC_VEH = '<path d="M3 15v-3l2-4h9l3 4h3a1 1 0 0 1 1 1v2z" fill="currentColor"/><circle cx="7" cy="16" r="2" fill="currentColor"/><circle cx="17" cy="16" r="2" fill="currentColor"/>';
+export function srcIcon(id) { return id === 'veh' ? svg('0 0 24 24', SRC_VEH) : WEAPONS[id] ? weaponIcon(id) : ITEM_ICONS[id] ? svg('0 0 24 24', ITEM_ICONS[id]) : GAD_ICON[id] ? gearIcon(id) : ''; }
 // 分隊長の印（兵科ではなく役職なので、分隊の欄で兵科の絵の上に重ねて出す）
 export const leadIcon = '<svg class="ldm" viewBox="3 4.5 18 15" role="img" aria-label="分隊長"><path d="M4 18h16M6 18l-1-9 4 3 3-6 3 6 4-3-1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';

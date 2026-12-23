@@ -519,7 +519,7 @@ export function killActor(S, a, by, ev, kind = 'bullet', part = '') {
   const killer = by && by.id !== a.id ? by : (a.lastHit && S.byId[a.lastHit.by]);
   const assists = [];
   for (const [id, dmg] of Object.entries(a.dmgBy)) { if (killer && +id === killer.id) continue; if (dmg >= 30 && S.byId[id]) assists.push(+id); }
-  ev.push({ e: 'kill', id: a.id, by: killer ? killer.id : -1, kind, part, as: assists, hs: part === 'head' });
+  ev.push({ e: 'kill', id: a.id, by: killer ? killer.id : -1, kind, part, as: assists, hs: part === 'head', src: a.lastHit ? a.lastHit.w || null : null });
 }
 
 export function dropWeapon(S, a, ev) {
@@ -654,7 +654,7 @@ function meleeHitWar(S, w, a, M, ev) {
     ev.push({ e: 'meleehit', id: a.id, k: take ? 'take' : 'body', tgt: b.id, x, y, z, c: M.cut, w: a.inv.mel });
     ev.push({ e: 'hit', id: b.id, by: a.id, part: best.part === 'head' ? 'head' : 'chest', d: Math.min(d, b.hp + (b.down ? 20 : 0)), x, y, z, hs: false, melee: 1 });
     b.lastMel = a.inv.mel;
-    pvpDamage(S, b, d, a, 'chest', best.dx, best.dz, ev, 'melee');
+    pvpDamage(S, b, d, a, 'chest', best.dx, best.dz, ev, 'melee', a.inv && a.inv.mel);
     return;
   }
   // 物
@@ -750,7 +750,7 @@ function meleeHit(S, w, a, ev) {
     if (b.spawnProt > 0) return;
     b.stun = Math.max(b.stun, 0.35);
     ev.push({ e: 'hit', id: b.id, by: a.id, part: 'chest', d: Math.min(MELEE.pvp, b.hp + (b.down ? 20 : 0)), x, y, z, hs: false, melee: 1 });
-    pvpDamage(S, b, MELEE.pvp, a, 'chest', dx, dz, ev, 'melee');
+    pvpDamage(S, b, MELEE.pvp, a, 'chest', dx, dz, ev, 'melee', a.inv && a.inv.mel);
     return;
   }
   if (b.kind === 'swat') return; // 味方はよろめくだけ
@@ -793,7 +793,7 @@ function applyPvP(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
   // レディオアノットの味つけ: 腕を撃たれると狙いがぶれ、脚を撃たれると遅くなる（そのラウンドの間。作戦より軽め）
   if (part === 'arm') a.inj.arm = 1; else if (part === 'leg') a.inj.leg = Math.min(2, (a.inj.leg || 0) + 1);
   ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head });
-  pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet');
+  pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet', b.wid);
 }
 
 // 大規模戦: 頭は倍率（体力が満タンなら、狙撃と銃座のほかは 1 発では倒れない）。頭の弾で体力が尽きたら、ダウンせずに死ぬ。
@@ -809,17 +809,18 @@ function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
   a.flinch = Math.max(a.flinch, Math.min(1, 1 - Math.exp(-d / 30)));
   if (part === 'leg') a.inj.leg = Math.min(2, (a.inj.leg || 0) + 1);
   ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head });
-  pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet');
+  pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet', b.wid);
   // 出血（第4段階から）: 体力を減らして倒しきらなかった銃撃 1 発につき 10%。体力が毎秒 1 減り、包帯か医療キットで止まる。重ならない。
   //  決め方は、撃った人・撃たれた人・こまの組から（散弾は 1 発の粒をまとめて 1 回）。射撃場では出血しない
   if (a.alive && !a.down && !(a.bleed > 0) && d > 0 && S.m && S.m.mode !== 'range' && hrand(a.id * 409 + b.owner, S.t, 83) < WAR_BLEED.p) { a.bleed = WAR_BLEED.rate; ev.push({ e: 'bleeding', id: a.id }); }
 }
 export const WAR_BLEED = { p: 0.1, rate: 1 };
 
-export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind) {
+// src: 当たった弾・物の名前（銃・投げ物・地雷・車など）。倒された時の表示と記録に使う（撃った後で持ち替えていても変わらない）
+export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind, src = null) {
   if (!a.alive) return;
   if (shooter) { a.dmgBy[shooter.id] = (a.dmgBy[shooter.id] || 0) + d; if (shooter.id !== a.id) { shooter.stats.dmg += d; shooter.stats.hi++; } }
-  a.lastHit = { by: shooter ? shooter.id : -1, t: S.t, part, kind };
+  a.lastHit = { by: shooter ? shooter.id : -1, t: S.t, part, kind, w: src };
   if (a.down && a.dbno) {
     a.dbno -= d;
     if (a.dbno <= 0) killActor(S, a, shooter, ev, kind, part);
@@ -840,7 +841,7 @@ export function fatal(S, a, shooter, part, dx, dz, ev, kind) {
     a.bleedOut = 0;
     // w: 倒した武器
     const sw = shooter && shooter.inv && shooter.ws && shooter.ws.slot >= 0 && shooter.ws.slot < 2 ? shooter.inv.w[shooter.ws.slot] : null;
-    ev.push({ e: 'down', id: a.id, by: shooter ? shooter.id : -1, dbno: 1, part, kind, w: kind === 'blast' ? 'blast' : kind === 'melee' && shooter && shooter.inv && shooter.inv.mel ? shooter.inv.mel : sw ? sw.id : null });
+    ev.push({ e: 'down', id: a.id, by: shooter ? shooter.id : -1, dbno: 1, part, kind, w: kind === 'blast' ? 'blast' : kind === 'melee' && shooter && shooter.inv && shooter.inv.mel ? shooter.inv.mel : sw ? sw.id : null, src: a.lastHit ? a.lastHit.w || null : null });
     return;
   }
   killActor(S, a, shooter, ev, kind, part);

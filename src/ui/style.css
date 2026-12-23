@@ -512,6 +512,8 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 #hud.peeking .hud-cross, #hud.peeking .hud-reticle, #hud.peeking .hud-scope, #hud.peeking .hud-prompt, #hud.peeking .hud-ammo { display: none !important; }
 /* 倒れている間: 這うスティック・一時停止・GIVE UP・倒れている表示だけ（11-27 14:22: スティックも出す） */
 #hud.downed .hb:not([data-btn="pause"]):not([data-btn="comm"]), #hud.downed .hud-cross, #hud.downed .hud-reticle, #hud.downed .hud-scope, #hud.downed .hud-ammo, #hud.downed .hud-breath, #hud.downed .hud-prompt { visibility: hidden !important; pointer-events: none !important; }
+/* 死んだ後、出撃の画面が出るまで（1.8 秒）: 一時停止だけ */
+#hud.kia .hb:not([data-btn="pause"]), #hud.kia .hud-stick, #hud.kia .hud-cross, #hud.kia .hud-reticle, #hud.kia .hud-scope, #hud.kia .hud-ammo, #hud.kia .hud-vitals, #hud.kia .hud-breath, #hud.kia .hud-prompt { visibility: hidden !important; pointer-events: none !important; }
 /* 乗り物（12-04）: 車の中（運転・中の席）は撃つ・歩くボタンを隠す（降りる・席・印・要請・リロードは残す）。荷台（撃てる席）は体を動かすボタンだけ隠す。
    荷台の席も「視点」で三人称にでき、その間は車の中と同じ（撃てない。12-04 20:18） */
 #hud.inveh .hb:not([data-btn="pause"]):not([data-btn="comm"]):not([data-btn="veh"]):not([data-btn="view"]):not([data-btn="spot"]), #hud.inveh .hud-cross, #hud.inveh .hud-reticle, #hud.inveh .hud-scope, #hud.inveh .hud-breath, #hud.inveh .hud-prompt, #hud.inveh .hud-ammo, #hud.inveh .hud-stick .spr { visibility: hidden !important; pointer-events: none !important; }
@@ -581,10 +583,12 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 #hud.gunveh .hb[data-btn="reload"], #hud.gunveh .hb[data-btn="wpn1"], #hud.gunveh .hb[data-btn="wpn2"], #hud.gunveh .hb[data-btn="nade"], #hud.gunveh .hb[data-btn="gad"], #hud.gunveh .hb[data-btn="heal"], #hud.gunveh .hb[data-btn="fmode"], #hud.gunveh .hb[data-btn="breath"], #hud.gunveh .hb[data-btn="zoom"], #hud.gunveh .hb[data-btn="light"], #hud.gunveh .hud-ammo { visibility: hidden !important; pointer-events: none !important; }
 .hud-downp { position: absolute; left: 50%; bottom: calc(var(--sb) + 196px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 4px; min-width: 190px; padding: 6px 14px 7px; background: rgba(12,15,13,.62); border-radius: 6px; font-family: var(--f-body); color: #fff; pointer-events: none; z-index: 3; }
 .hud-downp.on { display: flex; }
-.hud-downw { position: absolute; left: calc(max(var(--sl), 10px) + 14px); top: calc(var(--st) + 150px); display: none; flex-direction: column; gap: 1px; padding: 5px 10px 6px; background: rgba(11,13,12,.55); border-left: 2px solid #c8463a; border-radius: 2px; text-shadow: 0 1px 2px #000; }
+/* 倒した相手の名前と、武器の絵・名前（倒された時と死んだ時に 2 秒。触れたら消える）: 画面の下のまん中。GIVE UP の下 */
+.hud-downw { position: absolute; left: 50%; bottom: calc(var(--sb) + 84px); transform: translateX(-50%); display: none; align-items: center; gap: 9px; max-width: min(88%, 420px); padding: 6px 13px; background: rgba(11,13,12,.62); border-radius: 4px; color: #fff; font-family: var(--f-body); white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px #000; }
 .hud-downw.on { display: flex; }
-.hud-downw small { font-size: 10px; letter-spacing: .08em; color: #d9b3ad; font-family: var(--f-body); }
-.hud-downw b { font-size: 15px; letter-spacing: .03em; color: #fff; }
+.hud-downw b { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; } .hud-downw b.enemy { color: var(--enemy, #ff8a24); } .hud-downw b.ally { color: var(--ally, #5ec8ff); }
+.hud-downw span { font-size: 14px; font-weight: 700; }
+.hud-downw i { display: flex; flex: none; } .hud-downw i svg { height: 20px; width: auto; display: block; }
 .hud-downp .t { font-size: 14px; letter-spacing: .06em; color: #ff8a7a; }
 .hud-downp.rev .t { color: #8fe08a; }
 .hud-downp .bar { position: relative; width: 170px; height: 5px; background: rgba(255,255,255,.18); border-radius: 3px; }

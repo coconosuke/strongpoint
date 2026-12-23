@@ -207,11 +207,11 @@ function detonate(S, w, n, ev) {
   } else if (n.type === 'frag') {
     // 大規模戦の M67: 5m でほぼ致命、15m まで。今までのモードの罠は 5m
     // 弱まり方は wiki にないので推測（致命は約 3.5m まで）
-    if (S.war) S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 8, dmg: 150, fall: 0.7, kind: 'frag', by: n.by, t: 0 });
+    if (S.war) S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 8, dmg: 150, fall: 0.7, kind: 'frag', src: 'frag', by: n.by, t: 0 });
     else S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 5, dmg: 150, kind: 'frag', by: n.by, t: 0 });
   } else if (n.type === 'impact') {
     // 大規模戦: wiki の値（人へ 120・半径 6m）。弱まり方は破片手榴弾と同じ（推測。致命は約 1.4m まで）
-    if (S.war) S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 6, dmg: 120, fall: 0.7, kind: 'frag', by: n.by, t: 0 });
+    if (S.war) S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 6, dmg: 120, fall: 0.7, kind: 'frag', src: 'impact', by: n.by, t: 0 });
     else S.blasts.push({ x: n.x, y: n.y + 0.2, z: n.z, r: 8, dmg: 170, fall: 1.9, kind: 'frag', by: n.by, t: 0 });
   } else if (n.type === 'bomb') {
     // 250kg 爆弾（攻撃機の爆撃）: 人へ 330・半径 17m（近いほど強い）。爆風は 48m まで押さえつける。地面と建物に大きな穴
@@ -272,7 +272,7 @@ function collapseWar(S, w, bd, by, ev) {
   const [x0, z0, x1, z1] = bd.rect, top = bldTop(bd);
   for (const a of S.actors) {
     if (!a.alive || a.x < x0 - 0.3 || a.x > x1 + 0.3 || a.z < z0 - 0.3 || a.z > z1 + 0.3 || a.y < bd.y - 0.8 || a.y > top) continue;
-    if (S.pvp) pvpDamage(S, a, 500, by, 'chest', 0, 0, ev, 'blast'); else hurt(S, w, a, 500, 'chest', by, null, 0, 0, ev, 'blast');
+    if (S.pvp) pvpDamage(S, a, 500, by, 'chest', 0, 0, ev, 'blast', 'collapse'); else hurt(S, w, a, 500, 'chest', by, null, 0, 0, ev, 'blast');
     if (a.alive && a.down) killActor(S, a, by, ev, 'blast');
   }
   ev.push({ e: 'collapse', bld: bd.id, ks, x: (x0 + x1) / 2, y: bd.y, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 });
@@ -305,7 +305,7 @@ export function stepBlasts(S, w, dt, ev) {
       a.stun = Math.max(a.stun, 1.5 * k + 0.5); a.deaf = Math.max(a.deaf, 4);
       // 大規模戦は味方に当たらない
       if (S.war && by && a.team === by.team && a.id !== by.id) continue;
-      if (S.pvp) pvpDamage(S, a, dmg, by, 'chest', a.x - b.x, a.z - b.z, ev, 'blast');
+      if (S.pvp) pvpDamage(S, a, dmg, by, 'chest', a.x - b.x, a.z - b.z, ev, 'blast', b.src || b.mk || b.kind);
       else {
         let dd = dmg;
         if (a.armor && a.armor.vest !== 'none') dd *= 0.75;

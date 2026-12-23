@@ -428,21 +428,24 @@ export class Hud {
       this.cross.classList.toggle('dot', this.S.crosshair === 'dot');
     }
     {
-      const di = v.downInfo, key = di ? [Math.round(di.k * 200), di.full, di.sec, di.rev, di.drag, di.near, di.med, di.dw].join('|') : '';
+      const di = v.downInfo, key = di ? [Math.round(di.k * 200), di.full, di.sec, di.rev, di.drag, di.near, di.med].join('|') : '';
       if (this.cache.downP !== key) {
-        this.cache.downP = key; this.downP.classList.toggle('on', !!di); this.downW.classList.toggle('on', !!(di && di.dw));
+        this.cache.downP = key; this.downP.classList.toggle('on', !!di);
         if (di) {
           this.downP.querySelector('.bar i').style.transform = `scaleX(${di.k.toFixed(3)})`;
           // 切り込み（u）: この回の始まりの位置。その右（s）は、この回では使えない分
           this.downP.querySelector('.bar').style.setProperty('--f', (di.full * 100).toFixed(1) + '%');
           this.downP.classList.toggle('rev', !!di.rev); this.downP.classList.toggle('low', !di.rev && di.k < 0.3);
           this.downP.querySelector('.t').textContent = di.rev ? '起こされている' : '倒れた';
-          this.downW.innerHTML = di.dw ? `<small>倒された武器</small><b>${di.dw}</b>` : '';
           this.downP.querySelector('.sec').textContent = di.rev ? '' : di.sec + ' 秒';
           this.downP.querySelector('.sub').textContent = di.rev ? di.rev : di.drag ? di.drag + ' が引きずっている' : (di.med != null ? '衛生 ' + di.med + 'm' : di.near != null ? '味方 ' + di.near + 'm' : '近くに味方がいない');
         }
       }
     }
+    // 倒した相手の名前と武器（倒された時・死んだ時に 2 秒。game.js の _killedBy）
+    { const kb = v.killedBy || ''; if (this.cache.killedBy !== kb) { this.cache.killedBy = kb; this.downW.classList.toggle('on', !!kb); if (kb) this.downW.innerHTML = kb; } }
+    // 死んだ後（出撃の画面が出るまで）: 押しても何も起きないボタンと照準を隠す
+    { const ka = !!(this.mode.war && p && !p.alive && p.deployed && !this.editing); if (this.cache.kia !== ka) { this.cache.kia = ka; this.root.classList.toggle('kia', ka); } }
     { const gk = v.giveup || 0; if (this.cache.giveup !== gk) { this.cache.giveup = gk; this.giveup.classList.toggle('on', gk > 0); this.giveup.classList.toggle('arm', gk === 2); this.giveup.lastChild.textContent = gk === 2 ? 'もう一度押すと出撃の画面へ' : '出撃の画面へ'; } }
     // 拾う: 近くに拾える弾倉がある間だけ出す
     //  11-27: 倒れた味方の近くでは「引きずる」、引きずっている間は「離す」（絵と文字を変える）

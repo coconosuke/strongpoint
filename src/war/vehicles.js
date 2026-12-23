@@ -942,8 +942,8 @@ function pushPeople(S, w, v, dt, ev) {
       if (enemy) {
         const d = (sp - 3) * RUN_OVER.k;
         ev.push({ e: 'runOver', id: a.id, v: v.id, by: drv ? drv.id : -1, k: sp, x: a.x, y: a.y + 0.9, z: a.z });
-        if (d >= 100) { a.lastHit = { by: drv ? drv.id : -1, t: S.t, part: 'chest', kind: 'veh' }; killActor(S, a, drv, ev, 'veh', 'chest'); }
-        else pvpDamage(S, a, d, drv, 'chest', fx * v.spd, fz * v.spd, ev, 'veh');
+        if (d >= 100) { a.lastHit = { by: drv ? drv.id : -1, t: S.t, part: 'chest', kind: 'veh', w: 'veh:' + v.type }; killActor(S, a, drv, ev, 'veh', 'chest'); }
+        else pvpDamage(S, a, d, drv, 'chest', fx * v.spd, fz * v.spd, ev, 'veh', 'veh:' + v.type);
       }
     }
     // 押しのける（近い辺の外へ）
@@ -1281,15 +1281,15 @@ export function shellHit(S, b, h, x, y, z, ev, w) {
   // 徹甲: 爆発しない。車へ大きな傷・人は倒れる・世界は当たった印だけ
   if (P.kinetic) {
     if (h && h.kind === 'veh' && h.v) { if (!(sh && sh.team === h.v.team && !S.rules.ff)) damageVeh(S, h.v, P.vdmg, b.owner, ev, b.shell, x, z); ev.push({ e: 'imp', x, y, z, nx: -b.vx, ny: 0, nz: -b.vz, m: 3, k: 'veh', pen: false, o: b.owner, w: b.wid }); }
-    else if (h && h.kind === 'actor' && h.a && h.a.alive && (!sh || h.a.team !== sh.team)) VH.dmg(S, h.a, P.direct, sh, 'chest', b.vx * 0.001, b.vz * 0.001, ev, 'blast');
+    else if (h && h.kind === 'actor' && h.a && h.a.alive && (!sh || h.a.team !== sh.team)) VH.dmg(S, h.a, P.direct, sh, 'chest', b.vx * 0.001, b.vz * 0.001, ev, 'blast', b.wid);
     else { ev.push({ e: 'imp', x, y, z, nx: -b.vx, ny: 1, nz: -b.vz, m: 1, k: 'shell', pen: false, o: b.owner, w: b.wid }); const c = w && h && h.kind === 'prop' && w.cyls[h.cyl]; if (c && c.alive && (c.kind === 'pole' || (!c.col && c.r <= 0.3))) breakCyl(w, c, b.vx, b.vz, ev, 1.6); if (w && h && h.kind === 'box' && w.boxes[h.id] && w.boxes[h.id].car != null) carDamage(S, w, w.boxes[h.id].car, 800, b.owner, ev, x, y, z); } // 徹甲が電柱・細い木の幹に当たった: 折れる
-    { const sp0 = Math.hypot(b.vx, b.vy, b.vz) || 1; S.blasts.push({ x: x - b.vx / sp0 * 0.15, y: y - b.vy / sp0 * 0.15, z: z - b.vz / sp0 * 0.15, r: 2.2, dmg: 55, fall: 1.2, kind: 'apimp', by: b.owner, t: 0, shock: 7 }); } // 当たった面の少し手前（面の上だと見通しが地面でさえぎられた）
+    { const sp0 = Math.hypot(b.vx, b.vy, b.vz) || 1; S.blasts.push({ x: x - b.vx / sp0 * 0.15, y: y - b.vy / sp0 * 0.15, z: z - b.vz / sp0 * 0.15, r: 2.2, dmg: 55, fall: 1.2, kind: 'apimp', src: b.wid, by: b.owner, t: 0, shock: 7 }); } // 当たった面の少し手前（面の上だと見通しが地面でさえぎられた）
     return;
   }
-  if (h && h.kind === 'actor' && h.a && h.a.alive && (!sh || h.a.team !== sh.team)) VH.dmg(S, h.a, P.direct, sh, h.part || 'chest', b.vx * 0.001, b.vz * 0.001, ev, 'blast');
+  if (h && h.kind === 'actor' && h.a && h.a.alive && (!sh || h.a.team !== sh.team)) VH.dmg(S, h.a, P.direct, sh, h.part || 'chest', b.vx * 0.001, b.vz * 0.001, ev, 'blast', b.wid);
   // 爆発の点は当たった面の少し手前
   const sp = Math.hypot(b.vx, b.vy, b.vz) || 1;
-  S.blasts.push({ x: x - b.vx / sp * 0.15, y: y - b.vy / sp * 0.15, z: z - b.vz / sp * 0.15, r: P.r, dmg: P.dmg, fall: P.fall || 1.4, kind: b.shell, by: b.owner, t: 0, vr: P.vr, shock: P.shock });
+  S.blasts.push({ x: x - b.vx / sp * 0.15, y: y - b.vy / sp * 0.15, z: z - b.vz / sp * 0.15, r: P.r, dmg: P.dmg, fall: P.fall || 1.4, kind: b.shell, src: b.wid, by: b.owner, t: 0, vr: P.vr, shock: P.shock });
 }
 // 機関銃の熱は、主砲を撃っている間も冷める
 function coolOnly(g, M, dt, a, v, ev) {

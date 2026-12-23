@@ -49,7 +49,7 @@ import { WarVehicles } from '../render/vehicles.js';
 import { WarFallen } from '../render/fallen.js';
 import { CALLIN, CALLIN_ORDER, callinOK, buildSpec, buildDim, BUILD_R, aimPoint } from '../war/callin.js';
 import { isLead, leadGen } from '../war/squad.js';
-import { leadIcon } from '../ui/icons.js';
+import { leadIcon, srcIcon } from '../ui/icons.js';
 import { warPrefs, gunRow, attRows, melRow, gadRow, gunStats } from '../ui/lodata.js';
 import { MELEE_W, MELEE_SLOT, MELEE_IDS } from '../engine/data/melee.js';
 import { VEH, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
@@ -321,16 +321,6 @@ export class Match {
       const m = PRONE_TURN * dt; if (Math.abs(dYaw) > m) dYaw = Math.sign(dYaw) * m;
       const d = Math.atan2(Math.sin(this.yaw - p.yaw), Math.cos(this.yaw - p.yaw)), lim = 0.25; // 体より先へ行きすぎない
       if (Math.abs(d + dYaw) > lim && Math.sign(dYaw) === Math.sign(d + dYaw)) dYaw = Math.sign(dYaw) * Math.max(0, lim - Math.abs(d));
-    }
-    // 倒れている（大規模戦）: 見回さず・這っていなければ、撃たれた方へ視点がゆっくり向く
-    if (this.S.war && p.alive && p.down && this._dk && this._dk.x != null && dt > 0) {
-      const idle = !dx && !dy && Math.hypot(inp.mx || 0, inp.mz || 0) < 0.1;
-      this._dkIdle = idle ? (this._dkIdle || 0) + dt : 0;
-      if (this._dkIdle > 0.7) {
-        const c = this.cam || p, ty = Math.atan2(this._dk.x - c.x, this._dk.z - c.z), tp = Math.atan2(this._dk.y - (c.y ?? p.y + 0.4), Math.hypot(this._dk.x - c.x, this._dk.z - c.z));
-        const k = Math.min(1, dt * 1.6), dyw = Math.atan2(Math.sin(ty - this.yaw), Math.cos(ty - this.yaw));
-        dYaw += dyw * k; dP += (clamp(tp, -0.6, 0.6) - this.pitch) * k;
-      }
     }
     this.yaw += dYaw;
     if (dx || dy) this._lookAt = this.time; // 乗り物: 見回した時（しばらく放すとカメラが車の後ろへ戻る）
@@ -1194,9 +1184,8 @@ export class Match {
           // 倒した印（赤）: 大規模戦では自分がダウンさせた相手には、ダウンの時に出す（あとで失血で死んだときに急に出さない）
           if (e.by === me && e.id !== me && !(this._downBy && this._downBy.get(e.id) > this.time - 120)) hud.hit('kill');
           if (this._downBy) this._downBy.delete(e.id);
-          // 自分: 「KIA」の下に、倒した相手と武器（12-05 12:22「自滅じゃないのに kia になることがある」: 前は一撃で倒れた時（ダウンを経ない
-          //  爆発・頭）は「KIA」だけで、誰に何で倒されたか出ず、自滅と見分けがつかなかった）。自分の爆発・落下・範囲の外はそう書く
-          if (v === p) { const w = killWpn(k, e); this._onDeath(S.war ? (k === p ? (e.kind === 'blast' || e.kind === 'fire' ? '自分の' + (w || '爆発') : w || '自滅') : !k ? w : `<b class="${k.team === p.team ? 'ally' : 'enemy'}">${nm(k)}</b>${w ? '　' + w : ''}${e.hs ? '・頭' : ''}`) : null); }
+          // 自分: 誰に何で倒されたか（12-05 12:22「自滅じゃないのに kia になることがある」）は、画面の下に短く出す（_killedBy。ダウンの時も同じ）
+          if (v === p) { this._onDeath(); if (S.war) this._killedBy(e); }
           if (v && v.kind === 'swat' && v !== p && !S.pvp) this._say(this._anyOfficer(v), 'swat_mandown');
           if (v && v.kind === 'sus' && k && k.kind === 'swat' && !S.pvp) this._say(k === p ? this._anyOfficer() : k, 'swat_susdown');
           break;
@@ -1206,9 +1195,7 @@ export class Match {
           if (v === p && !S.war) { hud.showBanner(S.pvp ? 'ダウン — 救助待ち' : '行動不能', 3000, 'bad'); } // 大規模戦は倒れた時の案内（残り時間）だけ
           if (v && S.pvp) hud.feed(`${nm(S.byId[e.by])} が ${nm(v)} を倒した（ダウン）`);
           if (S.war && e.by === me && e.id !== me) { hud.hit('kill'); (this._downBy = this._downBy || new Map()).set(e.id, this.time); }
-          // 倒された武器を左下に出し、
-          //  見回していなければ、撃たれた方（倒れた時の相手の場所）へ視点がゆっくり向く
-          if (S.war && v === p) { const k = S.byId[e.by]; this._dk = k && k !== p ? { x: k.x, y: k.y + 1.3, z: k.z, w: e.w } : { w: e.w }; this._dkIdle = 0; }
+          if (S.war && v === p) this._killedBy(e);
           break;
         }
         case 'cuffed': { const v = S.byId[e.id]; hud.feed(`${v.kind === 'sus' ? '容疑者' : '市民'}を拘束（${nm(S.byId[e.by])}）`, 'ok'); au.sfx('cuffs', [v.x, v.y + 0.8, v.z]); if (e.by !== me) this._say(S.byId[e.by], v.kind === 'sus' ? 'swat_cuffsus' : 'swat_cuffciv'); break; }
@@ -1529,7 +1516,7 @@ export class Match {
           else if (e.k === 'gone') { if (mine) hud.feed('ビーコンが壊された', 'warn'); fx.debris(e.x, e.y + 0.35, e.z, [0.29, 0.32, 0.21]); au.sfx('impMetal', [e.x, e.y + 0.3, e.z], { vol: 1 }); }
           break;
         }
-        case 'revive': if (this._downBy) this._downBy.delete(e.id); if (e.id === me) this._dk = null; if (e.by === me || e.id === me) hud.feed(`${nm(S.byId[e.by])} が ${nm(S.byId[e.id])} を起こした`, 'ok'); break;
+        case 'revive': if (this._downBy) this._downBy.delete(e.id); if (e.id === me) this._kb = null; if (e.by === me || e.id === me) hud.feed(`${nm(S.byId[e.by])} が ${nm(S.byId[e.id])} を起こした`, 'ok'); break;
         case 'bandaged': if (e.id === me) au.sfx('bandage', null); else { const a = S.byId[e.id]; if (a && this._nearCam(a, 8)) au.sfx('bandage', [a.x, a.y + 0.9, a.z], { vol: 0.35 }); } break;
         // 息が切れた（あえぐ）: 近くの人にも小さく聞こえる
         case 'gasp': if (e.id === me) au.sfx('gasp', null, { vol: 0.8 }); else { const a = S.byId[e.id]; if (a && this._nearCam(a, 7)) au.sfx('gasp', [a.x, a.y + 1.5, a.z], { vol: 0.3 }); } break;
@@ -1637,11 +1624,11 @@ export class Match {
     const inp = this.app.input; if (inp) { inp.sprintLock = false; inp.sprintArm = false; if (inp.onStick) inp.onStick(null); if (inp.radial) inp.closeRadial(); }
     if (this.p) { this.p.lean = 0; this.p.ads = 0; this.p.low = 0; }
   }
-  _onDeath(why) {
-    this.dead = true; this.deathK = 1;
+  _onDeath() {
+    this.dead = true; this._dc = null; this.deathK = 1;
     this._resetControls();
     this.kiaT = this.time;
-    this.hud.showBanner(this.S.war ? (why ? `KIA<br><small>${why}</small>` : 'KIA') : this.S.pvp ? (this.S.m.kind === 'tdm' ? 'KIA — 4秒後に復帰' : 'KIA — 観戦中') : 'KIA — 観戦中', 3000, 'bad');
+    this.hud.showBanner(this.S.war ? 'KIA' : this.S.pvp ? (this.S.m.kind === 'tdm' ? 'KIA — 4秒後に復帰' : 'KIA — 観戦中') : 'KIA — 観戦中', 3000, 'bad');
     this.au.deafen(1.5);
   }
 
@@ -2089,12 +2076,14 @@ export class Match {
       // 自分の体（12-04 03:43「歩兵の時の自分の体がみえる仕様」・設定 fpBody）: 歩兵は下を見るとベルト・足・つま先が見える
       //  （胸から上と腕・銃は消す。腕と銃は一人称の腕が描く。腰は目の 0.2m 後ろ。actors.js の self）。
       //  運転・車の中の席は頭だけ消す（ハンドルを握る手とひざが見える）。荷台・銃座は腕も消す。倒れている間・伏せは出さない
-      const sv = p.veh ? seatView(S, p) : null;
+      const sv = p.veh ? seatView(S, p) : null; this._wasVeh = !!p.veh;
       if (st.fpBody !== false && !p.down && !(p.st > 1.5 && !p.veh)) {
         this.av.hidden.delete(p.id);
         this.av.self = sv === 'third' ? { id: p.id, hide: FB_HEAD, noGun: true } : p.veh ? { id: p.id, hide: FB_ARMS, noGun: true }
           : { id: p.id, hide: FB_UP, noGun: true, cam: [cam.x, cam.y, cam.z], back: 0.2, up: -0.3 };
       } else if (!this.av.hidden.has(p.id)) this.av.hidden.add(p.id);
+    } else if (S.war && p.deployed && this.cam) { // 死んだ後（試合の始めの、まだ出撃していない間は下）
+      cam = this._deadCam(); this.av.hidden.delete(p.id); this.av.self = null;
     } else {
       // 倒れた: 味方を見る（PvE は隊員、PvP は味方）
       const mates = S.actors.filter(a => a !== p && !a.isDrone && a.alive && !a.down && (S.pvp ? a.team === p.team : a.kind === 'swat'));
@@ -2511,7 +2500,7 @@ export class Match {
       nextDown: S.war && p.alive && !p.down && p.dbnoCount > 0 ? (WAR_DOWN[p.dbnoCount] || 0) / WAR_DOWN_T : null,
       giveup: S.war && S.m.mode !== 'range' && p.alive && p.down ? (this.time - (this._guT ?? -99) < 2.5 ? 2 : 1) : 0,
       rangeM: this._rangeM(), rep: this._repUI(),
-      downInfo: S.war && S.m.mode !== 'range' && p.alive && p.down ? this._downInfo() : null,
+      downInfo: S.war && S.m.mode !== 'range' && p.alive && p.down ? this._downInfo() : null, killedBy: this._kbView(),
       optic: p.ws && p.ws.slot === 2 && p.ws.gear === 'binoc' ? BINOC_OPTIC : null, canVault: this.vaultOK !== false, rally: this._rallyBtn(), call: this._callBtn(), rl: this._rlProg(p),
       ctxLabel: c && !tooFar(c) ? (c.def.far ? '回り込む' : (OP_NAME[c.def.op] || c.def.op)) : '',
       cmdLabel: '命令', mmZoom: this.mmZoom,
@@ -2596,6 +2585,34 @@ export class Match {
     if (this._mmT <= 0) { this._mmT = 0.066; hud.drawMinimap(v); }
   }
   // 倒れている間の表示（11-27 14:22「ダウン中の UI 見直して」）: 起こしてもらえる残りの時間（帯と秒）・起こしている人・いちばん近い味方
+  // 倒された時の表示（第4段階）: 倒した相手の名前と、武器の絵・名前だけを画面の下に 2 秒。ダウンでも死亡でも同じ。触れたら消える。
+  //  相手の居場所は教えない（相手を映すカメラ・光・印・距離は出さない。視点も相手の方へ動かさない）。倒れた直後の 0.4 秒に触れた分は、撃ち合いの指なので数えない
+  _killedBy(e) {
+    const S = this.S, p = this.p, k = S.byId[e.by], w = killSrc(k, e);
+    if (e.kind === 'redeploy' || !w.n && !k) { this._kb = null; return; }
+    const who = !k ? '' : k === p ? '<b>自分</b>' : `<b class="${k.team === p.team ? 'ally' : 'enemy'}">${esc(nm(k))}</b>`;
+    this._kb = { t: this.time, n: this.app.input.downs || 0, html: who + (w.ic ? `<i>${w.ic}</i>` : '') + (w.n ? `<span>${esc(w.n)}</span>` : '') };
+  }
+  _kbView() {
+    const q = this._kb; if (!q) return '';
+    const n = this.app.input.downs || 0, t = this.time - q.t;
+    if (t < 0.4) q.n = n; else if (n !== q.n || t > 2) { this._kb = null; return ''; }
+    return q.html;
+  }
+  // 死んだ後、出撃の画面が出るまで（1.8 秒）: 自分の倒れた場所を、少し上の後ろから見下ろす。目の位置から 0.6 秒で上がる
+  //  （前は、生きている味方のうち番号がいちばん若い人の背中が映っていた）。壁と天井の手前で止め、水の中なら水面の上から
+  _deadCam() {
+    const p = this.p, w = this.w, D = this._dc || (this._dc = { x: this.cam.x, y: this.cam.y, z: this.cam.z, yaw: this.cam.yaw, pitch: this.cam.pitch, roll: this.cam.roll || 0, fov: this.cam.fov, far: this._wasVeh ? 1.8 : 1 });
+    const u = Math.min(1, Math.max(0, (this.time - (this.kiaT ?? -99)) / 0.6)), k = 1 - (1 - u) ** 3;
+    const by = p.y + 0.35, wl = w.waterAt ? w.waterAt(p.x, p.z) : null, fx = Math.sin(D.yaw), fz = Math.cos(D.yaw);
+    let T = [p.x - fx * 2.2 * D.far, by + 3 * D.far, p.z - fz * 2.2 * D.far]; if (wl != null && wl > by) T[1] = Math.max(T[1], wl + 2);
+    T = camClear(w, p.x, p.y + 0.9, p.z, T[0], T[1], T[2], CAM_CLR, this._dcT || (this._dcT = [0, 0, 0]));
+    const x = D.x + (T[0] - D.x) * k, y = D.y + (T[1] - D.y) * k, z = D.z + (T[2] - D.z) * k, h = Math.hypot(p.x - T[0], p.z - T[2]);
+    // 向き: 体のまん中へ。真上で止まった時は、死んだ時の向きのまま見下ろす
+    const ty = h > 0.3 ? Math.atan2(p.x - T[0], p.z - T[2]) : D.yaw, tp = Math.max(-1.35, Math.atan2(by - T[1], Math.max(0.05, h)));
+    const dy = Math.atan2(Math.sin(ty - D.yaw), Math.cos(ty - D.yaw));
+    return { x, y, z, yaw: D.yaw + dy * k, pitch: D.pitch + (tp - D.pitch) * k, roll: D.roll * (1 - k), fov: D.fov };
+  }
   _downInfo() {
     const S = this.S, p = this.p;
     // full: この回に使える分（1 回目 1・2 回目 2/3・3 回目 1/3）、k: 残り（どちらも 30 秒を 1 とする）
@@ -2604,8 +2621,7 @@ export class Match {
     let near = null, nm = '';
     for (const a of S.actors) { if (a === p || a.team !== p.team || !a.alive || a.down) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (near == null || d < near) { near = d; nm = a.warCls === 'medic' ? '衛生' : '味方'; } }
     let med = null; for (const a of S.actors) { if (a === p || a.team !== p.team || !a.alive || a.down || a.warCls !== 'medic') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (med == null || d < med) med = d; }
-    const dw = this._dk && this._dk.w ? (this._dk.w === 'blast' ? '爆発' : (WEAPONS[this._dk.w] || {}).name || '') : '';
-    return { k, full, sec, rev, drag: p.dragBy != null ? ((S.byId[p.dragBy] || {}).name || '味方') : null, near: near == null ? null : Math.round(near), nearK: nm, med: med == null ? null : Math.round(med), dw };
+    return { k, full, sec, rev, drag: p.dragBy != null ? ((S.byId[p.dragBy] || {}).name || '味方') : null, near: near == null ? null : Math.round(near), nearK: nm, med: med == null ? null : Math.round(med) };
   }
   // 大規模戦: 拠点の中の案内（確保中・奪い合い・中立に戻している）
   _warPrompt(prompt) {
@@ -3088,15 +3104,30 @@ function import_end(S) { endMission(S, S.m.softDone ? 'done' : 'abort', 'player'
 
 function bodyH(a) { return a.st < 1 ? 1.8 - 0.6 * a.st : 1.2 - 0.7 * (a.st - 1); }
 function fmtT(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function nm(a) { return a ? (a.pid != null ? a.name : a.kind === 'sus' ? '容疑者' : a.kind === 'civ' ? '市民' : a.name) : '?'; }
 // 倒れた理由（武器・爆発・落下など）
 function killWpn(k, e) {
   return e.kind === 'oob' ? '範囲の外' : k && k.mountW && (e.kind === 'bullet' || e.kind === 'head' || e.kind === 'blast') ? (WEAPONS[k.mountW] || {}).name || '機関銃' : e.kind === 'veh' ? 'はねた' : e.kind === 'vehboom' ? '車ごと撃破' : e.kind === 'melee' ? (k && k.inv && k.inv.mel && MELEE_W[k.inv.mel] ? MELEE_W[k.inv.mel].name : '近接') : e.kind === 'fall' ? '落下' : e.kind === 'fire' ? '火' : e.kind === 'blast' ? (k && k.inv && k.inv.long === 'rpg' && k.ws && k.ws.slot === 3 ? 'RPG-7' : '爆発') : k && curWeapon(k) ? WEAPONS[curWeapon(k).id].name : e.kind === 'bleed' ? '出血' : '';
 }
+// 倒した物の名前と絵: 当たった弾・物（知らせの src）から決める。撃った後で持ち替えていても変わらない。分からなければ理由（killWpn）
+const BLAST_NAME = { rpg: 'RPG-7', bomb: '爆撃', crash: '墜落', veh: '車の爆発', carfire: '車の爆発', collapse: '倒壊', drop: '投下物資' };
+function killSrc(k, e) {
+  const s = typeof e.src === 'string' ? e.src : null, K = e.kind;
+  if (K === 'oob' || K === 'fall' || K === 'fire' || K === 'vehboom') return { n: killWpn(k, e), ic: '' };
+  if (K === 'drown') return { n: '溺死', ic: '' };
+  if (s && s.startsWith('veh:')) { const V = VEH[s.slice(4)]; return { n: V ? V.name : 'はねた', ic: srcIcon('veh') }; }
+  if (s && BLAST_NAME[s]) return { n: BLAST_NAME[s], ic: s === 'rpg' ? srcIcon(s) : '' };
+  if (s && WEAPONS[s]) return { n: WEAPONS[s].name, ic: srcIcon(s) };
+  if (s && MELEE_W[s]) return { n: MELEE_W[s].name, ic: srcIcon(s) };
+  if (s && GEAR[s]) return { n: GEAR[s].name.replace(/（.*）/, ''), ic: srcIcon(s) };
+  return { n: e.w === 'blast' ? '爆発' : e.w && WEAPONS[e.w] ? WEAPONS[e.w].name : killWpn(k, e), ic: e.w && WEAPONS[e.w] ? srcIcon(e.w) : '' };
+}
 function feedKill(k, v, e, p) {
   const kn = k ? nm(k) : '?', vn = nm(v);
   if (!k && e.kind === 'redeploy') return `<b class="${v.team === p.team ? 'ally' : 'enemy'}">${vn}</b> <i>再出撃</i>`;
-  const wpn = killWpn(k, e) + (e.kind === 'melee' && v.tk && v.tk.r === 'v' ? '・テイクダウン' : '');
+  // 弾・爆発は、当たった物の名前（下の killedBy と同じ）。はねた・失血などは理由
+  const wpn = (e.src && (e.kind === 'bullet' || e.kind === 'head' || e.kind === 'blast') ? killSrc(k, e).n : killWpn(k, e)) + (e.kind === 'melee' && v.tk && v.tk.r === 'v' ? '・テイクダウン' : '');
   return `<b class="${k && k.team === p.team ? 'ally' : 'enemy'}">${kn}</b> <i>${wpn}${e.hs ? '・頭' : ''}</i> <b class="${v.team === p.team ? 'ally' : 'enemy'}">${vn}</b>`;
 }
 function ctxName(c, S) { return c.k === 'bar' ? (c.ops && c.ops[0] && c.ops[0].op === 'bar' ? '窓' : 'バリケード') : c.k === 'door' ? (S.doors[c.id] && S.doors[c.id].bar > 0 ? 'バリケード' : '扉') : c.k === 'person' ? (S.byId[c.id] ? (S.byId[c.id].kind === 'sus' ? '容疑者' : S.byId[c.id].kind === 'civ' ? '市民' : '隊員') : '人') : c.k === 'item' ? '物' : c.k === 'bomb' ? '爆弾' : c.k === 'site' ? '爆弾の場所' : c.k === 'wall' ? '壁' : ''; }

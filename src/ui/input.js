@@ -121,8 +121,10 @@ export class Input {
   _bind() {
     const a = this.area;
     const unlock = () => this.audio && this.audio.unlock();
+    // downs: 新しく触れた・押した回数（倒された時の表示を、触れたら消すため）
     a.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
+      this.downs = (this.downs || 0) + 1;
       this.diagnostics?.accepted(e);
       if (e.pointerType === 'touch') this.touchUsed = true;
       const [sx, sy] = this.stage.toStage(e.clientX, e.clientY);
@@ -310,7 +312,7 @@ export class Input {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       const k = e.code;
       if (this.keys.has(k)) return;
-      this.keys.add(k);
+      this.keys.add(k); this.downs = (this.downs || 0) + 1;
       if (k === 'ShiftLeft') this.sprPress++;
       const map = { KeyR: 'reload', KeyC: 'crouch', KeyZ: 'prone', KeyQ: 'leanL', KeyE: 'leanR', KeyF: 'shout', KeyV: 'use', KeyG: 'gear', KeyX: 'fmode', KeyB: 'zoom', KeyT: 'light', KeyN: 'nvg', KeyM: 'map', Escape: 'pause', KeyP: 'pause', Space: 'vault', Digit1: 'wpn1', Digit2: 'wpn2', Digit3: 'heal', Digit4: 'gad', Digit5: 'gad', KeyH: 'cmd', Tab: 'team', KeyK: 'drone', KeyY: 'melee' };
       const b = map[k];
@@ -326,7 +328,7 @@ export class Input {
     });
     window.addEventListener('blur', () => { this.keys.clear(); this.mouseBtn = { l: false, r: false }; });
     document.addEventListener('mousemove', (e) => { if (!this.enabled || document.pointerLockElement !== this.area) return; this.lookDX += e.movementX; this.lookDY += e.movementY; });
-    a.addEventListener('mousedown', (e) => { if (!this.enabled || !document.pointerLockElement) return; if (e.button === 0) { this.mouseBtn.l = true; this.firePress = (this.firePress || 0) + 1; } if (e.button === 1) { e.preventDefault(); this.edges.push({ b: 'spot', k: 'down', mouse: true }); } if (e.button === 2) { this.mouseBtn.r = true; this.edges.push({ b: 'ads', k: 'down', mouse: true }); } });
+    a.addEventListener('mousedown', (e) => { if (!this.enabled || !document.pointerLockElement) return; this.downs = (this.downs || 0) + 1; if (e.button === 0) { this.mouseBtn.l = true; this.firePress = (this.firePress || 0) + 1; } if (e.button === 1) { e.preventDefault(); this.edges.push({ b: 'spot', k: 'down', mouse: true }); } if (e.button === 2) { this.mouseBtn.r = true; this.edges.push({ b: 'ads', k: 'down', mouse: true }); } });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseBtn.l = false; if (e.button === 2) { this.mouseBtn.r = false; if (this.enabled) this.edges.push({ b: 'ads', k: 'up', mouse: true }); } });
     a.addEventListener('contextmenu', (e) => e.preventDefault());
     a.addEventListener('wheel', (e) => { if (this.enabled && document.pointerLockElement) this.edges.push({ b: e.deltaY > 0 ? 'wpn2' : 'wpn1', k: 'tap', wheel: true }); }, { passive: true });
