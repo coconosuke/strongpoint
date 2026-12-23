@@ -2,6 +2,15 @@
 
 設計の正本はリポジトリの DESIGN.md。T01 着手時は 0.1.110。R03・T03 の基準は wip の 53ec781、0.1.112、COMPAT 9。現在の公開版は **0.1.134、COMPAT 9**。公開済み・iPhone実機確認待ち。**第2段階は自動合格・実機判定保留**。
 
+## 第4段階 作業1　比較条件の固定と旧試験の扱い（2026-12-23 JST）
+
+- **状態: 旧試験の新旧対応の承認待ちで停止。作業1.5以降は未着手。** wip `6edecff`（0.1.134、COMPAT 9、ビルド `689c75cb92`）の上に試験と文書だけを足した。ゲーム本体・既存試験・版番号・mainは変更なし。
+- 実装担当は本人の指示でAstraからClaudeへ。Astraは復帰後に審査。Astraの第4段階の実装はpushされていなかったので、wipの先頭から始めた。
+- 決めた仕様は [DESIGN.mdの第4段階の決定](DESIGN.md#第4段階の決定2026-12-2223-jst-本人決定)。基準の数値・旧試験の新旧対応・N1〜N5・T82の入れ方・R2との照合は [作業1の記録](STAGE4-WORK1-0.1.134.md)。
+- 全体試験の初回は **114/115**（単体381/381）。2回目も同じ。不合格はSP-087で、倒れる向きを決めていない置き方が原因（16方向中9方向で手が届かなくなる）。ゲームの不具合ではない。実時間の別集計はSP-068・SP-079が合格、SP-087の待ち時間切れが不合格。処理時間は64人4.14ms・128人8.30ms（3回平均）。
+- 観測用に `tests/stage4-bots.mjs`（ボット戦5種のシードと指紋）・`stage4-saves.mjs`（0.1.134の保存見本7種）・`stage4-shore.mjs`（引きずって上がれる岸）・`stage4-state.mjs`（状態の保存と写しの量）を追加。合格条件はなく、標準115項目に数えない。基準の出力は `tests/baselines/S4-0.1.134/`。
+- 次にすること: 本人の承認（記録の8章）→ B4だけ先に直して全体試験 → 作業1.5（T82の前半）→ 作業2。承認前に期待値を変えない。
+
 ## 0.1.134 公開記録（COMPAT 9）
 
 - 本人承認のwip `5239fdd6c9ba6a2eacca2dcadb4619009baa5f66` から [main `d6aa6380b0cfa9712e4f59f0413d627234854c10`](https://github.com/coconosuke/strongpoint/commit/d6aa6380b0cfa9712e4f59f0413d627234854c10) へ公開。[GitHub Pagesのデプロイ](https://github.com/coconosuke/strongpoint/actions/runs/50870165271/job/157014829695) は **2026-12-22 03:32:30 JST**（12月21日18:32:30 UTC）に成功。再取得した[公開README](https://github.com/coconosuke/strongpoint/blob/d6aa6380b0cfa9712e4f59f0413d627234854c10/README.md) の v0.1.134 と[公開URL](https://coconosuke.github.io/strongpoint/) を確認。URLはデプロイログと一致。
