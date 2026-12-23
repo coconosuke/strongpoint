@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
-const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs' };
+const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs' };
 if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const want = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = !want.length || want.includes('all') ? Object.keys(PARTS) : want;
   let ng = 0;

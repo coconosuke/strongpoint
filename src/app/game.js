@@ -4,6 +4,7 @@ import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
 import { curWeapon, curW, ammoCount, makeWeapon, magCap, createActor } from '../engine/actor.js';
 import { contextOf, OP_NAME, doorOps, personOps, personPoint, myC4 } from '../engine/interact.js';
 import { WAR_DOWN_T } from '../engine/status.js';
+import { DBNO, downSec } from '../engine/data/down.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
 import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN } from '../engine/move.js';
@@ -2579,13 +2580,14 @@ export class Match {
   // 倒れている間の表示（11-27 14:22「ダウン中の UI 見直して」）: 起こしてもらえる残りの時間（帯と秒）・起こしている人・いちばん近い味方
   _downInfo() {
     const S = this.S, p = this.p;
-    const k = Math.max(0, Math.min(1, (p.dbno || 0) / 20)), sec = Math.ceil(k * WAR_DOWN_T);
+    // full: この回に使える分（1 回目 1・2 回目 2/3・3 回目 1/3）、k: 残り（どちらも 30 秒を 1 とする）
+    const T = downSec(p), full = T / WAR_DOWN_T, r = Math.max(0, Math.min(1, (p.dbno || 0) / DBNO)), k = r * full, sec = Math.ceil(r * T);
     const rev = p.revT != null && S.t - p.revT <= 2 ? ((S.byId[p.revBy] || {}).name || '味方') : null;
     let near = null, nm = '';
     for (const a of S.actors) { if (a === p || a.team !== p.team || !a.alive || a.down) continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (near == null || d < near) { near = d; nm = a.warCls === 'medic' ? '衛生' : '味方'; } }
     let med = null; for (const a of S.actors) { if (a === p || a.team !== p.team || !a.alive || a.down || a.warCls !== 'medic') continue; const d = Math.hypot(a.x - p.x, a.z - p.z); if (med == null || d < med) med = d; }
     const dw = this._dk && this._dk.w ? (this._dk.w === 'blast' ? '爆発' : (WEAPONS[this._dk.w] || {}).name || '') : '';
-    return { k, sec, rev, drag: p.dragBy != null ? ((S.byId[p.dragBy] || {}).name || '味方') : null, near: near == null ? null : Math.round(near), nearK: nm, med: med == null ? null : Math.round(med), dw };
+    return { k, full, sec, rev, drag: p.dragBy != null ? ((S.byId[p.dragBy] || {}).name || '味方') : null, near: near == null ? null : Math.round(near), nearK: nm, med: med == null ? null : Math.round(med), dw };
   }
   // 大規模戦: 拠点の中の案内（確保中・奪い合い・中立に戻している）
   _warPrompt(prompt) {
@@ -2658,7 +2660,7 @@ export class Match {
       const d = Math.hypot(a.x - cam.x, a.z - cam.z);
       if (d > 150 || (!medic && a.squad !== p.squad && d > 40)) continue;
       const q = proj(a.x, a.y + 0.9, a.z); if (!q || q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) continue;
-      list.push({ k: 'downm', x: q[0], y: q[1], d, left: medic ? Math.max(0, Math.min(1, (a.dbno || 0) / 20)) : null, rev: a.revT != null && S.t - a.revT <= 2 });
+      list.push({ k: 'downm', x: q[0], y: q[1], d, left: medic ? Math.max(0, Math.min(1, (a.dbno || 0) / DBNO)) * downSec(a) / WAR_DOWN_T : null, full: downSec(a) / WAR_DOWN_T, rev: a.revT != null && S.t - a.revT <= 2 });
     }
     for (const a of S.actors) {
       if (a === p || !a.alive || a.down || a.team !== my) continue;
@@ -3071,7 +3073,7 @@ function fmtT(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:
 function nm(a) { return a ? (a.pid != null ? a.name : a.kind === 'sus' ? '容疑者' : a.kind === 'civ' ? '市民' : a.name) : '?'; }
 // 倒れた理由（武器・爆発・落下など）
 function killWpn(k, e) {
-  return e.kind === 'oob' ? '範囲の外' : k && k.mountW && (e.kind === 'bullet' || e.kind === 'blast') ? (WEAPONS[k.mountW] || {}).name || '機関銃' : e.kind === 'veh' ? 'はねた' : e.kind === 'vehboom' ? '車ごと撃破' : e.kind === 'melee' ? (k && k.inv && k.inv.mel && MELEE_W[k.inv.mel] ? MELEE_W[k.inv.mel].name : '近接') : e.kind === 'fall' ? '落下' : e.kind === 'fire' ? '火' : e.kind === 'blast' ? (k && k.inv && k.inv.long === 'rpg' && k.ws && k.ws.slot === 3 ? 'RPG-7' : '爆発') : k && curWeapon(k) ? WEAPONS[curWeapon(k).id].name : e.kind === 'bleed' ? '出血' : '';
+  return e.kind === 'oob' ? '範囲の外' : k && k.mountW && (e.kind === 'bullet' || e.kind === 'head' || e.kind === 'blast') ? (WEAPONS[k.mountW] || {}).name || '機関銃' : e.kind === 'veh' ? 'はねた' : e.kind === 'vehboom' ? '車ごと撃破' : e.kind === 'melee' ? (k && k.inv && k.inv.mel && MELEE_W[k.inv.mel] ? MELEE_W[k.inv.mel].name : '近接') : e.kind === 'fall' ? '落下' : e.kind === 'fire' ? '火' : e.kind === 'blast' ? (k && k.inv && k.inv.long === 'rpg' && k.ws && k.ws.slot === 3 ? 'RPG-7' : '爆発') : k && curWeapon(k) ? WEAPONS[curWeapon(k).id].name : e.kind === 'bleed' ? '出血' : '';
 }
 function feedKill(k, v, e, p) {
   const kn = k ? nm(k) : '?', vn = nm(v);

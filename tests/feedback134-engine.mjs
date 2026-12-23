@@ -22,7 +22,7 @@ for (const mode of ['conquest','domination','tdm','range']) {
   if (S.m.mode!==mode) throw Error(mode);
   const targets=[S.actors.find(a=>a.pid!=null),S.actors.find(a=>a.pid==null && a.ai)];
   if (!targets.every(Boolean)) throw Error(mode+' player/bot');
-  for (const a of targets) for (const cls of CLASS_LIST) for (const prev of [0,1]) {
+  for (const a of targets) for (const cls of CLASS_LIST) for (const prev of [0,1,2,3]) {
     const who=a.pid!=null?'player':'bot', max=CLASSES[cls].hp;
     for (const kind of kinds) for (const swim of [0,1]) for (const excess of [0,1]) {
       const ev=[];
@@ -36,7 +36,7 @@ for (const mode of ['conquest','domination','tdm','range']) {
         if (!(remote>0 && self>0)) report.errors.push('network:'+a.id);
       }
       pvpDamage(S,a,a.hp+excess,null,kind==='head'?'head':'chest',0,1,ev,kind);
-      const down=mode!=='range' && !prev && !swim && !['head','blast','drown'].includes(kind);
+      const down=mode!=='range' && prev<3 && !swim && !['head','blast','drown'].includes(kind);
       const ok=a.hp===(down ? 0 : -excess) && (down ? a.alive && a.down && !a.dead : !a.alive && !a.down && a.dead) &&
         ev.filter(e=>e.e===(down?'down':'kill')).length===1;
       report.damage.push({mode,who,cls,prev,kind,swim,excess,hp:a.hp,result:a.down?'down':a.dead?'dead':'active',ok});
@@ -81,4 +81,4 @@ for (const key of Object.keys(builders)) {
 }
 console.log('damage',report.damage.length,report.damage.filter(x=>!x.ok).length,'network',report.network.length,report.errors.length);
 fs.writeFileSync(path.join(dir,'results.json'),JSON.stringify(report,null,2));
-if(report.damage.length!==3520 || report.network.length!==80 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;
+if(report.damage.length!==7040 || report.network.length!==160 || report.meshes.length!==591 || report.errors.length) process.exitCode=1;

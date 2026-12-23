@@ -581,8 +581,11 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-downw b { font-size: 15px; letter-spacing: .03em; color: #fff; }
 .hud-downp .t { font-size: 14px; letter-spacing: .06em; color: #ff8a7a; }
 .hud-downp.rev .t { color: #8fe08a; }
-.hud-downp .bar { width: 170px; height: 5px; background: rgba(255,255,255,.18); border-radius: 3px; overflow: hidden; }
-.hud-downp .bar i { display: block; height: 100%; background: #e9e4d8; transform-origin: left center; transition: transform .25s linear; }
+.hud-downp .bar { position: relative; width: 170px; height: 5px; background: rgba(255,255,255,.18); border-radius: 3px; }
+/* 切り込み（u）: この回の始まりの位置（30 秒が全体）。右の斜線（s）は、この回では使えない分 */
+.hud-downp .bar u { position: absolute; left: var(--f, 100%); top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; border-radius: 1px; }
+.hud-downp .bar s { position: absolute; left: var(--f, 100%); right: 0; top: 0; bottom: 0; border-radius: 0 3px 3px 0; background: repeating-linear-gradient(135deg, rgba(8,10,9,.85) 0 2px, rgba(255,255,255,.12) 2px 4px); }
+.hud-downp .bar i { display: block; height: 100%; border-radius: 3px; background: #e9e4d8; transform-origin: left center; transition: transform .25s linear; }
 .hud-downp.low .bar i { background: #ff5a4a; }
 .hud-downp.rev .bar i { background: #8fe08a; }
 .hud-downp .s { display: flex; gap: 10px; font-size: 11px; opacity: .9; }

@@ -27,9 +27,9 @@ export function warGun(id) {
   if (W.cat === 'smg') { f0 = 25; f1 = 75; fm = 0.6; head = 1.2; }
   else if (W.cat === 'pistol') { f0 = 15; f1 = 50; fm = 0.55; head = W.cal === '50ae' || W.cal === '357' ? 1.5 : 1.2; }
   else if (W.cat === 'shotgun') { f0 = 10; f1 = 40; fm = 0.3; }
-  // 銃座の 12.7mm（12-04）: 2 発で倒れる（60）。遠くでもあまり弱まらない（推測）
-  else if (W.mount) { f0 = 250; f1 = 900; fm = 0.85; head = 1.5; }
-  else if (W.cat === 'sniper') { f0 = 1e9; f1 = 1e9; fm = 1; head = 1.9; gain = 0.54; }
+  // 銃座の 12.7mm（12-04）: 2 発で倒れる（60）。遠くでもあまり弱まらない（推測）。頭はどの距離・どの兵科でも 1 発（60 × 2.5 × 0.85 = 127.5。体力がいちばん多い援護が 125）
+  else if (W.mount) { f0 = 250; f1 = 900; fm = 0.85; head = 2.5; }
+  else if (W.cat === 'sniper') { f0 = 1e9; f1 = 1e9; fm = 1; head = 1.95; gain = 0.54; } // 頭はどの兵科でも 1 発（65 × 1.95 = 126.75）
   else if (W.cat === 'rifle') {
     const semiOnly = (W.modes || []).length && !(W.modes || []).includes('auto');
     if (semiOnly) { f0 = 120; f1 = 400; fm = 0.9; }                 // DMR

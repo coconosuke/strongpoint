@@ -109,7 +109,7 @@ export class Hud {
     // ダウン中にあきらめて出撃の画面へ（大規模戦。指だと2回押す。11-19 18:16）
     this.giveup = el('div', 'hud-giveup', '<b>GIVE UP</b><span>出撃の画面へ</span>'); this.giveup.dataset.btn = 'giveup'; this.giveup.setAttribute('role', 'button'); r.appendChild(this.giveup);
     // 倒れている間の表示（大規模戦）: 「倒れた」・残りの帯と秒・起こしている人／近い味方と衛生
-    this.downP = el('div', 'hud-downp', '<b class="t">倒れた</b><div class="bar"><i></i></div><div class="s"><span class="sec"></span><span class="sub"></span></div>'); r.appendChild(this.downP);
+    this.downP = el('div', 'hud-downp', '<b class="t">倒れた</b><div class="bar"><i></i><s></s><u></u></div><div class="s"><span class="sec"></span><span class="sub"></span></div>'); r.appendChild(this.downP);
     // 倒された武器
     this.downW = el('div', 'hud-downw'); r.appendChild(this.downW);
     this.dmg = el('div', 'hud-dmg'); r.appendChild(this.dmg);
@@ -428,11 +428,13 @@ export class Hud {
       this.cross.classList.toggle('dot', this.S.crosshair === 'dot');
     }
     {
-      const di = v.downInfo, key = di ? [Math.round(di.k * 200), di.sec, di.rev, di.drag, di.near, di.med, di.dw].join('|') : '';
+      const di = v.downInfo, key = di ? [Math.round(di.k * 200), di.full, di.sec, di.rev, di.drag, di.near, di.med, di.dw].join('|') : '';
       if (this.cache.downP !== key) {
         this.cache.downP = key; this.downP.classList.toggle('on', !!di); this.downW.classList.toggle('on', !!(di && di.dw));
         if (di) {
           this.downP.querySelector('.bar i').style.transform = `scaleX(${di.k.toFixed(3)})`;
+          // 切り込み（u）: この回の始まりの位置。その右（s）は、この回では使えない分
+          this.downP.querySelector('.bar').style.setProperty('--f', (di.full * 100).toFixed(1) + '%');
           this.downP.classList.toggle('rev', !!di.rev); this.downP.classList.toggle('low', !di.rev && di.k < 0.3);
           this.downP.querySelector('.t').textContent = di.rev ? '起こされている' : '倒れた';
           this.downW.innerHTML = di.dw ? `<small>倒された武器</small><b>${di.dw}</b>` : '';
@@ -947,7 +949,12 @@ export class Hud {
         // 倒れた味方: 白い十字（起こされている間は緑）と距離。衛生には残りの輪（減っていく。少ないと赤）
         c.globalAlpha = 0.95; const r = 8;
         c.beginPath(); c.arc(m.x, m.y, r + 2, 0, Math.PI * 2); c.fillStyle = 'rgba(8,12,18,0.55)'; c.fill();
-        if (m.left != null) { c.beginPath(); c.arc(m.x, m.y, r + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.left); c.lineWidth = 2.5; c.strokeStyle = m.left < 0.3 ? '#ff5a4a' : '#f2f4f5'; c.stroke(); }
+        if (m.left != null) {
+          c.beginPath(); c.arc(m.x, m.y, r + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.left); c.lineWidth = 2.5; c.strokeStyle = m.left < 0.3 ? '#ff5a4a' : '#f2f4f5'; c.stroke();
+          // 切り込み: この回の始まりの位置（2 回目は 2/3・3 回目は 1/3。1 回目は真上）
+          const th = Math.PI * 2 * m.full - Math.PI / 2, tx = Math.cos(th), ty = Math.sin(th);
+          c.beginPath(); c.moveTo(m.x + tx * (r - 1), m.y + ty * (r - 1)); c.lineTo(m.x + tx * (r + 6), m.y + ty * (r + 6)); c.lineWidth = 2; c.strokeStyle = '#f2f4f5'; c.stroke();
+        }
         c.fillStyle = m.rev ? '#6ee07a' : '#ff5a4a'; const a = 2.2, b = 5.5;
         c.fillRect(m.x - a, m.y - b, a * 2, b * 2); c.fillRect(m.x - b, m.y - a, b * 2, a * 2);
         c.font = '700 10px Inter, sans-serif'; c.fillStyle = 'rgba(235,240,245,0.92)'; c.fillText(Math.round(m.d) + 'm', x, y + r + 10);

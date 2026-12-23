@@ -1,5 +1,6 @@
 // 弾と当たり: 弾丸は速さと重力を持ち、1ステップごとの線分で当たりを調べる。材質を貫通して弱まる（RoNの式）。
 // ダメージは PvE（RoN換算・防具・負傷・出血）と PvP（R6寄り・頭は即死・手足75%・ダウン）の2系統。
+import { WAR_DOWN, DBNO } from './data/down.js';
 import { raycast, CS, LH, levelOfY, glassPane } from './world.js';
 import { MATS, M, BODY_PEN } from './data/materials.js';
 import { WEAPONS, AMMO } from './data/weapons.js';
@@ -795,7 +796,8 @@ function applyPvP(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
   pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet');
 }
 
-// 大規模戦: 頭は倍率（即死ではない）、距離で減衰、狙撃は遠いほど上がる。味方には当たらない（規則 ff）
+// 大規模戦: 頭は倍率（体力が満タンなら、狙撃と銃座のほかは 1 発では倒れない）。頭の弾で体力が尽きたら、ダウンせずに死ぬ。
+//  距離で減衰、狙撃は遠いほど上がる。味方には当たらない（規則 ff）
 function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev) {
   if (shooter && shooter.team === a.team && shooter.id !== a.id && !S.rules.ff) return;
   if (a.spawnProt > 0) return;
@@ -807,7 +809,7 @@ function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
   a.flinch = Math.max(a.flinch, Math.min(1, 1 - Math.exp(-d / 30)));
   if (part === 'leg') a.inj.leg = Math.min(2, (a.inj.leg || 0) + 1);
   ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head });
-  pvpDamage(S, a, d, shooter, part, dx, dz, ev, 'bullet');
+  pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet');
 }
 
 export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind) {
@@ -821,12 +823,16 @@ export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind) {
   }
   a.hp -= d;
   if (a.hp > 0) return;
+  fatal(S, a, shooter, part, dx, dz, ev, kind);
+}
+// 体力が尽きた: 倒れる（ダウン）か、死ぬか。攻撃でも失血（status.js）でも、ここを 1 回だけ通る（段階・点・記録を二重に数えない）
+export function fatal(S, a, shooter, part, dx, dz, ev, kind) {
   if (!a.down) a.fallYaw = Math.atan2(dx || 0, dz || 1) - a.yaw;
-  // ダウンできるか（モードの規則）
+  // ダウンできるか（モードの規則）。大規模戦は同じ命の中で 3 回まで（data/down.js）
   // 溺れ（息が切れた傷）は倒れずにそのまま死ぬ（12-11 14:44「hp0で生きてる」: 泳いでいる間に倒れると、体力 0 のまま泳ぎ続けられた）
-  const canDown = !!(S.rules.dbno && kind !== 'head' && kind !== 'blast' && kind !== 'drown' && !a.swim && a.dbnoCount < 1 && hooks.canDown && hooks.canDown(S, a));
+  const canDown = !!(S.rules.dbno && kind !== 'head' && kind !== 'blast' && kind !== 'drown' && !a.swim && a.dbnoCount < (S.war ? WAR_DOWN.length : 1) && hooks.canDown && hooks.canDown(S, a));
   if (canDown) {
-    a.hp = 0; a.down = true; a.dbno = 20; a.dbnoCount++; a.downT = 0; a.stateT = 0; a.ads = 0; a.adsOn = false; a.sprint = false; a.crawlK = 0;
+    a.hp = 0; a.bleed = 0; a.down = true; a.dbno = DBNO; a.dbnoCount++; a.downT = 0; a.stateT = 0; a.ads = 0; a.adsOn = false; a.sprint = false; a.crawlK = 0;
     a.bleedOut = 0;
     // w: 倒した武器
     const sw = shooter && shooter.inv && shooter.ws && shooter.ws.slot >= 0 && shooter.ws.slot < 2 ? shooter.inv.w[shooter.ws.slot] : null;

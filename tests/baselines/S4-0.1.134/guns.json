@@ -1,0 +1,636 @@
+{
+ "version": "0.1.134",
+ "note": "大規模戦の銃の威力・距離・頭の倍率（src/war/guns.js の warGun）",
+ "guns": {
+  "m2hb": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m242": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "kpb30": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m68": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "t125": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "kord": {
+   "cat": "mg",
+   "mount": true,
+   "dmg": 60,
+   "f0": 250,
+   "f1": 900,
+   "fm": 0.85,
+   "head": 1.5,
+   "gain": 0
+  },
+  "mk18": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 25,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "hk416": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 26,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "g36c": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 26,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "scarl": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "sa58": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 40,
+   "f0": 70,
+   "f1": 200,
+   "fm": 0.8,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m4a1": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 26,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "mcx": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 25,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "aug": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 31,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "tavor": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "scarh": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 41,
+   "f0": 70,
+   "f1": 200,
+   "fm": 0.8,
+   "head": 1.5,
+   "gain": 0
+  },
+  "hk417": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 44,
+   "f0": 120,
+   "f1": 400,
+   "fm": 0.9,
+   "head": 1.5,
+   "gain": 0
+  },
+  "at308": {
+   "cat": "sniper",
+   "mount": false,
+   "dmg": 65,
+   "f0": 1000000000,
+   "f1": 1000000000,
+   "fm": 1,
+   "head": 1.9,
+   "gain": 0.54
+  },
+  "mp5": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 28,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mp5sd": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 25,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "ump45": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 40,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mpx": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 27,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mp7": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 21,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "vector": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 32,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mp5k": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 26,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mp9": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 26,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "evo3": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 23,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "m4super": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "r870": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "ksg": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "saiga": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "spas12": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "bean": {
+   "cat": "less",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "pepperball": {
+   "cat": "less",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "g17": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 27,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "m45a1": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 32,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "usp": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 32,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "fiveseven": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 23,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "python": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 48,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m17": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 27,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "g19": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 26,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "m92": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 27,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "deagle": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 70,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.5,
+   "gain": 0
+  },
+  "taser": {
+   "cat": "less",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "akm": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 38,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "aks74u": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 28,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "g3": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 47,
+   "f0": 70,
+   "f1": 200,
+   "fm": 0.8,
+   "head": 1.5,
+   "gain": 0
+  },
+  "sks": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 34,
+   "f0": 120,
+   "f1": 400,
+   "fm": 0.9,
+   "head": 1.5,
+   "gain": 0
+  },
+  "mini14": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 31,
+   "f0": 120,
+   "f1": 400,
+   "fm": 0.9,
+   "head": 1.5,
+   "gain": 0
+  },
+  "vz58": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 34,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "rpk": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 36,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m249": {
+   "cat": "rifle",
+   "mount": false,
+   "dmg": 27,
+   "f0": 45,
+   "f1": 150,
+   "fm": 0.7,
+   "head": 1.5,
+   "gain": 0
+  },
+  "bizon": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 28,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "skorpion": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 21,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "uzi": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 31,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "tec9": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 26,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "mac10": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 30,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "p90": {
+   "cat": "smg",
+   "mount": false,
+   "dmg": 20,
+   "f0": 25,
+   "f1": 75,
+   "fm": 0.6,
+   "head": 1.2,
+   "gain": 0
+  },
+  "sawedoff": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 12,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "m590": {
+   "cat": "shotgun",
+   "mount": false,
+   "dmg": 13,
+   "f0": 10,
+   "f1": 40,
+   "fm": 0.3,
+   "head": 1.5,
+   "gain": 0
+  },
+  "g18": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 24,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "m1911": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 32,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  },
+  "makarov": {
+   "cat": "pistol",
+   "mount": false,
+   "dmg": 24,
+   "f0": 15,
+   "f1": 50,
+   "fm": 0.55,
+   "head": 1.2,
+   "gain": 0
+  }
+ }
+}
