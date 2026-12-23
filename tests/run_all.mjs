@@ -1002,7 +1002,8 @@ try {
           return true; };
         for (let k = 0; k < 16; k++) { const yw = p.yaw + k * Math.PI / 8; if (clear(yw)) { p.yaw = yw; g.yaw = yw; break; } }
         const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
-        Object.assign(b, { x: p.x + fx * 1.3, z: p.z + fz * 1.3, y: p.y, vx: 0, vz: 0, hp: 0, down: true, dbno: 20, dbnoCount: 1, downT: 0, stateT: 0, fallYaw: p.yaw });
+        // 倒れる向きは自分の斜め手前（135°）に決める。決めないと 16 方向のうち 9 方向で胸が手の届く 1.8m の外へ倒れ、引きずれない（B4。届く距離はゲームの仕様）
+        Object.assign(b, { x: p.x + fx * 1.3, z: p.z + fz * 1.3, y: p.y, vx: 0, vz: 0, hp: 0, down: true, dbno: 20, dbnoCount: 1, downT: 0, stateT: 0, yaw: p.yaw, fallYaw: Math.PI * 0.75 });
         return b.id;
       });
       const shown = set != null && await page.waitForFunction(() => { const e = document.querySelector('#hud [data-btn="pick"]'); return e && !e.classList.contains('ads-off') && /引きずる/.test(e.textContent); }, null, { timeout: 15000 }).then(() => true).catch(() => false);
