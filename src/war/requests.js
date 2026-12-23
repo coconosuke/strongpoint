@@ -1,13 +1,12 @@
 // 大規模戦の要請（11-27 16:51「弾薬箱をくれ等の指示や要請ができるボタン。アイテム選択同様ホイールで選ぶ。ai もそれに反応する」）
 // スマホでは声を出しにくいので、
 // 味方には頭の上の印と出来事の欄で伝わり、ボットは応える:
-//  弾薬をくれ: 弾薬箱を持っている近くの味方（分隊を先に）が来て、足もとへ箱を置く（近くに箱があれば「そこにある」）
+//  弾薬をくれ: 弾薬箱を持っている近くの味方（分隊を先に）が来て、足もとへ箱を置く（近くに箱があれば「そこにある」）。主副とも空のボットも頼む（ai.js の toAmmo）
 //  衛生兵: 近くの衛生兵が来て治す・起こす（倒れていて衛生兵がいなければ分隊の近い人）
 //  ついて来い: 分隊のボット（4 人まで）が 90 秒ついて来る（もう一度で解く）
 //  ここを守れ: 分隊のボットが、その場所のまわりで 2 分守る
 //  敵発見: 照準の先の敵に印（見えていなければ照準の先の場所）。分隊のボットがそちらを見て、向かう
 //  ありがとう: 出来事に出るだけ
-import { placeAmmo } from '../engine/ammobox.js';
 import { eyeOf } from '../engine/combat.js';
 import { raycast, heightAt } from './world.js';
 
@@ -25,7 +24,9 @@ const T = (S, s) => Math.round(s / S.dt);
 
 const bots = (S, a) => S.actors.filter(b => b !== a && b.ai && b.ai.type === 'war' && b.team === a.team && b.alive && !b.down && b.deployed !== false && !b.dummy);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const hasBox = (b) => b.inv && b.inv.gear && b.inv.gear.some(g => (g.id === 'ammobig' || g.id === 'ammosmall') && g.n > 0);
+// 持っている弾薬箱の数
+export const boxN = (b) => !b.inv || !b.inv.gear ? 0 : b.inv.gear.reduce((n, g) => n + (g.id === 'ammobig' || g.id === 'ammosmall' ? g.n : 0), 0);
+const hasBox = (b) => boxN(b) > 0;
 // 治療が要らない: 体力がほぼ満タンで、出血・脚の負傷・戻せるダウンの段階もない
 const fine = (a, k) => a.hp >= a.maxHp * k && !(a.bleed > 0) && !(a.inj && a.inj.leg) && !(a.dbnoCount > 0 && a.stepOK);
 // 近い順（分隊の人は近く見る。撃ち合っている人は後）
@@ -108,17 +109,14 @@ export function request(S, w, a, k, ev, spot) {
   if (ev) ev.push(out);
 }
 
-// 毎ステップ（war.js の step）: 着いたボットが箱を置く・治し終えた・時間切れ
+// 毎ステップ（war.js の step）: 着いたボットが箱を置き終えた・治し終えた・時間切れ
 export function stepRequests(S, w, ev) {
   for (const b of S.actors) {
     const r = b.ai && b.ai.req; if (!r) continue;
     const a = S.byId[r.id];
     if (!b.alive || b.down || S.t > r.until || (r.k !== 'guard' && (!a || !a.alive))) { b.ai.req = null; continue; }
-    if (r.k === 'ammo' && r.drop) {
-      const g = b.inv.gear.find(x => x.id === 'ammobig' && x.n > 0) || b.inv.gear.find(x => x.id === 'ammosmall' && x.n > 0);
+    if (r.k === 'ammo' && r.n0 != null && boxN(b) < r.n0) {
       b.ai.req = null;
-      if (!g) continue;
-      g.n--; placeAmmo(S, b, g.id, ev);
       if (ev) ev.push({ e: 'reqDone', id: b.id, to: a.id, k: 'ammo', team: b.team });
     } else if (r.k === 'medic' && !a.down && fine(a, 0.98) && dist(a, b) < 4) {
       b.ai.req = null;

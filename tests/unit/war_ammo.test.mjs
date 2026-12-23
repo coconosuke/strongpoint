@@ -1,4 +1,4 @@
-// 弾薬箱: 援護は大きい ×2・突撃は小さい ×1。置くと、近くに立った味方（人）に弾倉を補給。中身が尽きると消える。置いた人に点
+// 弾薬箱: 援護は大きい ×2・突撃は小さい ×1。味方は近づいて文脈ボタンで補給する（第4段階から。近くに立つだけでは何も起きない）。中身が尽きると消える。置いた人に点
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { curWeapon, magCap } from '../../src/engine/actor.js';
@@ -7,6 +7,9 @@ import { classLoadout } from '../../src/war/classes.js';
 
 function game() { const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G, {}); return G; }
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
+// 立つだけ・文脈ボタンで補給する（押してから sec 秒。満ちれば自分で終わる）
+const stand = (G, me, sec) => { for (let i = 0; i < Math.round(sec / G.S.dt); i++) step(G, { [me.id]: idle(me) }); };
+const supply = (G, me, sec) => { step(G, { [me.id]: idle(me, { act: [{ a: 'usebox', k: 'supply', id: G.S.ammo[0].id }] }) }); stand(G, me, sec - G.S.dt); };
 
 test('兵科: 援護は大きい弾薬箱 2・突撃は小さい弾薬箱 1', () => {
   const s = classLoadout('support'), a = classLoadout('assault');
@@ -14,7 +17,7 @@ test('兵科: 援護は大きい弾薬箱 2・突撃は小さい弾薬箱 1', ()
   ok(a.gear.some(g => g[0] === 'ammosmall' && g[1] === 1), '突撃');
 });
 
-test('置く: 手に持って引き金で足もとの前に置く。近くに立つと弾倉が戻り、箱の中身が減る', () => {
+test('置く: 手に持って引き金で足もとの前に置く。近くに立つだけでは変わらず、補給すると弾倉が戻って箱の中身が減る', () => {
   const G = game(), S = G.S, me = S.actors[0];
   for (let i = 0; i < 60 && me.ws.st !== 'ready'; i++) step(G, { [me.id]: idle(me) });
   me.inv.gear.push({ id: 'ammobig', n: 2 });
@@ -30,7 +33,8 @@ test('置く: 手に持って引き金で足もとの前に置く。近くに立
   const w0 = me.inv.w[0];
   w0.mags.splice(0, 3);
   const n0 = w0.mags.length, left0 = b.left;
-  for (let i = 0; i < Math.round(3 / S.dt); i++) step(G, { [me.id]: idle(me) });
+  stand(G, me, 3); eq([w0.mags.length, b.left], [n0, left0], '立つだけの 3 秒では変わらない');
+  supply(G, me, 3);
   ok(w0.mags.length > n0, '弾倉が戻る ' + n0 + ' → ' + w0.mags.length);
   ok(b.left < left0, '箱の中身が減る ' + b.left);
 });
@@ -42,10 +46,11 @@ test('中身が尽きると消える・遠いと補給しない', () => {
   S.ammo = [{ id: 1, team: me.team, big: false, left: 20, x: me.x + 6, y: me.y, z: me.z, yaw: 0, t: S.t, by: me.id }];
   w0.mags.splice(0, 2);
   const n0 = w0.mags.length;
-  for (let i = 0; i < 90; i++) step(G, { [me.id]: idle(me) });
-  eq(w0.mags.length, n0, '6m は遠い');
+  supply(G, me, 1.5);
+  eq(w0.mags.length, n0, '6m は遠い（操作しても）');
   S.ammo[0].x = me.x + 1;
-  for (let i = 0; i < 180; i++) step(G, { [me.id]: idle(me) });
+  stand(G, me, 3); eq([w0.mags.length, S.ammo.length], [n0, 1], '1m でも立つだけでは変わらず、箱も残る');
+  supply(G, me, 3);
   ok(w0.mags.length === n0 + 1 && w0.mags.includes(20), '残りの 20 発だけ ' + w0.mags.join(','));
   eq(S.ammo.length, 0, '尽きて消えた');
 });
@@ -69,7 +74,8 @@ test('大きい弾薬箱は包帯と投げ物も補給する（出撃した時�
   ok(ban && ban.n0 > 0, '出撃した時の数を覚えている');
   ban.n = 0; if (fr) fr.n = 0;
   S.ammo = [{ id: 1, team: me.team, big: true, aid: 100, thr: 50, left: 244, x: me.x + 1, y: me.y, z: me.z, yaw: 0, t: S.t, by: me.id }];
-  for (let i = 0; i < Math.round(9 / S.dt); i++) step(G, { [me.id]: idle(me) });
+  stand(G, me, 9); eq(ban.n, 0, '立つだけの 9 秒では変わらない');
+  supply(G, me, 9);
   ok(ban.n >= 2, '包帯 ' + ban.n);
   ok(ban.n <= ban.n0, '出撃した時の数まで');
 });
@@ -81,7 +87,8 @@ test('主の銃と拳銃をかわるがわる補給する（主の銃が満タ�
   ok(w1 && w1.mags, '拳銃がある');
   w0.mags.splice(0); w1.mags.splice(0);
   S.ammo = [{ id: 1, team: me.team, big: true, aid: 100, thr: 50, gad: 100, left: 244, x: me.x + 1, y: me.y, z: me.z, yaw: 0, t: S.t, by: me.id }];
-  for (let i = 0; i < Math.round(4 / S.dt); i++) step(G, { [me.id]: idle(me) });
+  stand(G, me, 4); eq([w0.mags.length, w1.mags.length], [0, 0], '立つだけの 4 秒では変わらない');
+  supply(G, me, 4);
   ok(w0.mags.length >= 2, '主の銃 ' + w0.mags.length);
   ok(w1.mags.length >= 2, '拳銃も ' + w1.mags.length);
   ok(Math.abs(w0.mags.length - w1.mags.length) <= 1, 'かわるがわる ' + w0.mags.length + '/' + w1.mags.length);
@@ -99,7 +106,8 @@ test('散弾銃（筒に込める銃）も予備の弾が戻る・包帯と手�
   const ban = me.inv.gear.find(g => g.id === 'bandage'), fr = me.inv.gear.find(g => g.id === 'frag' || g.id === 'smoke');
   ban.n = 0; fr.n = 0;
   S.ammo = [{ id: 1, team: me.team, big: true, aid: 100, thr: 50, gad: 100, left: 244, x: me.x + 1, y: me.y, z: me.z, yaw: 0, t: S.t, by: me.id }];
-  for (let i = 0; i < Math.round(1.5 / S.dt); i++) step(G, { [me.id]: idle(me) });
+  stand(G, me, 1.5); eq([ban.n, fr.n], [0, 0], '立つだけの 1.5 秒では変わらない');
+  supply(G, me, 1.5);
   ok(ban.n === 1 && fr.n === 1, '包帯 ' + ban.n + '・投げ物 ' + fr.n);
 });
 

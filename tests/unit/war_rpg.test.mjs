@@ -1,5 +1,5 @@
 // RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。撃つと 4.2 秒で込め直す。遠いほど落ちる
-import { countSteps, test, ok, eq } from '../lib/t.mjs';
+import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { classLoadout } from '../../src/war/classes.js';
 import { makeInventory } from '../../src/engine/actor.js';
@@ -89,7 +89,7 @@ test('遠いほど落ちる: 1.2 秒で、まっすぐの線より 2.5〜4m 下�
 });
 
 test('大きい弾薬箱で RPG の予備が戻る', async () => {
-  const { placeAmmo, stepAmmo } = await import('../../src/engine/ammobox.js');
+  const { placeAmmo } = await import('../../src/engine/ammobox.js');
   const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 2 }); step(G, {});
   const S = G.S, me = S.actors[0];
   put(G, me, 790, 690);
@@ -97,7 +97,10 @@ test('大きい弾薬箱で RPG の予備が戻る', async () => {
   me.inv.gear = me.inv.gear.filter(g => g.id !== 'bandage' && g.id !== 'frag' && g.id !== 'smoke' && g.id !== 'impact');
   const b = placeAmmo(S, { ...me, id: -5, yaw: 0 }, 'ammobig', null);
   b.x = me.x; b.z = me.z; b.y = me.y;
-  for (let i = 0; i < 6 / S.dt; i++) { S.t++; countSteps(1); stepAmmo(S, null, null); }
+  for (const q of S.actors) if (q !== me) { q.alive = false; q.dead = true; } S.m.respawn.length = 0; if (me.pid == null) { me.ai = null; me.pid = 100; }
+  for (let i = 0; i < 6 / S.dt; i++) step(G, { [me.id]: idle(me) });
+  ok(me.inv.rpg.n === 2, '立つだけの 6 秒では変わらない ' + me.inv.rpg.n);
+  for (let i = 0; i < 6 / S.dt; i++) step(G, { [me.id]: idle(me, i ? {} : { act: [{ a: 'usebox', k: 'supply', id: b.id }] }) });
   ok(me.inv.rpg.n > 2, '予備が増えた ' + me.inv.rpg.n);
 });
 

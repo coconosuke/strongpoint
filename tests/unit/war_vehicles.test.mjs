@@ -512,7 +512,7 @@ test('乗り物に乗って出撃（12-04 03:05）: 本陣の乗り物を選ぶ�
   ok(!me.alive, '出ていない');
 });
 
-test('乗っている間は弾薬箱から補給しない。降りれば補給する', () => {
+test('乗っている間は弾薬箱から補給しない。降りて補給すれば戻る', () => {
   const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0];
@@ -522,12 +522,15 @@ test('乗っている間は弾薬箱から補給しない。降りれば補給�
   ok(me.veh, '乗った');
   const g = me.inv.w[0]; if (g.mags) g.mags.length = 0; else g.res = 0;
   placeAmmo(S, { x: me.x, y: me.y, z: me.z, yaw: 0, team: me.team, id: me.id }, 'ammobig', []);
-  let ev = run(G, 60 * 6, () => ({ [me.id]: idle(me) }));
-  ok(!ev.some(e => e.e === 'resupply' && e.id === me.id), '乗っている間は補給しない');
+  const use = (i) => ({ [me.id]: idle(me, i ? {} : { act: [{ a: 'usebox', k: 'supply', id: S.ammo[0].id }] }) });
+  let n = 0, ev = run(G, 60 * 6, () => use(n++));
+  ok(!ev.some(e => e.e === 'resupply' && e.id === me.id), '乗っている間は、操作しても補給しない');
   step(G, { [me.id]: idle(me, { act: [{ a: 'vehOut' }] }) });
   const b = S.ammo[0]; b.x = me.x; b.z = me.z; b.y = me.y;
   ev = run(G, 60 * 6, () => ({ [me.id]: idle(me) }));
-  ok(ev.some(e => e.e === 'resupply' && e.id === me.id), '降りれば補給する');
+  ok(!ev.some(e => e.e === 'resupply' && e.id === me.id), '降りて立つだけでは補給しない');
+  n = 0; ev = run(G, 60 * 6, () => use(n++));
+  ok(ev.some(e => e.e === 'resupply' && e.id === me.id), '降りて補給すれば戻る');
 });
 
 test('車に乗っている分隊の仲間の上に出る: 空いた席に乗って出る（03:48。前は走る車の横の道に出ていた）。満席の車の仲間には出られない', () => {

@@ -5,7 +5,7 @@ import { curWeapon, curW, ammoCount, makeWeapon, magCap, createActor } from '../
 import { contextOf, OP_NAME, doorOps, personOps, personPoint, myC4 } from '../engine/interact.js';
 import { WAR_DOWN_T } from '../engine/status.js';
 import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
-import { kitNear } from '../engine/usebox.js';
+import { kitNear, supplyNear } from '../engine/usebox.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
 import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN } from '../engine/move.js';
@@ -993,7 +993,7 @@ export class Match {
   }
   // 「拾う」のボタン（キーボードの V）: そばにある物で中身が変わる。絵（_ctxView）と押した時の動作（_ctxUse）は、同じ選び方を通す。
   //  優先: 使っている箱をやめる・引きずっている人を離す → 倒れた味方を引きずる → 出血中の医療キット → 見ている自分の C4・地雷の回収（12-04 12:15）
-  //   → 体力が減っている時の医療キット → 落ちた弾倉 → 足もとの自分の C4・地雷
+  //   → 手に持っている銃の弾が 1 発もない時の補給 → 体力が減っている時の医療キット → 補給 → 落ちた弾倉 → 足もとの自分の C4・地雷
   _ctxPick() {
     const S = this.S, p = this.p; if (!S || !S.war || !p.alive || p.down) return null;
     if (p.act && p.act.kind === 'box') return { k: 'stop', act: { a: 'cancel' } };
@@ -1003,7 +1003,10 @@ export class Match {
     if (aid && p.bleed > 0) return aid;
     const dep = depNear(S, p), take = dep && { k: 'dep', act: { a: 'pickdep' } };
     if (take) { let d = Math.atan2(dep.o.x - p.x, dep.o.z - p.z) - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 0.6 && this.pitch < -0.25) return take; }
+    const box = !p.act && supplyNear(S, this.w, p), sup = box && { k: 'supply', act: { a: 'usebox', k: 'supply', id: box.id } };
+    if (sup && ammoCount(curWeapon(p) || p.inv.w[0]).every(n => !n)) return sup;
     if (aid) return aid;
+    if (sup) return sup;
     if (magNear(S, p)) return { k: 'pick', act: { a: 'pickmag' } };
     return take || null;
   }

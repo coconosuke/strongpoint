@@ -20,7 +20,7 @@ import { hrand } from '../rng.js';
 import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
 import { pickMags } from '../weapon.js';
-import { stepAmmo, placeAmmo } from '../ammobox.js';
+import { stepAmmo, AMMOBOX } from '../ammobox.js';
 import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
@@ -533,20 +533,9 @@ export default {
     stepFlags(S, w, dt, ev);
     if (S.mdrops && S.mdrops.length) { settleDrops(S, w); pickMags(S, ev); }
     if (S.veh && S.veh.length && ((S.ammo && S.ammo.length) || (S.mines && S.mines.length))) rideDeps(S, w); // 車の上に置いた物
-    if (S.ammo && S.ammo.length) stepAmmo(S, ev, (a, pts, why, ex) => award(S, a, pts, why, ev, ex));
+    if (S.ammo && S.ammo.length) stepAmmo(S, ev);
     if (S.mines && S.mines.length) stepMines(S, ev);
     if (m.mode !== 'range') stepRequests(S, w, ev);
-    // ボットの援護・突撃: 近く（8m）の仲間（人もボットも・自分も）の予備の弾倉が2本以下で、敵を追っていない時に弾薬箱を置く（2 秒ごとに調べる）
-    if (m.mode !== 'range' && S.t % Math.max(1, Math.round(2 / S.dt)) === 1) {
-      for (const b of S.actors) {
-        if (!b.ai || !b.alive || b.down || b.ai.tgt != null || !b.inv || !b.inv.gear) continue;
-        const g = b.inv.gear.find(x => (x.id === 'ammobig' || x.id === 'ammosmall') && x.n > 0); if (!g) continue;
-        // 少ない: 2 本以下で、出撃した時の半分より少ない（もともと予備の少ない銃は、出撃したばかりで少ないと見なさない）
-        const h = S.actors.find(a => a.team === b.team && a.alive && !a.down && Math.hypot(a.x - b.x, a.z - b.z) < 8 && a.inv && a.inv.w[0] && a.inv.w[0].mags && a.inv.w[0].mags.length <= 2 && a.inv.w[0].mags.length < (a.inv.w[0].spare0 || 0) * 0.5);
-        if (!h || (S.ammo || []).some(x => x.team === b.team && Math.hypot(x.x - h.x, x.z - h.z) < 10 && !x.kit)) continue;
-        g.n--; placeAmmo(S, b, g.id, ev);
-      }
-    }
     // ボットの分隊長: 分隊ポイントがたまり、目標の手前（35〜110m）で敵を追っていない時に集合地点を置く（2 秒ごとに調べる）
     if (m.mode !== 'range' && m.mode !== 'tdm' && S.t % Math.max(1, Math.round(2 / S.dt)) === 0) {
       for (const a of S.actors) {
@@ -618,6 +607,7 @@ export default {
       if (m.mode === 'range' || m.over) { if (e.e === 'kill' && m.scd) delete m.scd[e.id]; if (e.e !== 'kill') continue; }
       else if (e.e === 'down') { const v = S.byId[e.id]; if (v) creditKill(S, v, S.byId[e.by], e.part, evs, e.kind); continue; }
       else if (e.e === 'healPts') { award(S, S.byId[e.id], 10, 'heal', evs, { v: e.v }); continue; }
+      else if (e.e === 'supplyPts') { award(S, S.byId[e.id], AMMOBOX.pts, 'resupply', evs, { v: e.v }); continue; }
       else if (e.e === 'repairPts') { award(S, S.byId[e.id], 10, 'repair', evs, { veh: e.v }); continue; }
       else if (e.e === 'revive') { const v = S.byId[e.id], b = S.byId[e.by]; if (m.scd) delete m.scd[e.id]; if (b && v && b !== v) award(S, b, PTS.revive, 'revive', evs, { v: v.id }); continue; }
       if (e.e !== 'kill') continue;

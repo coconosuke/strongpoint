@@ -1,6 +1,6 @@
 // 弾薬箱（大規模戦）: 援護は大きい弾薬箱 ×2、突撃は小さい弾薬箱 ×1。手に持って引き金で足もとの前へ置く（拾えない）。
-// 味方（人）が近く（2m）に立っていると、0.8 秒ごとに弾倉を1本ずつ補給する（スマホ向けに、見て押すのではなく近くにいれば補給）。
-// 主の銃と拳銃はかわるがわる。包帯・投げ物・道具は 4 秒ごとに枠ごと1つ。
+// 味方は近づいて文脈ボタンで補給する（usebox.js。近くに立つだけでは何も起きない。第4段階から）: 0.8 秒ごとに弾倉を1本ずつ。
+// 手に持っている銃から、主の銃と拳銃をかわるがわる。包帯・投げ物・道具は 4 秒ごとに枠ごと1つ。
 // 箱の中身は弾の数で数える: 大きい 244・小さい 150。
 // 中身がなくなるか、4 分で消える。置いた人以外に補給すると、置いた人に点（1本 10。推測）。
 import { magCap } from './actor.js';
@@ -55,50 +55,73 @@ export function giveAmmo(wi, budget) {
   const n = Math.min(cap - wi.mags[bi], budget); wi.mags[bi] += n; return n;
 }
 
-export function stepAmmo(S, ev, award) {
+// ---- 補給の中身（いつ・だれが使えるかは usebox.js）
+const lackMags = (wi) => Math.max(0, (wi.spare0 || 0) - wi.mags.length);
+// あと何回で満ちるか（弾倉のない銃は、装弾数ぶんで 1 回）
+export function lackAmmo(wi) {
+  if (!wi) return 0;
+  const cap = Math.max(1, magCap(wi));
+  if (!wi.mags) return Math.ceil(Math.max(0, (wi.spare0 || 0) - (wi.res || 0)) / cap);
+  let n = lackMags(wi); for (const m of wi.mags) if (m < cap) n++;
+  return n;
+}
+// 弾のほかの足りない物: 箱の中の別々の枠（包帯・投げ物・道具）から 1 つずつ。道具の枠は RPG が先で、足りなければ C4・地雷
+const THR = new Set(['frag', 'impact', 'smoke']), GAD = new Set(['c4', 'apmine', 'clay', 'atmine']);
+function lackItems(a, b) {
+  const gs = (a.inv && a.inv.gear) || [], R = a.inv && a.inv.rpg, lack = (g) => (g.n0 || 0) - g.n, out = [];
+  const ban = gs.find(g => g.id === 'bandage' && lack(g) > 0);
+  if (ban && b.aid >= AIDBOX.cost) out.push({ g: 'bandage', o: ban, slot: 'aid', cost: AIDBOX.cost, n: Math.min(lack(ban), Math.floor(b.aid / AIDBOX.cost)) });
+  const thr = gs.filter(g => THR.has(g.id) && lack(g) > 0);
+  if (thr.length && b.thr >= AIDBOX.cost) out.push({ g: thr[0].id, o: thr[0], slot: 'thr', cost: AIDBOX.cost, n: Math.min(thr.reduce((n, g) => n + lack(g), 0), Math.floor(b.thr / AIDBOX.cost)) });
+  const gad = b.gad || 0, rn = R ? Math.max(0, (R.n0 || 0) + 1 - R.n - R.in) : 0, rk = Math.min(rn, Math.floor(gad / AIDBOX.rpg)), c4 = gs.filter(g => GAD.has(g.id) && lack(g) > 0);
+  const ck = Math.min(c4.reduce((n, g) => n + lack(g), 0), Math.floor((gad - rk * AIDBOX.rpg) / AIDBOX.c4));
+  if (rk > 0) out.push({ g: 'rpg', o: R, slot: 'gad', cost: AIDBOX.rpg, n: rk + ck });
+  else if (ck > 0) out.push({ g: c4[0].id, o: c4[0], slot: 'gad', cost: AIDBOX.c4, n: ck });
+  return out;
+}
+// この箱で足せる物があるか
+export function canSupply(a, b) {
+  if (!b || b.kit || !(b.left > 0) || !a.inv) return false;
+  const w = a.inv.w || [];
+  return lackAmmo(w[0]) > 0 || lackAmmo(w[1]) > 0 || lackItems(a, b).length > 0;
+}
+const everyN = (S) => Math.max(1, Math.round(AMMOBOX.every / S.dt)), itemN = (S) => Math.round(AIDBOX.every / S.dt);
+// 満ちる（か、箱の弾が尽きて消える）までの秒数。進みの輪のため。区切り（0.8 秒）の初めから数える。nx: 次に足す銃
+export function supplyTime(S, a, b, nx = 0) {
+  const w = a.inv.w || [], E = AMMOBOX.every;
+  // 弾: 1 回に使う弾の数を並べ、かわるがわる取っていく
+  const units = [w[0], w[1]].map(wi => {
+    if (!wi) return []; const cap = Math.max(1, magCap(wi)), n = lackAmmo(wi);
+    if (!wi.mags) { const need = Math.max(0, (wi.spare0 || 0) - (wi.res || 0)); return Array.from({ length: n }, (_, i) => Math.min(cap, need - i * cap)); }
+    return Array(lackMags(wi)).fill(cap).concat(wi.mags.filter(m => m < cap).sort((p, q) => p - q).map(m => cap - m));
+  });
+  let left = b.left, n = 0; for (let k = nx; left > 0 && (units[0].length || units[1].length); k ^= 1) { if (!units[k].length) k ^= 1; left -= units[k].shift(); n++; }
+  if (left <= 0) return n * E;
+  // 弾のほか: 前にもらってから 4 秒ごと（区切りに合わせる）
+  const m = Math.max(0, ...lackItems(a, b).map(q => q.n)), wait = a._aidT == null ? 0 : Math.max(0, itemN(S) - (S.t - a._aidT)) * S.dt;
+  return Math.max(n * E, m ? Math.max(E, Math.ceil(wait / E - 1e-6) * E) + (m - 1) * AIDBOX.every : 0);
+}
+// 区切り 1 回ぶん: 弾倉を 1 本と、4 秒ごとの枠ごとの 1 つ。x.nx: 次に足す銃（使い始めは手に持っている銃）
+export function supplyOnce(S, a, b, x, ev) {
+  const w = (a.inv && a.inv.w) || [];
+  let n = 0, k = x.nx || 0;
+  for (let j = 0; j < 2 && !n; j++) { k = ((x.nx || 0) + j) % 2; n = giveAmmo(w[k], b.left); }
+  if (n) {
+    x.nx = (k + 1) % 2; b.left -= n;
+    ev.push({ e: 'resupply', id: a.id, box: b.id, n, left: b.left });
+    if (b.by !== a.id) ev.push({ e: 'supplyPts', id: b.by, v: a.id });
+  }
+  if (a._aidT != null && S.t - a._aidT < itemN(S)) return;
+  for (const q of lackItems(a, b)) { q.o.n++; b[q.slot] -= q.cost; a._aidT = S.t; ev.push({ e: 'resupply', id: a.id, box: b.id, g: q.g }); }
+}
+export const supplyEvery = everyN;
+
+// 毎こま: 尽きた箱と、時間の過ぎた箱（医療キットも）を消す
+export function stepAmmo(S, ev) {
   const L = S.ammo; if (!L || !L.length) return;
-  const life = Math.round(AMMOBOX.life / S.dt), every = Math.max(1, Math.round(AMMOBOX.every / S.dt));
+  const life = Math.round(AMMOBOX.life / S.dt);
   for (let i = L.length - 1; i >= 0; i--) {
     const b = L[i];
-    if (b.left <= 0 || S.t - b.t > (b.life ? Math.round(b.life / S.dt) : life)) { L.splice(i, 1); if (ev) ev.push({ e: 'ammoBox', k: 'gone', id: b.id }); continue; }
-    if (b.kit) continue; // 医療キットは、近くにいるだけでは何も起きない（usebox.js）
-    for (const a of S.actors) {
-      // 人もボットも（ボットの弾も 11-27 から減る）
-      // 乗り物に乗っている間は補給しない
-      if (a.team !== b.team || !a.alive || a.down || a.sprint || a.veh) continue;
-      if (Math.abs(a.y - b.y) > 1.6 || Math.hypot(a.x - b.x, a.z - b.z) > AMMOBOX.r) continue;
-      const due = a._ammoT == null || S.t - a._ammoT >= every;
-      if (!due) continue;
-      // 救急・投げ物・道具: 4 秒ごとに、箱の中の別々の枠からそれぞれ1つ（包帯と手榴弾は一緒に戻る）。出撃した時の数まで
-      if ((b.aid > 0 || b.thr > 0 || b.gad > 0) && (a._aidT == null || S.t - a._aidT >= Math.round(AIDBOX.every / S.dt))) {
-        const gs = (a.inv && a.inv.gear) || [];
-        const ban = gs.find(g => g.id === 'bandage' && g.n < (g.n0 || 0));
-        const thr = gs.find(g => (g.id === 'frag' || g.id === 'impact' || g.id === 'smoke') && g.n < (g.n0 || 0));
-        // 工兵の RPG の予備も
-        const rp = a.inv && a.inv.rpg && a.inv.rpg.n + a.inv.rpg.in < (a.inv.rpg.n0 || 0) + 1 ? a.inv.rpg : null;
-        const c4 = gs.find(g => (g.id === 'c4' || g.id === 'apmine' || g.id === 'clay' || g.id === 'atmine') && g.n < (g.n0 || 0));
-        let got = false;
-        const give = (g) => { got = true; if (ev) ev.push({ e: 'resupply', id: a.id, box: b.id, g }); };
-        if (ban && b.aid >= AIDBOX.cost) { ban.n++; b.aid -= AIDBOX.cost; give('bandage'); }
-        if (thr && b.thr >= AIDBOX.cost) { thr.n++; b.thr -= AIDBOX.cost; give(thr.id); }
-        if (rp && (b.gad || 0) >= AIDBOX.rpg) { rp.n++; b.gad -= AIDBOX.rpg; give('rpg'); }
-        // C4・地雷
-        else if (c4 && (b.gad || 0) >= AIDBOX.c4) { c4.n++; b.gad -= AIDBOX.c4; give(c4.id); }
-        if (got) a._aidT = S.t;
-      }
-      // 弾: 主の銃と拳銃を、かわるがわる（初めは手に持っている銃。
-      //  スマホは近くに立つだけなので、足りない物を順に。
-      const w = a.inv && a.inv.w || [];
-      const fresh = a._ammoT == null || S.t - a._ammoT > every * 3;
-      const s0 = !fresh && a._ammoNx != null ? a._ammoNx : (a.ws && a.ws.slot === 1 ? 1 : 0);
-      let n = 0, k = s0;
-      for (let j = 0; j < 2 && !n; j++) { k = (s0 + j) % 2; n = giveAmmo(w[k], b.left); }
-      a._ammoNx = (k + 1) % 2;
-      a._ammoT = S.t;
-      if (!n) continue;
-      b.left -= n;
-      if (ev) ev.push({ e: 'resupply', id: a.id, box: b.id, n, left: b.left });
-      if (award && b.by !== a.id) award(S.byId[b.by], AMMOBOX.pts, 'resupply', { v: a.id });
-    }
+    if (b.left <= 0 || S.t - b.t > (b.life ? Math.round(b.life / S.dt) : life)) { L.splice(i, 1); if (ev) ev.push({ e: 'ammoBox', k: 'gone', id: b.id }); }
   }
 }

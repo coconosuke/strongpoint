@@ -11,7 +11,7 @@
 //   建物の中に隠れた敵は中へ入って探す。
 import { baseInput, pushAct, steerToward, turnToward, trigger, SKILL, angDiff, yawTo } from '../engine/ai/common.js';
 import { eyeAI } from '../engine/combat.js';
-import { curW, curWeapon, ammoCount } from '../engine/actor.js';
+import { curW, curWeapon, ammoCount, magCap } from '../engine/actor.js';
 import { CALLIN, callinOK } from './callin.js';
 import { isLead } from './squad.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
@@ -20,7 +20,9 @@ import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackN
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET } from '../engine/nades.js';
 import { needsCare, medReach } from '../engine/interact.js';
-import { kitNear, needsKit } from '../engine/usebox.js';
+import { canUse, needsKit } from '../engine/usebox.js';
+import { canSupply } from '../engine/ammobox.js';
+import { boxN } from './requests.js';
 import { VEH, vehById, seatOf, toLocal, vehToWorld } from './vehicles.js';
 
 export const SQUAD = 8; // 分隊の人数
@@ -284,7 +286,7 @@ function think(S, w, a, dt, ctx) {
     // 置いた箱を使っている間も交代で見回し、敵が見えた・撃たれたらやめる（人が撃つか走ってやめるのと同じ）
     if (a.act.kind === 'box') {
       if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
-      if ((ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3)) pushAct(inp, { a: 'cancel' });
+      if ((ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3) || (a.act.k === 'supply' && spareK(a.inv.w[0]) >= 0.9)) pushAct(inp, { a: 'cancel' });
     }
     return inp;
   }
@@ -294,8 +296,8 @@ function think(S, w, a, dt, ctx) {
   if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
-  // 医療キット・置くキットを手にしている時に敵が見えた: 銃へ戻す
-  if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit') && (a.ws.st === 'gear' || a.ws.st === 'ready')) { ai.care = null; pushAct(inp, { a: 'switch', slot: 0 }); }
+  // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す
+  if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || isBox(a.ws.gear)) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
   if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
@@ -335,6 +337,7 @@ function think(S, w, a, dt, ctx) {
       if (toKit(S, w, a, inp, ctx, sk, dt)) return inp;
     }
     if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; }
+    if (toPlace(S, a, inp, ctx)) return inp;
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
@@ -427,8 +430,8 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
 
 // ---- 弾
 const rounds = (wi) => { if (!wi) return 0; const [m, r] = ammoCount(wi); return m + r; };
-// 予備がどれだけ残っているか（出撃した時を 1）
-const spareK = (wi) => !wi ? 1 : wi.mags ? wi.mags.length / Math.max(1, wi.spare0 || 1) : (wi.res || 0) / Math.max(1, wi.spare0 || 1);
+// 予備の弾がどれだけ残っているか（出撃した時を 1）。弾倉の本数ではなく弾の数で見る（使いかけばかりの弾倉を、多いと見なさない）
+const spareK = (wi) => !wi ? 1 : wi.mags ? wi.mags.reduce((n, m) => n + m, 0) / Math.max(1, (wi.spare0 || 1) * magCap(wi)) : (wi.res || 0) / Math.max(1, wi.spare0 || 1);
 function ammoSwitch(S, a, inp, tgt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (a.ws.st !== 'ready' || (ai.selT && S.t - ai.selT < SEC(S, 1))) return;
@@ -436,29 +439,55 @@ function ammoSwitch(S, a, inp, tgt) {
   // 拳銃のまま: 主の銃に弾が戻り、撃ち合っていなければ戻す
   else if (a.ws.slot === 1 && w0 && rounds(w0) > 0 && !tgt) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
 }
-// 弾が少ない（予備が 1/4 以下・拳銃に持ち替えた）: 45m 以内の味方の弾薬箱へ行って、満ちるまで立つ（走ると補給されない）。
-//  どちらの銃も空で、40 秒たっても箱がない時は、倒れた人から拾ったことにして主の銃に 1 本（ボットだけの近道）
+// 弾を補給する（人と同じ操作。usebox.js）: 予備が半分以下なら 12m、1/4 以下か主の銃が空なら 45m、主副とも空なら 150m までの味方の弾薬箱・補給物資へ行き、
+//  そばで使って 9 割まで満ちたら離れる。主副とも空で箱がなければ、味方に「弾薬をくれ」と頼み（20 秒ごと。人の要請と同じ）、届けに来る人が近くまで来たら止まって待つ
 function toAmmo(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (!w0) return false;
-  const empty = rounds(w0) === 0 && rounds(w1) === 0;
-  if (empty) { if (ai.dryT == null) ai.dryT = S.t; if (S.t - ai.dryT > SEC(S, 40)) { ai.dryT = null; if (w0.mags) w0.mags.push(w0.cap || 30); else w0.res = (w0.res || 0) + (w0.cap || 8); } }
-  else ai.dryT = null;
-  // 行き始めたら 9 割まで満ちるのを待つ（1/4 を越えたところで離れない）
-  const low = spareK(w0) <= 0.25 || rounds(w0) === 0;
-  if (spareK(w0) >= 0.9 || (!low && ai.boxGo == null)) { ai.boxGo = null; return false; }
+  const k = spareK(w0), empty = rounds(w0) === 0, dry = empty && rounds(w1) === 0;
+  if (k >= 0.9 || a.swim) { ai.boxGo = null; return false; }
   let box = ai.boxGo != null ? (S.ammo || []).find(b => b.id === ai.boxGo && b.left > 0) : null;
+  // 時間がかかりすぎた（道がない・手が届かない）: その箱はしばらくあきらめる
+  if (box && S.t > ai.boxTo) { ai.boxNo = box.id; ai.boxNoT = S.t + SEC(S, 30); box = null; }
   if (!box) {
-    let bd = 45;
-    for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || b.left <= 0) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
-    ai.boxGo = box ? box.id : null;
+    ai.boxGo = null;
+    let bd = dry ? 150 : empty || k <= 0.25 ? 45 : k <= 0.5 ? 12 : 0;
+    if (!bd) return false;
+    for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || (b.id === ai.boxNo && S.t < ai.boxNoT) || !canSupply(a, b)) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
+    if (!box) {
+      if (!dry) return false;
+      if (!(S.t < ai.askT)) { ai.askT = S.t + SEC(S, 20); pushAct(inp, { a: 'req', k: 'ammo' }); }
+      if (!S.actors.some(b => b.ai && b.ai.req && b.ai.req.k === 'ammo' && b.ai.req.id === a.id && b.alive && !b.down && Math.hypot(b.x - a.x, b.z - a.z) < 15)) return false;
+      inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1; return true;
+    }
+    ai.boxGo = box.id; ai.boxTo = S.t + SEC(S, 15 + bd / 2);
   }
-  if (!box) return false;
   const d = Math.hypot(box.x - a.x, box.z - a.z);
-  if (d > 1.2) { moveToPoint(S, w, a, inp, [box.x, box.z, box.y], ctx, sk, dt, { sprint: d > 12, face: true }); return true; }
-  // 着いた: 走らずに立って、まわりを見る
-  inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 0;
+  if (d > 1.6 || !canUse(w, a, box)) { moveToPoint(S, w, a, inp, [box.x, box.z, box.y], ctx, sk, dt, { sprint: d > 12, face: true }); return true; }
+  // 着いた: かがんで使う
+  inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1;
+  if (handsFree(a)) pushAct(inp, { a: 'usebox', k: 'supply', id: box.id });
   return true;
+}
+// 箱を置く（人と同じ: 手に持って、引き金で足もとの前へ）。近くの味方の弾が少ない時と、頼まれた時（serveReq）
+const isBox = (id) => id === 'ammobig' || id === 'ammosmall';
+const boxHeld = (a) => a.inv.gear.find(g => isBox(g.id) && g.n > 0);
+function putDown(a, inp, id) {
+  inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1;
+  if (a.ws.slot === 2 && a.ws.gear === id) inp.fire = a.ws.st === 'gear'; else if (handsFree(a)) pushAct(inp, { a: 'gear', id });
+}
+// 8m 以内の味方（人もボットも自分も）の予備が 4 割より少なく、そばに弾薬箱がなければ置く（もう別の箱へ向かっているボットは除く）
+function toPlace(S, a, inp, ctx) {
+  const ai = a.ai, g = boxHeld(a);
+  if (ai.putBox) { if (S.t > ai.putBox.until || !g || boxN(a) < ai.putBox.n) ai.putBox = null; else { putDown(a, inp, g.id); return true; } }
+  if (a.ws.slot === 2 && isBox(a.ws.gear)) { if (handsFree(a)) pushAct(inp, { a: 'switch', slot: 0 }); return false; }
+  if (!g || (S.t + a.id * 7) % SEC(S, 1) !== 0) return false;
+  for (const c of ctx.live[a.team]) {
+    if (c.veh || c.swim || (c.ai && c.ai.boxGo != null) || Math.hypot(c.x - a.x, c.z - a.z) >= 8 || Math.abs(c.y - a.y) > 2.5 || !(spareK(c.inv && c.inv.w[0]) < 0.42)) continue;
+    if ((S.ammo || []).some(q => q.team === a.team && !q.kit && Math.hypot(q.x - c.x, q.z - c.z) < 10)) continue;
+    ai.putBox = { n: boxN(a), until: S.t + SEC(S, 4) }; putDown(a, inp, g.id); return true;
+  }
+  return false;
 }
 
 // ---- 工兵のボット: 近く（35m）の止まっている味方の車が傷んでいる（7 割より下・足回りが壊れた）時、そばへ行って修理ツールで直す（12-11 03:30）
@@ -885,7 +914,7 @@ function toHeal(S, w, a, inp, ctx, sk, dt) {
   // 置くキット: 手に持って、引き金で足もとへ
   if (ai.putKit != null) {
     if (S.t > ai.putKit || !a.inv.gear.some(g => g.id === 'aidkit' && g.n > 0)) ai.putKit = null;
-    else { inp.mx = 0; inp.mz = 0; inp.stance = 1; if (a.ws.slot === 2 && a.ws.gear === 'aidkit') inp.fire = a.ws.st === 'gear'; else if (handsFree(a)) pushAct(inp, { a: 'gear', id: 'aidkit' }); return true; }
+    else { putDown(a, inp, 'aidkit'); return true; }
   }
   if (!b) { if (holdsKit(a) && handsFree(a)) pushAct(inp, { a: 'switch', slot: 0 }); return false; }
   if (b.ai && b !== a) b.ai.nurse = { id: a.id, t: S.t };
@@ -904,7 +933,7 @@ function toKit(S, w, a, inp, ctx, sk, dt) {
     if (!k) return false; ai.kitGo = k.id; ai.kitTo = S.t + SEC(S, 12);
   }
   if (S.t > ai.kitTo) { ai.kitGo = null; return false; }
-  if (Math.hypot(k.x - a.x, k.z - a.z) > 1.5 || kitNear(S, w, a) !== k) { moveToPoint(S, w, a, inp, [k.x, k.z, k.y], ctx, sk, dt, { sprint: false, face: true }); return true; }
+  if (Math.hypot(k.x - a.x, k.z - a.z) > 1.6 || !canUse(w, a, k)) { moveToPoint(S, w, a, inp, [k.x, k.z, k.y], ctx, sk, dt, { sprint: false, face: true }); return true; }
   inp.mx = 0; inp.mz = 0; inp.stance = 1; ai.kitTo = S.t + SEC(S, 12);
   if (handsFree(a)) pushAct(inp, { a: 'usebox', k: 'aid', id: k.id });
   return true;
@@ -955,10 +984,12 @@ function serveReq(S, w, a, inp, ctx, sk, dt) {
     return true;
   };
   if (r.k === 'ammo') {
-    if (goTo(R.x, R.z, R.y, false, 2.6)) return true;
-    // 着いた: 人の方を向いて足もとへ箱を置く（requests.js の stepRequests）
-    inp.mx = 0; inp.mz = 0; inp.stance = 1; inp.yaw = turnToward(a.yaw, yawTo(R.x - a.x, R.z - a.z), sk.turn * Math.PI / 180 * dt);
-    r.drop = true; return true;
+    const g = boxHeld(a); if (!g) { ai.req = null; return false; }
+    if (r.n0 == null && goTo(R.x, R.z, R.y, false, 2.6)) return true;
+    // 着いた: 人の方を向き、箱を手に持って足もとの前へ置く（置き終わりは requests.js の stepRequests が見る）
+    if (r.n0 == null) r.n0 = boxN(a);
+    putDown(a, inp, g.id); inp.yaw = turnToward(a.yaw, yawTo(R.x - a.x, R.z - a.z), sk.turn * Math.PI / 180 * dt);
+    return true;
   }
   if (r.k === 'medic') {
     if (R.down) { ai.reviving = R.id; return tryRevive(S, w, a, inp, ctx, sk, dt); }

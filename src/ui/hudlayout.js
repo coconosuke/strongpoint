@@ -216,6 +216,8 @@ export const ICONS = {
   // 置いた医療キットを使う（箱と十字。出血している間は、しずくが付く）・使うのをやめる
   aid: '<path d="M9 8V5h6v3M4.5 8h15A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-9A1.5 1.5 0 0 1 4.5 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10.5v7M8.5 14h7" fill="none" stroke="currentColor" stroke-width="2.6"/>',
   aidb: '<path d="M7 11V8.5h5V11M3 11h13v9H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 12.8v5.4M6.8 15.5h5.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M19 2.5c2 2.5 2.9 4 2.9 5.3a2.9 2.9 0 0 1-5.8 0c0-1.3.9-2.8 2.9-5.3z" fill="currentColor"/>',
+  // 弾薬箱・補給物資で補給する（弾倉へ入る下向きの矢印）
+  supply: '<path d="M3.5 4h7.5c0 5 .9 10 3 15.2l-6.6 1.8C5 15.6 3.6 9.8 3.5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4.2 8.2h7M5 12.2h7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M18.5 3.5v9.5M15 9.7l3.5 3.6 3.5-3.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   stop: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor"/>',
   pick: '<path d="M12 3v9M8.5 8.5 12 12l3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="6" y="14" width="12" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"/>',
   gad: '<rect x="3" y="8" width="18" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 8V5h6v3M3 13h18" fill="none" stroke="currentColor" stroke-width="2"/>',
