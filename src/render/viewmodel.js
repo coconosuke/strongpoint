@@ -58,6 +58,16 @@ export class ViewModel {
       B.box(0.008, 0.0, -0.009, 0.014, 0.064, 0.009, LAYER.metal, hex('#9a9a90'));
       const m = makeWorldMesh(this.gl, B); this.nadeMeshes[id] = m; return m;
     }
+    if (id === 'aidkit') {
+      // 置く医療キット（手に持つ形。置いた物と同じ色と十字）
+      B.box(-0.075, -0.05, -0.05, 0.075, 0.035, 0.05, LAYER.plain, hex('#4a5038'));
+      B.box(-0.078, 0.035, -0.053, 0.078, 0.047, 0.053, LAYER.plain, hex('#3d432e'));
+      B.box(-0.03, -0.042, -0.0515, 0.03, 0.026, -0.05, LAYER.paint, hex('#d9d4c8'));
+      B.box(-0.006, -0.034, -0.053, 0.006, 0.018, -0.0515, LAYER.paint, hex('#a3241c')); B.box(-0.021, -0.014, -0.053, 0.021, -0.002, -0.0515, LAYER.paint, hex('#a3241c'));
+      B.box(-0.034, 0.047, -0.034, 0.034, 0.0485, 0.034, LAYER.paint, hex('#d9d4c8'));
+      B.box(-0.006, 0.0485, -0.026, 0.006, 0.05, 0.026, LAYER.paint, hex('#a3241c')); B.box(-0.026, 0.0485, -0.006, 0.026, 0.05, 0.006, LAYER.paint, hex('#a3241c'));
+      const m = makeWorldMesh(this.gl, B); this.nadeMeshes[id] = m; return m;
+    }
     if (id === 'ammobig' || id === 'ammosmall') {
       // 弾薬箱（手に持つ。この作品の形: 暗い緑の小箱と取っ手）
       const k = id === 'ammobig' ? 0.8 : 0.62;

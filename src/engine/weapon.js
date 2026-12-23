@@ -199,6 +199,8 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
   if (ws.slot === MELEE_SLOT && inp.fire && ws.st === 'ready' && !a.melee && !a.sprint) startMelee(S, w, a, ev);
   // 撃つ
   const trig = !!inp.fire;
+  // 置いた箱を使うのをやめた時から引き金を引いたまま: 銃が上がったら、引き直したのと同じに撃つ（離していれば撃たない。usebox.js）
+  if (ws.useHold) { if (!trig) ws.useHold = false; else if (!(ws.so > 0)) { ws.useHold = false; ws.trigWas = false; } }
   if (W && wi && (trig || ws.pend || ws.burstLeft > 0)) tryFire(S, w, a, W, wi, inp, ev);
   if (!trig) ws.burstN = 0;
   if (!(ws.so > 0)) ws.pend = false; // 銃が上がったときに撃てなかった（リロード中など）: 覚えていた引き金は捨てる

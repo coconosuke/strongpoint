@@ -4,6 +4,7 @@
 //  - 倒れた人: 胴が、引きずる人から DRAG.len より離れないように引かれる（綱のように。近づくのは自由）。体は頭が引く人の方へ回る（11-27）
 //  - やめる: もう一度押す・引きずる人が倒れる/死ぬ・倒れた人が起きる/死ぬ・体が物に引っかかって離れすぎる
 import { groundAt, pushOut } from './world.js';
+import { downIntoWater } from './swim.js';
 
 // medic: 衛生は引きずるのが速い
 export const DRAG = { speed: 1.4, medic: 1.9, len: 1.0, max: 2.6 };
@@ -60,6 +61,7 @@ export function stepDrag(S, w, ev) {
     nx += _po[0]; nz += _po[1];
     const g = groundAt(w, nx, nz, b.y + 0.1);
     if (!isFinite(g) || g < b.y - 1.5) continue; // 落ちる所へは引かない
+    if (S.war && downIntoWater(w, b.x, b.z, b.y, nx, nz, g)) continue; // 溺れる深さへは引き込まない（水ぎわで体が止まり、離れると手が離れる）
     b.x = nx; b.z = nz; b.y = g; b.vx = 0; b.vz = 0;
   }
 }

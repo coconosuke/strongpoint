@@ -69,7 +69,7 @@ export function createActor(S, o) {
     act: null, // 時間のかかる動作 { k, t, dur, tgt }
     stateT: 0, fallYaw: 0, throwT: 0, fireK: 0,
     stats: { k: 0, d: 0, a: 0, sh: 0, hi: 0, dmg: 0, arrest: 0, rescue: 0 },
-    lastHit: null, dmgBy: {}, spawnProt: 0, dbno: 0, dbnoCount: 0, revivedT: 0,
+    lastHit: null, dmgBy: {}, spawnProt: 0, dbno: 0, dbnoCount: 0, stepOK: false, revivedT: 0,
     ai: o.ai || null, tag: o.tag || null, carry: null, spot: 0, seenBy: 0,
     // 乗り物（12-04）: 初めから同じ形にしておく（途中で足すと人の物の形がばらばらになり、エンジン全体が遅くなった）
     veh: null, seatK: 0, mountW: null, onVeh: null, onL: null, onYaw: 0, rideTurn: 0, vSteer: 0, vThr: 0, vHide: false, burnDmg: 0, lastMel: null, runT: null, jumped: false, airTop: null, airT: 0, air: false, jumpCd: 0, jumpBuf: -1,

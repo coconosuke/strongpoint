@@ -4,7 +4,8 @@ import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
 import { curWeapon, curW, ammoCount, makeWeapon, magCap, createActor } from '../engine/actor.js';
 import { contextOf, OP_NAME, doorOps, personOps, personPoint, myC4 } from '../engine/interact.js';
 import { WAR_DOWN_T } from '../engine/status.js';
-import { DBNO, downSec } from '../engine/data/down.js';
+import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
+import { kitNear } from '../engine/usebox.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
 import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN } from '../engine/move.js';
@@ -343,7 +344,7 @@ export class Match {
     if (!p.alive || p.down && !this.S.pvp) return;
     // 手元の動作（拘束・作業・拾う・取りつけ）: 視線を手元へ寄せる（指で見回すのは続けられる）
     const x = p.act;
-    if (x && (x.look || x.tgt) && !x.quick && x.kind !== 'self' && x.k !== 'report' && x.k !== 'bash' && x.k !== 'kick') {
+    if (x && (x.look || x.tgt) && !x.quick && x.kind !== 'self' && x.kind !== 'box' && x.k !== 'report' && x.k !== 'bash' && x.k !== 'kick') {
       const e = eyeOf(this.S, p), lk = x.look || x.tgt;
       const tx = lk[0] - e[0], ty = lk[1] - e[1], tz = lk[2] - e[2];
       const hd = Math.hypot(tx, tz);
@@ -930,7 +931,7 @@ export class Match {
     if (c === 'long') { const L = p.inv.long; if (!L || L === 'none' || !LONG[L]) return null; return { id: '@long', n: L === 'rpg' && p.inv.rpg ? p.inv.rpg.in + p.inv.rpg.n : null, lb: LONG[L].name.replace(/（.*）/, '') }; }
     // 兵科の道具。分隊長は双眼鏡も持つので 2 つになる: 同じ方向を選び直すたびに、もう片方を出す（方向は増やさない）。使い切った物は飛ばす
     if (c === 'tool') { const L = ['ammosmall', 'ammobig', 'medkit', 'repair', 'binoc'].map(of).filter(Boolean); return L.find(r => r.n > 0 && r.id !== this.gadSel) || L.find(r => r.id === this.gadSel) || L[0] || null; }
-    if (c === 'gad') { for (const id of ['atmine', 'c4', 'clay', 'apmine']) { const r = of(id); if (r) return r; } return null; }
+    if (c === 'gad') { for (const id of ['aidkit', 'atmine', 'c4', 'clay', 'apmine']) { const r = of(id); if (r) return r; } return null; }
     return c && GEAR[c] ? of(c) : null;
   }
   _slotIds(kind) { const st = this.app.settings; return (kind === 'nade' ? st.radNade : st.radGad) || []; }
@@ -990,16 +991,23 @@ export class Match {
     out.heal = { icon: rt ? 'revive' : 'bandage', lb: rt ? '起こす' : '包帯', n: b ? b.n : 0, dis: !b || b.n <= 0, on: held === 'bandage' || !!rt };
     return out;
   }
-  // 拾う・引きずる・離す（大規模戦の「拾う」のボタンとキーボードの V）: 引きずっていれば離す、近くに倒れた味方がいれば引きずる、でなければ弾倉を拾う。
-  //  弾倉が無く、自分の貼った C4・置いた地雷が近くにあれば回収（12-04 12:15）
-  _ctxUse() {
-    const S = this.S, p = this.p; if (!S || !S.war || !p.alive || p.down) return;
-    if (p.drag != null) { this.acts.push({ a: 'op', k: 'person', id: p.drag, op: 'drag' }); return; }
-    const rt = this._reviveTgt();
-    if (rt) { this.acts.push({ a: 'op', k: 'person', id: rt.id, op: 'drag' }); return; }
-    if (magNear(S, p)) this.acts.push({ a: 'pickmag' });
-    else if (depNear(S, p)) this.acts.push({ a: 'pickdep' });
+  // 「拾う」のボタン（キーボードの V）: そばにある物で中身が変わる。絵（_ctxView）と押した時の動作（_ctxUse）は、同じ選び方を通す。
+  //  優先: 使っている箱をやめる・引きずっている人を離す → 倒れた味方を引きずる → 出血中の医療キット → 見ている自分の C4・地雷の回収（12-04 12:15）
+  //   → 体力が減っている時の医療キット → 落ちた弾倉 → 足もとの自分の C4・地雷
+  _ctxPick() {
+    const S = this.S, p = this.p; if (!S || !S.war || !p.alive || p.down) return null;
+    if (p.act && p.act.kind === 'box') return { k: 'stop', act: { a: 'cancel' } };
+    if (p.drag != null) return { k: 'drop', act: { a: 'op', k: 'person', id: p.drag, op: 'drag' } };
+    const rt = this._reviveTgt(); if (rt) return { k: 'drag', act: { a: 'op', k: 'person', id: rt.id, op: 'drag' } };
+    const kit = !p.act && kitNear(S, this.w, p), aid = kit && { k: p.bleed > 0 ? 'aidb' : 'aid', act: { a: 'usebox', k: 'aid', id: kit.id } };
+    if (aid && p.bleed > 0) return aid;
+    const dep = depNear(S, p), take = dep && { k: 'dep', act: { a: 'pickdep' } };
+    if (take) { let d = Math.atan2(dep.o.x - p.x, dep.o.z - p.z) - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 0.6 && this.pitch < -0.25) return take; }
+    if (aid) return aid;
+    if (magNear(S, p)) return { k: 'pick', act: { a: 'pickmag' } };
+    return take || null;
   }
+  _ctxUse() { const c = this._ctxPick(); if (c) this.acts.push(c.act); }
   // テイクダウンできる相手が目の前にいるか（近接のボタンの絵と色を変える）。重くないよう 0.1 秒ごとに調べる
   _takeHint() {
     const S = this.S, p = this.p;
@@ -1008,12 +1016,7 @@ export class Match {
     this._tkT = this.time; this._tk = !!meleeTakeable(S, this.w, p);
     return this._tk;
   }
-  _ctxView() {
-    const S = this.S, p = this.p; if (!S || !S.war || !p.alive || p.down) return null;
-    if (p.drag != null) return 'drop';
-    if (this._reviveTgt()) return 'drag';
-    return magNear(S, p) ? 'pick' : depNear(S, p) ? 'dep' : null;
-  }
+  _ctxView() { const c = this._ctxPick(); return c ? c.k : null; }
   // 起こせる倒れた味方（大規模戦）: 自分が立っていて、1.8m 以内（横たわった胴の点から。エンジンは 1.9m まで届く）の倒れた味方のうち、近くて前にいる人
   _reviveTgt() {
     const S = this.S, p = this.p;
@@ -2493,6 +2496,7 @@ export class Match {
       gearSel: this.gearSel, gearId: p.ws.gear, team: this.team, c4n: S.war ? (S.nades || []).filter(n => n.type === 'c4' && n.by === p.id).length : 0,
       c4: !!(p.alive && !p.down && p.ws.slot === 2 && GEAR[p.ws.gear] && GEAR[p.ws.gear].kind === 'c4'), c4left: (p.inv.gear.find(g => g.id === 'c4') || { n: 0 }).n,
       spread: wi ? spreadDeg(S, p, WEAPONS[wi.id], wi) : 2,
+      nextDown: S.war && p.alive && !p.down && p.dbnoCount > 0 ? (WAR_DOWN[p.dbnoCount] || 0) / WAR_DOWN_T : null,
       giveup: S.war && S.m.mode !== 'range' && p.alive && p.down ? (this.time - (this._guT ?? -99) < 2.5 ? 2 : 1) : 0,
       rangeM: this._rangeM(), rep: this._repUI(),
       downInfo: S.war && S.m.mode !== 'range' && p.alive && p.down ? this._downInfo() : null,
@@ -2514,6 +2518,8 @@ export class Match {
     if (c && !tooFar(c)) prompt = `${ctxName(c, S)}: ${OP_NAME[c.def.op] || c.def.op}` + (c.def.far ? '（間に物がある）' : c.ops.length > 1 ? '（長押し: メニュー）' : '');
     if (!c && this.depHint) prompt = this.depHint;
     if (p.act) { v.prog = Math.min(1, p.act.t / p.act.dur); v.progLabel = S.war && p.act.k === 'revive' ? '起こす' : OP_NAME[p.act.k] || ''; prompt = ''; }
+    // 衛生が手持ちのキットで処置している（脚の負傷・ダウンの段階。2 秒）
+    else if (S.war && p.ws.slot === 2 && p.ws.gear === 'medkit' && p.ws.healT > 0 && p.ws.careK != null) { v.prog = p.ws.careK; v.progLabel = ''; }
     // 投げ物を握っている（ピンを抜いた）: 信管の残りを輪で（離すと投げる。0 で手の中で爆発）
     else if (nadeHeld && p.ws.cook != null && !GEAR[p.ws.gear].impact && !(S.war && GEAR[p.ws.gear].noCookWar)) { const fz = fuseOf(S, p.ws.gear), left = Math.max(0, fz - p.ws.cook); v.prog = Math.min(1, p.ws.cook / fz); v.progLabel = `${left.toFixed(1)}秒`; }
     if (this.droneId != null) prompt = S.m && S.m.phase === 'prep' && p.staged ? 'ドローン ― 射撃: 敵にマーク／乗り越え: ジャンプ（準備が終わると出現地点に出る）' : 'ドローン ― 射撃: マーク／乗り越え: ジャンプ／ドローン: 戻る';

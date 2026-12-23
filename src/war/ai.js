@@ -19,6 +19,8 @@ import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET } from '../engine/nades.js';
+import { needsCare, medReach } from '../engine/interact.js';
+import { kitNear, needsKit } from '../engine/usebox.js';
 import { VEH, vehById, seatOf, toLocal, vehToWorld } from './vehicles.js';
 
 export const SQUAD = 8; // 分隊の人数
@@ -277,13 +279,23 @@ function think(S, w, a, dt, ctx) {
   if (a.down) return downThink(S, w, a, inp, ctx, sk, dt);
   // 乗り物（12-04 第 2 段）: 乗っている間は席で（銃座・荷台なら撃つ）。降りる時を決める
   if (a.veh) return rideThink(S, w, a, inp, ctx, sk, dt);
-  if (a.act) { inp.mx = 0; inp.mz = 0; inp.stance = a.act.k === 'revive' ? 1 : a.stance; return inp; }
+  if (a.act) {
+    inp.mx = 0; inp.mz = 0; inp.stance = a.act.k === 'revive' || a.act.kind === 'box' ? 1 : a.stance;
+    // 置いた箱を使っている間も交代で見回し、敵が見えた・撃たれたらやめる（人が撃つか走ってやめるのと同じ）
+    if (a.act.kind === 'box') {
+      if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+      if ((ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3)) pushAct(inp, { a: 'cancel' });
+    }
+    return inp;
+  }
   // 地雷を置いた: 銃へ戻す
   if (ai.mineBack && S.t >= ai.mineBack) { ai.mineBack = 0; pushAct(inp, { a: 'switch', slot: 0 }); }
   // RPG を持ったまま（撃ち終えた・敵を見失った）: 銃へ戻す
   if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+  // 医療キット・置くキットを手にしている時に敵が見えた: 銃へ戻す
+  if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit') && (a.ws.st === 'gear' || a.ws.st === 'ready')) { ai.care = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
   if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
@@ -315,7 +327,14 @@ function think(S, w, a, dt, ctx) {
     if (tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
     // 味方の要請（11-27 16:51。requests.js）: 弾薬箱を届ける・治しに行く・ついて行く・守る
     if (ai.req && serveReq(S, w, a, inp, ctx, sk, dt)) return inp;
-    if (a.hp < a.maxHp * 0.5 && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; }
+    // 治療（人と同じ道具と規則。11-27 からの「そばにいるだけで治す」はやめた）: 衛生は手持ちのキットで治す・置く。診られている人は待つ。
+    //  傷ついた人は、近くに置いたキットがあれば使い、なければ包帯
+    if (S.t - (ai.seenT ?? -1e9) > SEC(S, 2)) {
+      if (toHeal(S, w, a, inp, ctx, sk, dt)) return inp;
+      if (ai.nurse && S.t - ai.nurse.t <= 2) { inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1; return inp; }
+      if (toKit(S, w, a, inp, ctx, sk, dt)) return inp;
+    }
+    if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; }
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
@@ -431,7 +450,7 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
   let box = ai.boxGo != null ? (S.ammo || []).find(b => b.id === ai.boxGo && b.left > 0) : null;
   if (!box) {
     let bd = 45;
-    for (const b of S.ammo || []) { if (b.team !== a.team || b.left <= 0) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
+    for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || b.left <= 0) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
     ai.boxGo = box ? box.id : null;
   }
   if (!box) return false;
@@ -833,6 +852,64 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
   return true;
 }
 
+// ---- 治療（第4段階から）: ボットも医療キットを手に持ち、相手の方を向いて、引き金を押し続ける（interact.js の同じ処理を通る）
+const holdsKit = (a) => a.ws.slot === 2 && a.ws.gear === 'medkit';
+const handsFree = (a) => a.ws.st === 'ready' || a.ws.st === 'gear';
+function useKit(a, inp, b, sk, dt) {
+  inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1;
+  if (b !== a) { inp.yaw = turnToward(a.yaw, yawTo(b.x - a.x, b.z - a.z), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; }
+  if (holdsKit(a)) inp.fire = handsFree(a); else if (handsFree(a)) pushAct(inp, { a: 'gear', id: 'medkit' });
+  return true;
+}
+// 診る相手: 12m 以内の、体力 85% まで・出血・脚の負傷・戻せるダウンの段階がある味方（近い順。ほかの衛生が診ている人・走っている人（ボットは止まって待つ）は除く）。
+//  いなければ自分。治りきるまで診る（12 秒まで・離れたらやめる）。傷ついた人が 3 人以上いて、近くに置いたキットがなければ、先に置く
+const CARE = { see: 12, keep: 16, sec: 12 };
+const sick = (b, self) => b.hp < b.maxHp * 0.85 || b.bleed > 0 || b.inj.leg > 0 || (!self && b.dbnoCount > 0 && b.stepOK);
+function toHeal(S, w, a, inp, ctx, sk, dt) {
+  const ai = a.ai;
+  if (a.warCls !== 'medic' || !a.inv.gear.some(g => g.id === 'medkit' && g.n > 0) || a.swim) return false;
+  let b = ai.care != null ? S.byId[ai.care] : null;
+  if (b && (S.t > ai.careTo || !needsCare(b, b === a) || !b.alive || b.down || b.veh || (b.sprint && b.pid != null && b !== a) || Math.hypot(b.x - a.x, b.z - a.z) > CARE.keep)) { ai.care = null; b = null; }
+  if (!b && (S.t + a.id) % 15 === 0) {
+    let bd = CARE.see, n = 0;
+    for (const c of ctx.live[a.team]) {
+      if (c === a || c.veh || c.swim || !sick(c, false) || Math.abs(c.y - a.y) > 2.5) continue;
+      const d = Math.hypot(c.x - a.x, c.z - a.z); if (d > CARE.see) continue; n++;
+      if (d >= bd || (c.sprint && c.pid != null) || (c.ai && c.ai.nurse && c.ai.nurse.id !== a.id && S.t - c.ai.nurse.t < 30)) continue;
+      bd = d; b = c;
+    }
+    if (n >= 3 && ai.putKit == null && a.inv.gear.some(g => g.id === 'aidkit' && g.n > 0) && !(S.ammo || []).some(q => q.kit && q.team === a.team && Math.hypot(q.x - a.x, q.z - a.z) < 20)) ai.putKit = S.t + SEC(S, 4);
+    if (!b && sick(a, true)) b = a;
+    if (b) { ai.care = b.id; ai.careTo = S.t + SEC(S, CARE.sec); }
+  }
+  // 置くキット: 手に持って、引き金で足もとへ
+  if (ai.putKit != null) {
+    if (S.t > ai.putKit || !a.inv.gear.some(g => g.id === 'aidkit' && g.n > 0)) ai.putKit = null;
+    else { inp.mx = 0; inp.mz = 0; inp.stance = 1; if (a.ws.slot === 2 && a.ws.gear === 'aidkit') inp.fire = a.ws.st === 'gear'; else if (handsFree(a)) pushAct(inp, { a: 'gear', id: 'aidkit' }); return true; }
+  }
+  if (!b) { if (holdsKit(a) && handsFree(a)) pushAct(inp, { a: 'switch', slot: 0 }); return false; }
+  if (b.ai && b !== a) b.ai.nurse = { id: a.id, t: S.t };
+  if (b !== a && !medReach(w, a, b, -1)) { moveToPoint(S, w, a, inp, [b.x, b.z, b.y], ctx, sk, dt, { sprint: false, face: true }); return true; }
+  return useKit(a, inp, b, sk, dt);
+}
+// 傷ついた人（体力 70% まで・包帯のない出血）: 15m 以内に味方の置いたキットがあれば、そこへ行って使う
+function toKit(S, w, a, inp, ctx, sk, dt) {
+  const ai = a.ai;
+  if (!needsKit(a) || a.swim) { ai.kitGo = null; return false; }
+  let k = ai.kitGo != null ? (S.ammo || []).find(b => b.id === ai.kitGo && b.left > 0) : null;
+  if (!k) {
+    ai.kitGo = null;
+    if (!S.ammo || !S.ammo.length || !(a.hp < a.maxHp * 0.7 || (a.bleed > 0 && !a.inv.gear.some(g => g.id === 'bandage' && g.n > 0)))) return false;
+    let bd = 15; for (const b of S.ammo) { if (!b.kit || b.team !== a.team || b.left <= 0 || Math.abs(b.y - a.y) > 3) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd) { bd = d; k = b; } }
+    if (!k) return false; ai.kitGo = k.id; ai.kitTo = S.t + SEC(S, 12);
+  }
+  if (S.t > ai.kitTo) { ai.kitGo = null; return false; }
+  if (Math.hypot(k.x - a.x, k.z - a.z) > 1.5 || kitNear(S, w, a) !== k) { moveToPoint(S, w, a, inp, [k.x, k.z, k.y], ctx, sk, dt, { sprint: false, face: true }); return true; }
+  inp.mx = 0; inp.mz = 0; inp.stance = 1; ai.kitTo = S.t + SEC(S, 12);
+  if (handsFree(a)) pushAct(inp, { a: 'usebox', k: 'aid', id: k.id });
+  return true;
+}
+
 // ---- 倒れている（11-27 20:22「ダウン中の AI 全く動かない。賢く戦況に合わせて蘇生しやすい位置に移動するなど」）:
 // 倒した敵（見ている・分隊が知っている）から見えていれば、近く（6m まで）の遮蔽物の陰へ。
 //  見えていなければ、近くの衛生（なければ味方）の方へ少し（5m まで）寄る。起こされている・引きずられている・
@@ -886,9 +963,8 @@ function serveReq(S, w, a, inp, ctx, sk, dt) {
   if (r.k === 'medic') {
     if (R.down) { ai.reviving = R.id; return tryRevive(S, w, a, inp, ctx, sk, dt); }
     if (goTo(R.x, R.z, R.y, false, 1.6)) return true;
-    // そばで治す（war.js の衛生の治療は、敵を追っていない衛生が 2.5m 以内の人を治す）
-    inp.mx = 0; inp.mz = 0; inp.stance = 1; inp.yaw = turnToward(a.yaw, yawTo(R.x - a.x, R.z - a.z), sk.turn * Math.PI / 180 * dt);
-    return true;
+    // 着いた: 医療キットを手に持って治す
+    return useKit(a, inp, R, sk, dt);
   }
   if (r.k === 'follow') {
     // 人の後ろに扇に並ぶ（3.5m + 1.3m × 順番）。人が走れば走る、しゃがめばしゃがむ。人の見ている方を見る

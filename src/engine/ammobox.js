@@ -21,18 +21,21 @@ export function blastAmmo(S, x, y, z, R, by, ev) {
   if (!S.ammo || !S.ammo.length) return;
   for (const b of S.ammo.slice()) if (Math.hypot(b.x - x, b.y + 0.17 - y, b.z - z) < Math.max(2.5, R)) hitAmmo(S, b, 999, by, ev);
 }
+// 置く医療キット（第4段階から。置けるのは衛生だけ）: 弾薬箱と同じ並び（S.ammo）に kit: true で入る（撃たれて壊れる・車に載る・4 分で消えるのは同じ）。
+//  使い方は usebox.js。1 秒に 10（手持ちの半分）、中身は体力 400 分
+export const AIDKIT = { hp: 400, rate: 10, pts: 10 };
 // 救急（包帯）と投げ物・RPG の弾も補給する。
 //  包帯・投げ物は 1つ 25、RPG は 1 発 40。4 秒に1つ
 export const AIDBOX = { aid: 100, thr: 50, gad: 100, aidSmall: 40, cost: 25, rpg: 40, c4: 20, every: 4 };
 
 export function placeAmmo(S, a, id, ev) {
-  const big = id === 'ammobig';
+  const big = id === 'ammobig', kit = id === 'aidkit';
   const L = S.ammo || (S.ammo = []);
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-  const b = { id: (S.ammoN = (S.ammoN || 0) + 1), team: a.team, big, aid: big ? AIDBOX.aid : AIDBOX.aidSmall, thr: big ? AIDBOX.thr : 0, gad: big ? AIDBOX.gad : 0, left: big ? AMMOBOX.big : AMMOBOX.small, x: a.x + fx * 0.75, y: a.y, z: a.z + fz * 0.75, yaw: a.yaw, t: S.t, by: a.id };
+  const b = { id: (S.ammoN = (S.ammoN || 0) + 1), team: a.team, big, kit, aid: kit ? 0 : big ? AIDBOX.aid : AIDBOX.aidSmall, thr: big ? AIDBOX.thr : 0, gad: big ? AIDBOX.gad : 0, left: kit ? AIDKIT.hp : big ? AMMOBOX.big : AMMOBOX.small, x: a.x + fx * 0.75, y: a.y, z: a.z + fz * 0.75, yaw: a.yaw, t: S.t, by: a.id };
   if (S.veh && S.veh.length) vehPlace(S, b, a); // 車の上にも置ける（車といっしょに動く）
   L.push(b);
-  if (ev) ev.push({ e: 'ammoBox', k: 'place', id: b.id, by: a.id, team: a.team, x: b.x, y: b.y, z: b.z, big });
+  if (ev) ev.push({ e: 'ammoBox', k: 'place', id: b.id, by: a.id, team: a.team, x: b.x, y: b.y, z: b.z, big, kit });
   return b;
 }
 
@@ -58,6 +61,7 @@ export function stepAmmo(S, ev, award) {
   for (let i = L.length - 1; i >= 0; i--) {
     const b = L[i];
     if (b.left <= 0 || S.t - b.t > (b.life ? Math.round(b.life / S.dt) : life)) { L.splice(i, 1); if (ev) ev.push({ e: 'ammoBox', k: 'gone', id: b.id }); continue; }
+    if (b.kit) continue; // 医療キットは、近くにいるだけでは何も起きない（usebox.js）
     for (const a of S.actors) {
       // 人もボットも（ボットの弾も 11-27 から減る）
       // 乗り物に乗っている間は補給しない

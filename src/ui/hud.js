@@ -75,7 +75,7 @@ export class Hud {
     this.info.obj = el('div', 'hud-obj');
     this.info.feed = el('div', 'hud-feed');
     this.info.squad = el('div', 'hud-squad');
-    this.info.vitals = el('div', 'hud-vitals', '<div class="sqp"><span>分隊ポイント</span><b>0</b><em></em></div><div class="hp"><i></i><b></b></div><div class="plates"></div><div class="st"></div>');
+    this.info.vitals = el('div', 'hud-vitals', '<div class="sqp"><span>分隊ポイント</span><b>0</b><em></em></div><div class="hp"><i></i><b></b></div><div class="stg"><u></u></div><div class="plates"></div><div class="st"></div>');
     this.info.ammo = el('div', 'hud-ammo', '<div class="mode"></div><div class="row"><div class="cnt"><b>0</b><span>/0</span></div></div><div class="mags"></div>');
     this.info.subs = el('div', 'hud-subs'); this.subs = this.info.subs;
     // 乗り物の様子（12-04）: 車の名前・席・速さ（銃座は銃の熱）・車の傷み。乗り物の HUD で動かせる
@@ -450,7 +450,7 @@ export class Hud {
       const k = v.pick && p && p.alive ? (v.pick === true ? 'pick' : v.pick) : '';
       if (this.cache.pickOn !== k && !this.editing) {
         this.cache.pickOn = k; this.btn.pick.classList.toggle('ads-off', !k);
-        if (k) { const sv = this.btn.pick.querySelector('svg'), lb = this.btn.pick.querySelector('.lb'), ic = k === 'pick' ? 'pick' : 'drag'; if (sv) sv.innerHTML = ICONS[ic] || ''; if (lb) lb.textContent = k === 'drop' ? '離す' : k === 'drag' ? '引きずる' : k === 'dep' ? '回収' : '拾う'; this.btn.pick.classList.toggle('on', k === 'drop'); }
+        if (k) { const sv = this.btn.pick.querySelector('svg'), lb = this.btn.pick.querySelector('.lb'), ic = { drop: 'drag', drag: 'drag', dep: 'drag' }[k] || k; if (sv) sv.innerHTML = ICONS[ic] || ''; if (lb) lb.textContent = { drop: '離す', drag: '引きずる', dep: '回収', pick: '拾う' }[k] || ''; this.btn.pick.classList.toggle('on', k === 'drop' || k === 'stop'); }
       }
     }
     // 近接: テイクダウンできる相手が目の前にいる間は、絵（短剣）と色（薄い赤）を変える（12-07 15:16）
@@ -537,10 +537,14 @@ export class Hud {
     // 体力・防具
     if (p) {
       const hp = p.hp > 0 ? Math.max(1, Math.round(p.hp)) : 0, max = p.maxHp || 100;
-      const key = hp + '|' + max + '|' + (p.bleed > 0) + '|' + p.inj.arm + p.inj.leg + '|' + (p.armor ? p.armor.pf + ',' + p.armor.pb + ',' + p.armor.helm : '') + '|' + (p.down ? 1 : 0);
+      const key = hp + '|' + max + '|' + (p.bleed > 0) + '|' + p.inj.arm + p.inj.leg + '|' + (p.armor ? p.armor.pf + ',' + p.armor.pb + ',' + p.armor.helm : '') + '|' + (p.down ? 1 : 0) + '|' + v.nextDown;
       if (this.cache.vit !== key) {
         this.cache.vit = key;
         const vt = this.info.vitals;
+        // ダウンの段階: 倒れている間の帯（.hud-downp）と同じ切り込みを、体力の枠の下の縁に出す。位置は「次に倒れた時の始まり」。
+        //  まだ倒れていなければ出さない。右から 2/3・1/3、左の端（赤）は次に倒れると死ぬ。衛生の処置で右へ戻って消える
+        const nd = v.nextDown; vt.querySelector('.stg').classList.toggle('on', nd != null);
+        if (nd != null) { vt.querySelector('.stg').style.setProperty('--f', (nd * 100).toFixed(1) + '%'); vt.querySelector('.stg').classList.toggle('end', nd <= 0); }
         vt.querySelector('.hp i').style.width = (100 * hp / max) + '%';
         vt.querySelector('.hp b').textContent = p.down ? 'ダウン' : hp;
         vt.classList.toggle('low', hp < max * 0.35);

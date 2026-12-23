@@ -8,11 +8,12 @@ export const ACT_POSE = {
   collect: 'grab', pickup: 'grab',
   report: 'radio', bandage: 'bandage', kick: 'kick', bash: 'kick',
   open: 'knob', close: 'knob', peek: 'knob',
+  aid: 'kneel',
 };
 // 両手を使う（銃は胸の前に吊る・拳銃はホルスター）
 export const FREE_HANDS = new Set(['cuff', 'kneel', 'grab', 'place', 'bandage', 'peek']);
 // しゃがんで行う
-export const KNEEL_ACT = new Set(['restrain', 'revive', 'bombdefuse', 'defuse', 'plant', 'pick', 'lockgun', 'wedge', 'unwedge', 'disarm', 'trap', 'mirror', 'collect', 'pickup', 'deploy', 'deppick']);
+export const KNEEL_ACT = new Set(['restrain', 'revive', 'bombdefuse', 'defuse', 'plant', 'pick', 'lockgun', 'wedge', 'unwedge', 'disarm', 'trap', 'mirror', 'collect', 'pickup', 'deploy', 'deppick', 'aid']);
 // 手が届く距離（m）。人・物・爆弾は体の中心から目標（人は体の中心、倒れた人は胸）までの水平の距離、
 // 扉は手を当てる所（ノブ・扉の下・錠）まで、壁は壁の面まで。腕の長さ（肩から約0.6m）＋体の厚みが目安
 export const REACH_D = {

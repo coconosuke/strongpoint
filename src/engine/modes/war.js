@@ -21,6 +21,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
 import { pickMags } from '../weapon.js';
 import { stepAmmo, placeAmmo } from '../ammobox.js';
+import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
 import { spawnVehicles, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps } from '../../war/vehicles.js';
@@ -251,7 +252,7 @@ function redeploy(S, w, a, at, ev) {
   } else p = zoneSpot(S, w, a, k);
   const onMate = typeof at === 'string' && at.startsWith('sq:') && p && canSpawnOn(S, a, S.byId[+at.slice(3)]);
   const C = CLASSES[a.warCls] || CLASSES.assault;
-  Object.assign(a, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, dead: false, down: false, dbno: 0, dbnoCount: 0, hp: C.hp, maxHp: C.hp, oob: 0,
+  Object.assign(a, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, dead: false, down: false, dbno: 0, dbnoCount: 0, stepOK: false, hp: C.hp, maxHp: C.hp, oob: 0,
     stun: 0, flash: 0, gas: 0, tased: 0, deaf: 0, supp: 0, bleed: 0, flinch: 0, act: null, st: 0, stance: 0, vault: null, air: false, airTop: null, lean: 0, ads: 0, low: 0, adsOn: false, lowOn: false, sprint: false, sprT: 0, fat: 0, peek: null, melee: null, gest: null, spot: 0,
     // 再出撃で前の命の潜水・酸欠・濡れを引き継がない。
     swim: 0, dive: false, swimWl: null, swimPh: 0, wet: 0, wetH: 0, wetT: null,
@@ -492,6 +493,8 @@ export default {
     if (ac.a === 'spot') { spotEnemy(S, w, a, ev, { lg: ac.lg }); return true; }
     // 要請（11-27 16:51。弾薬・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）
     if (ac.a === 'req') { request(S, w, a, ac.k, ev, spotEnemy); return true; }
+    // 置いた箱を使う（engine/usebox.js）
+    if (ac.a === 'usebox') { startUse(S, w, a, ac, ev); return true; }
     if (ac.a === 'rally') { placeRally(S, w, a, ev, ac.lg); return true; }
     // 分隊長の要請（war/callin.js）: 照準の先はホストが目から決める
     if (ac.a === 'callin') { const T = CALLIN[ac.k] && !CALLIN[ac.k].build ? (a.ai && Array.isArray(ac.tgt) ? ac.tgt : aimPoint(S, w, a, eyeOf(S, a))) : null; const pl = ac.pl && typeof ac.pl === 'object' ? { x: +ac.pl.x, z: +ac.pl.z, o: ac.pl.o === 1 ? 1 : 0, yaw: Number.isFinite(+ac.pl.yaw) && ac.pl.yaw != null ? +ac.pl.yaw : undefined } : null; callIn(S, w, a, ac.k, T, ev, pl, ac.lg); return true; }
@@ -533,16 +536,6 @@ export default {
     if (S.ammo && S.ammo.length) stepAmmo(S, ev, (a, pts, why, ex) => award(S, a, pts, why, ev, ex));
     if (S.mines && S.mines.length) stepMines(S, ev);
     if (m.mode !== 'range') stepRequests(S, w, ev);
-    // ボットの衛生: 近く（2.5m）の仲間の人が傷ついていて、敵を追っていない時に医療キットで治す（1 秒に 20。持ち替えの見た目は省く）
-    if (m.mode !== 'range') for (const b of S.actors) {
-      if (!b.ai || b.warCls !== 'medic' || !b.alive || b.down || b.ai.tgt != null) continue;
-      //  「衛生兵」と頼まれた人は満タンまで（ほかは 85% まで）
-      const rq = b.ai.req && b.ai.req.k === 'medic' ? b.ai.req.id : -1;
-      const h = S.actors.find(a => a.pid != null && a.team === b.team && a.alive && !a.down && a.hp < a.maxHp * (a.id === rq ? 0.999 : 0.85) && Math.hypot(a.x - b.x, a.z - b.z) < 2.5 && Math.abs(a.y - b.y) < 1.5);
-      if (!h) continue;
-      h.hp = Math.min(h.maxHp, h.hp + 20 * dt); h.bleed = 0;
-      if ((S.t + b.id) % Math.max(1, Math.round(0.5 / S.dt)) === 0) ev.push({ e: 'medkit', id: b.id, tgt: h.id, hp: Math.round(h.hp) });
-    }
     // ボットの援護・突撃: 近く（8m）の仲間（人もボットも・自分も）の予備の弾倉が2本以下で、敵を追っていない時に弾薬箱を置く（2 秒ごとに調べる）
     if (m.mode !== 'range' && S.t % Math.max(1, Math.round(2 / S.dt)) === 1) {
       for (const b of S.actors) {
@@ -550,7 +543,7 @@ export default {
         const g = b.inv.gear.find(x => (x.id === 'ammobig' || x.id === 'ammosmall') && x.n > 0); if (!g) continue;
         // 少ない: 2 本以下で、出撃した時の半分より少ない（もともと予備の少ない銃は、出撃したばかりで少ないと見なさない）
         const h = S.actors.find(a => a.team === b.team && a.alive && !a.down && Math.hypot(a.x - b.x, a.z - b.z) < 8 && a.inv && a.inv.w[0] && a.inv.w[0].mags && a.inv.w[0].mags.length <= 2 && a.inv.w[0].mags.length < (a.inv.w[0].spare0 || 0) * 0.5);
-        if (!h || (S.ammo || []).some(x => x.team === b.team && Math.hypot(x.x - h.x, x.z - h.z) < 10)) continue;
+        if (!h || (S.ammo || []).some(x => x.team === b.team && Math.hypot(x.x - h.x, x.z - h.z) < 10 && !x.kit)) continue;
         g.n--; placeAmmo(S, b, g.id, ev);
       }
     }

@@ -26,6 +26,8 @@ const T = (S, s) => Math.round(s / S.dt);
 const bots = (S, a) => S.actors.filter(b => b !== a && b.ai && b.ai.type === 'war' && b.team === a.team && b.alive && !b.down && b.deployed !== false && !b.dummy);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hasBox = (b) => b.inv && b.inv.gear && b.inv.gear.some(g => (g.id === 'ammobig' || g.id === 'ammosmall') && g.n > 0);
+// 治療が要らない: 体力がほぼ満タンで、出血・脚の負傷・戻せるダウンの段階もない
+const fine = (a, k) => a.hp >= a.maxHp * k && !(a.bleed > 0) && !(a.inj && a.inj.leg) && !(a.dbnoCount > 0 && a.stepOK);
 // 近い順（分隊の人は近く見る。撃ち合っている人は後）
 function pick(S, a, L, maxD) {
   let best = null, bs = Infinity;
@@ -63,13 +65,13 @@ export function request(S, w, a, k, ev, spot) {
   const out = { e: 'req', id: a.id, team: a.team, sq: a.squad, k, to: [], x: a.x, y: a.y, z: a.z };
   const L = bots(S, a);
   if (k === 'ammo') {
-    const box = (S.ammo || []).find(b => b.team === a.team && b.left > 0 && Math.hypot(b.x - a.x, b.z - a.z) < 12 && Math.abs(b.y - a.y) < 4);
+    const box = (S.ammo || []).find(b => b.team === a.team && !b.kit && b.left > 0 && Math.hypot(b.x - a.x, b.z - a.z) < 12 && Math.abs(b.y - a.y) < 4);
     const cur = L.find(b => b.ai.req && b.ai.req.k === 'ammo' && b.ai.req.id === a.id && S.t <= b.ai.req.until);
     if (box) out.why = 'box';
     else if (cur) out.to.push(cur.id);
     else { const b = pick(S, a, L.filter(hasBox), 150); if (b) { give(S, b, a, 'ammo'); out.to.push(b.id); } else out.why = 'none'; }
   } else if (k === 'medic') {
-    if (!a.down && a.hp >= a.maxHp * 0.95) out.why = 'fine';
+    if (!a.down && fine(a, 0.95)) out.why = 'fine';
     else {
       const cur = L.find(b => b.ai.req && b.ai.req.k === 'medic' && b.ai.req.id === a.id && S.t <= b.ai.req.until);
       let b = cur || pick(S, a, L.filter(q => q.warCls === 'medic'), 150);
@@ -118,7 +120,7 @@ export function stepRequests(S, w, ev) {
       if (!g) continue;
       g.n--; placeAmmo(S, b, g.id, ev);
       if (ev) ev.push({ e: 'reqDone', id: b.id, to: a.id, k: 'ammo', team: b.team });
-    } else if (r.k === 'medic' && !a.down && a.hp >= a.maxHp * 0.98 && dist(a, b) < 4) {
+    } else if (r.k === 'medic' && !a.down && fine(a, 0.98) && dist(a, b) < 4) {
       b.ai.req = null;
       if (ev) ev.push({ e: 'reqDone', id: b.id, to: a.id, k: 'medic', team: b.team });
     }

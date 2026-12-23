@@ -58,12 +58,13 @@ const SIGHT = { at308: null, hk417: 'prism4', sks: 'prism4', mini14: 'prism4', g
 // 兵科の銃（まだない銃は除く）
 export const classGuns = (cls) => (CLASSES[cls] || CLASSES.assault).guns.filter(id => WEAPONS[id]);
 export const classSecs = (cls) => (CLASSES[cls] || CLASSES.assault).sec.filter(id => WEAPONS[id]);
-// 副の道具（出撃の画面の LOADOUT の「道具」で選ぶ。衛生は医療キットで決まり。
+// 副の道具（出撃の画面の LOADOUT の「道具」で選ぶ）
 // 既定は C4
 export const GADGETS = ['c4', 'clay', 'apmine', 'none'];
 // 工兵は対戦車地雷も選べる（既定。12-11 03:30）
 export const ENG_GADGETS = ['atmine', 'c4', 'clay', 'apmine', 'none'];
-export function classGadgets(cls) { return cls === 'medic' ? [] : cls === 'engineer' ? ENG_GADGETS : GADGETS; }
+// 衛生は置く医療キットで決まり（第4段階から）
+export function classGadgets(cls) { return cls === 'medic' ? ['aidkit'] : cls === 'engineer' ? ENG_GADGETS : GADGETS; }
 // 前の版の選び方の保存（profile.war）を今の兵科に直す（第4段階から。分隊長は兵科でなくなった）。直したら true
 //  - 今はない兵科を選んでいた保存は突撃へ
 //  - 分隊長の銃・拳銃・副の道具は消さずに残す（選ぶ対象からは外れる）。突撃の同じ欄がまだ空で、突撃でも使える物だけ、一度だけ写す（v: 2 が済んだ印）。

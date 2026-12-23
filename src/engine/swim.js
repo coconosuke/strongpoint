@@ -24,6 +24,14 @@ export function waterHere(w, x, z) {
   if (wl == null) return null;
   return { wl, bed: heightAt(w, x, z), d: wl - heightAt(w, x, z) };
 }
+// 倒れた人の顔が浸かる深さ（move.js の溺れの判定と同じ）。第4段階のつなぎ: これより浅い所から深い所へは、引きずり込めず（drag.js）、自分で這っても
+//  入れない（move.js）。水ぎわで止まる。もう深い所にいる人が岸へ向かうのは止めない。第6段階で、水の中のダウンの仕組みに置き換える
+export const DOWN_DEEP = 0.25;
+export function downIntoWater(w, x0, z0, y0, x1, z1, y1) {
+  if (!w.waterAt) return false;
+  const w1 = w.waterAt(x1, z1); if (w1 == null || w1 - y1 <= DOWN_DEEP) return false;
+  const w0 = w.waterAt(x0, z0); return w0 == null || w0 - y0 <= DOWN_DEEP;
+}
 // 目が水の下か（a.y は体の基準。泳いでいる間は伏せの形なので目は a.y + 0.373）
 export function eyeUnder(a) { return !!a.swim && a.y + SWIM.eyeProne < a.swimWl - 0.02; }
 

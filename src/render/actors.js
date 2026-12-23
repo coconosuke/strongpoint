@@ -193,6 +193,7 @@ export class ActorView {
     const B = new MeshBuilder();
     const box = (x0, y0, z0, x1, y1, z1, col, layer = LAYER.plain) => B.box(x0, y0, z0, x1, y1, z1, layer, hex(col));
     if (id === 'ammobig' || id === 'ammosmall') { const k = id === 'ammobig' ? 1 : 0.75; box(-0.12 * k, -0.2 * k, -0.08 * k, 0.12 * k, 0.0, 0.08 * k, '#4b5a34', LAYER.metal); box(-0.03, 0, -0.01, 0.03, 0.03, 0.01, '#1e2118'); }
+    else if (id === 'aidkit') { box(-0.16, -0.2, -0.1, 0.16, 0.0, 0.1, '#4a5038'); box(-0.03, 0, -0.01, 0.03, 0.03, 0.01, '#1e2118'); box(-0.06, -0.16, 0.1, 0.06, -0.04, 0.102, '#d9d4c8', LAYER.paint); box(-0.012, -0.15, 0.102, 0.012, -0.05, 0.104, '#a3241c', LAYER.paint); box(-0.042, -0.112, 0.102, 0.042, -0.088, 0.104, '#a3241c', LAYER.paint); }
     else if (id === 'medkit') { box(-0.1, -0.13, -0.06, 0.1, 0, 0.06, '#3a3d2e', LAYER.cloth); box(-0.035, -0.1, 0.061, 0.035, -0.03, 0.064, '#d9d4c8'); }
     // 修理ツール（12-11 03:30。この作品の形）: 握りが原点、前へ胴と先の金具、握りの下に電池
     else if (id === 'bandRoll') { B.tube([-0.035, 0, 0.02], [0.035, 0, 0.02], 0.024, 0.024, 10, LAYER.fabric, hex('#d9d2bd'), { caps: true }); }

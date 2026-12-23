@@ -69,6 +69,19 @@ export class WarFlags {
     Ab.box(-0.265, 0.12, -0.05, -0.255, 0.2, 0.05, LAYER.metal, hex('#d8c9a0'));
     Ab.box(0.255, 0.12, -0.05, 0.265, 0.2, 0.05, LAYER.metal, hex('#d8c9a0'));
     this.ammoMesh = makeWorldMesh(this.gl, Ab);
+    // 置く医療キット（この作品の形: 角の丸い暗い緑の箱、ふたの上と前後に白い板と赤い十字）
+    const Kb = new MeshBuilder();
+    Kb.box(-0.22, 0, -0.15, 0.22, 0.2, 0.15, LAYER.plain, hex('#4a5038'));
+    Kb.box(-0.23, 0.2, -0.16, 0.23, 0.245, 0.16, LAYER.plain, hex('#3d432e'));
+    Kb.box(-0.06, 0.245, -0.012, 0.06, 0.275, 0.012, LAYER.rubber, hex('#1c1e18'));
+    Kb.box(-0.1, 0.245, 0.035, 0.1, 0.2465, 0.145, LAYER.paint, hex('#d9d4c8'));
+    Kb.box(-0.0135, 0.2465, 0.045, 0.0135, 0.248, 0.135, LAYER.paint, hex('#a3241c')); Kb.box(-0.045, 0.2465, 0.0765, 0.045, 0.248, 0.1035, LAYER.paint, hex('#a3241c'));
+    for (const s of [1, -1]) {
+      const z = s * 0.15, a = Math.min(z, z + s * 0.0015), b = Math.max(z, z + s * 0.0015), c = Math.min(z + s * 0.0015, z + s * 0.003), d = Math.max(z + s * 0.0015, z + s * 0.003);
+      Kb.box(-0.08, 0.03, a, 0.08, 0.17, b, LAYER.paint, hex('#d9d4c8'));
+      Kb.box(-0.016, 0.045, c, 0.016, 0.155, d, LAYER.paint, hex('#a3241c')); Kb.box(-0.055, 0.084, c, 0.055, 0.116, d, LAYER.paint, hex('#a3241c'));
+    }
+    this.kitMesh = makeWorldMesh(this.gl, Kb);
     // 対人地雷（平たい丸）とクレイモア（前へ反った箱と細い脚）。この作品の形
     const Ap = new MeshBuilder();
     Ap.cyl(0, 0, 0, 0.045, 0.09, 0.08, 10, LAYER.metal, hex('#4a4d38'));
@@ -93,7 +106,7 @@ export class WarFlags {
   dispose() {
     for (const f of this._off) f(); this._off = [];
     const gl = this.gl;
-    for (const k of ['pole', 'cloth', 'ring', 'rallyBody', 'rallyLamp', 'magMesh', 'mag0Mesh', 'ammoMesh', 'apMesh', 'clayMesh', 'atMesh']) { try { delMesh(gl, this[k]); } catch (e) { /* 消えている */ } this[k] = null; }
+    for (const k of ['pole', 'cloth', 'ring', 'rallyBody', 'rallyLamp', 'magMesh', 'mag0Mesh', 'ammoMesh', 'kitMesh', 'apMesh', 'clayMesh', 'atMesh']) { try { delMesh(gl, this[k]); } catch (e) { /* 消えている */ } this[k] = null; }
   }
   set(flags, ww, myTeam = 0) { this.flags = flags; this.ww = ww; this.my = myTeam; }
   draw(f) {
@@ -182,11 +195,11 @@ WarFlags.prototype._drawMags = function (f, D, box) {
     // 落ちる途中（手の高さから。回りながら）
     let y = q.y + 0.005, roll = 0;
     if (!box && q.y0 != null && S) { const t = Math.max(0, (S.t - q.t) * S.dt), h = (q.y0 - q.y) - 4.9 * t * t; if (h > 0) { y += h; roll = (1 - h / (q.y0 - q.y)) * 2.2; } }
-    const k = box && !q.big ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
+    const k = box && !q.big && !q.kit ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
     M.fill(0); M[0] = c; M[2] = -s; M[5] = k; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = y; M[14] = q.z;
     if (roll) { const cr = Math.cos(roll), sr = Math.sin(roll); for (let i = 0; i < 3; i++) { const a = M[4 + i], b = M[8 + i]; M[4 + i] = cr * a + sr * b; M[8 + i] = -sr * a + cr * b; } }
     gl.uniformMatrix4fv(P.u.uModel, false, M);
-    drawMesh(gl, box ? this.ammoMesh : q.n > 0 ? this.magMesh : this.mag0Mesh);
+    drawMesh(gl, box ? (q.kit ? this.kitMesh : this.ammoMesh) : q.n > 0 ? this.magMesh : this.mag0Mesh);
   }
   M.fill(0); M[0] = M[5] = M[10] = M[15] = 1;
   gl.uniformMatrix4fv(P.u.uModel, false, M);

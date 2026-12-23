@@ -810,7 +810,11 @@ function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
   if (part === 'leg') a.inj.leg = Math.min(2, (a.inj.leg || 0) + 1);
   ev.push({ e: 'hit', id: a.id, by: b.owner, part, d: Math.min(d, a.hp + (a.down ? 20 : 0)), x: hx, y: hy, z: hz, hs: head });
   pvpDamage(S, a, d, shooter, part, dx, dz, ev, head ? 'head' : 'bullet');
+  // 出血（第4段階から）: 体力を減らして倒しきらなかった銃撃 1 発につき 10%。体力が毎秒 1 減り、包帯か医療キットで止まる。重ならない。
+  //  決め方は、撃った人・撃たれた人・こまの組から（散弾は 1 発の粒をまとめて 1 回）。射撃場では出血しない
+  if (a.alive && !a.down && !(a.bleed > 0) && d > 0 && S.m && S.m.mode !== 'range' && hrand(a.id * 409 + b.owner, S.t, 83) < WAR_BLEED.p) { a.bleed = WAR_BLEED.rate; ev.push({ e: 'bleeding', id: a.id }); }
 }
+export const WAR_BLEED = { p: 0.1, rate: 1 };
 
 export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind) {
   if (!a.alive) return;
@@ -832,7 +836,7 @@ export function fatal(S, a, shooter, part, dx, dz, ev, kind) {
   // 溺れ（息が切れた傷）は倒れずにそのまま死ぬ（12-11 14:44「hp0で生きてる」: 泳いでいる間に倒れると、体力 0 のまま泳ぎ続けられた）
   const canDown = !!(S.rules.dbno && kind !== 'head' && kind !== 'blast' && kind !== 'drown' && !a.swim && a.dbnoCount < (S.war ? WAR_DOWN.length : 1) && hooks.canDown && hooks.canDown(S, a));
   if (canDown) {
-    a.hp = 0; a.bleed = 0; a.down = true; a.dbno = DBNO; a.dbnoCount++; a.downT = 0; a.stateT = 0; a.ads = 0; a.adsOn = false; a.sprint = false; a.crawlK = 0;
+    a.hp = 0; a.bleed = 0; a.down = true; a.dbno = DBNO; a.dbnoCount++; a.stepOK = true; a.downT = 0; a.stateT = 0; a.ads = 0; a.adsOn = false; a.sprint = false; a.crawlK = 0;
     a.bleedOut = 0;
     // w: 倒した武器
     const sw = shooter && shooter.inv && shooter.ws && shooter.ws.slot >= 0 && shooter.ws.slot < 2 ? shooter.inv.w[shooter.ws.slot] : null;

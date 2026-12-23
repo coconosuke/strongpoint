@@ -13,7 +13,7 @@ import { shatterNear } from '../war/destruct.js';
 import { DEP, wireAt, stepWire } from './deploy.js';
 import { DRAG } from './drag.js';
 import { vehTopAt, VT, vehPush, vehById, toLocal, vehToWorld } from '../war/vehicles.js';
-import { swimCheck, stepSwim, breathe, SWIM } from './swim.js';
+import { swimCheck, stepSwim, breathe, SWIM, downIntoWater } from './swim.js';
 const _vq = [0, 0, 0];
 // 車の上に立っている人（12-04 03:40）: 車が動いた分だけ人も動く（前のステップの、車の中での場所を覚えておく）
 function rideVeh(S, w, a) {
@@ -236,6 +236,7 @@ export function moveActor(S, w, a, inp, dt, ev) {
   const sy = Math.sin(myaw), cy = Math.cos(myaw);
   let dvx = 0, dvz = 0;
   if (mag > 0.01) { const ux = (sy * mz - cy * mx) / mag, uz = (cy * mz + sy * mx) / mag; dvx = ux * tgt; dvz = uz * tgt; }
+  const dx0 = a.x, dz0 = a.z; // 倒れて這う時の、動く前の所（下で水ぎわを見る）
   // 這う向きへ体（頭）を少しずつ向ける。胸を中心に回す（目が大きく振れない）。1 秒に 1.2 rad まで
   if (crawl && tgt > 0.05 && a.dbno && a.dragBy == null) {
     const want = Math.atan2(dvx, dvz), th = a.yaw + (a.fallYaw || 0);
@@ -309,6 +310,8 @@ export function moveActor(S, w, a, inp, dt, ev) {
   // （体が板にめり込むと、いちばん近い板の端＝建物の外へ押し出されるので）
   let g = floorY(S, w, a, a.x, a.z, a.y);
   if (w.war && g > a.y + 1e-4 && (a.x !== ox || a.z !== oz) && ceilAt(w, a.x, a.z, g) - g < h + 0.02) { a.x = ox; a.z = oz; a.vx = 0; a.vz = 0; g = floorY(S, w, a, a.x, a.z, a.y); }
+  // 倒れた人は、溺れる深さへ自分では入れない（水ぎわで止まる）
+  if (crawl && a.dragBy == null && (a.x !== dx0 || a.z !== dz0) && downIntoWater(w, dx0, dz0, a.y, a.x, a.z, g)) { a.x = dx0; a.z = dz0; a.vx = 0; a.vz = 0; g = floorY(S, w, a, a.x, a.z, a.y); }
   const onV = VT.v;
   // 実際に動いた分で速さを直す（壁に沿って滑る）
   // 押し出された分で速くはならない（重なりを直した分が勢いにならないように）

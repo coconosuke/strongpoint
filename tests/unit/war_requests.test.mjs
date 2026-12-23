@@ -55,7 +55,7 @@ test('衛生兵: けがをしていると衛生のボットが来て治す。け
   const { G, me, B } = setup();
   const e0 = req(G, me, 'medic'); ok(e0 && e0.why === 'fine', 'けがなし ' + JSON.stringify(e0));
   for (let i = 0; i < 100; i++) step(G, {});
-  B.warCls = 'medic'; me.hp = me.maxHp * 0.4;
+  B.warCls = 'medic'; B.inv.gear.push({ id: 'medkit', n: 1, n0: 1 }); me.hp = me.maxHp * 0.4;
   const e = req(G, me, 'medic'); ok(e && e.to.includes(B.id), '衛生が応える ' + JSON.stringify(e));
   const L = run(G, me, 40, {}, L => L.some(x => x.e === 'reqDone'));
   ok(L.some(x => x.e === 'reqDone' && x.k === 'medic'), '治し終えた（体力 ' + Math.round(me.hp) + '）');

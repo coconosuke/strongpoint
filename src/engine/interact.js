@@ -18,6 +18,8 @@ import { startReload, switchTo, m320Next, cancelReload } from './weapon.js';
 import { ACT_POSE, REACH_D, STAND_D, ALIGN_T } from './data/acts.js';
 import { depSpot, placeDep, removeDep, DEP_WHY } from './deploy.js';
 import { repairTarget, repairVeh } from '../war/vehicles.js';
+import { touch } from '../war/world.js';
+import { stepUse, endUse } from './usebox.js';
 // 起きた時の体力（最大の割合）。衛生が起こすと多い
 export const REVIVE_HP = { base: 0.5, medic: 0.75 };
 
@@ -581,7 +583,7 @@ export function doAction(S, w, a, ac, ev) {
   if (kind === 'melee') { if (ac.hold && S.war && a.inv.mel && !a.veh && a.ws.slot !== MELEE_SLOT) switchTo(S, a, MELEE_SLOT, ev); else startMelee(S, w, a, ev); return; }
   if (kind === 'unlockDoor') { if (a.kind === 'sus' || a.kind === 'civ') doorOp(S, w, a, ac.id, 'unlock', ev); return; }
   if (a.down || a.cuffed || a.comply) return;
-  if (kind === 'cancel') { if (a.act) { ev.push({ e: 'actcancel', id: a.id, k: a.act.k }); endCuff(S, a.act); a.act = null; } return; }
+  if (kind === 'cancel') { if (a.act && a.act.kind === 'box') endUse(S, a, ev, 'user'); else if (a.act) { ev.push({ e: 'actcancel', id: a.id, k: a.act.k }); endCuff(S, a.act); a.act = null; } return; }
   if (kind === 'gear') { selectGear(S, a, ac.id, ev); return; }
   if (kind === 'm320') { m320Next(a, ev); return; }
   if (kind === 'long') { selectLong(S, a, ev); return; }
@@ -674,6 +676,8 @@ export function stepActs(S, w, dt, ev) {
     if (!x) continue;
     const cancel = (why) => { a.act = null; endCuff(S, x); ev.push({ e: 'actcancel', id: a.id, k: x.k, why }); };
     if (!a.alive || a.down || a.stun > 0.3 || a.flash > 0.5) { cancel('state'); continue; }
+    // 置いた箱を使っている（usebox.js）
+    if (x.kind === 'box') { stepUse(S, w, a, dt, ev); continue; }
     // ノブに手を伸ばす（短い）: 届かなくなったらやめる。終わりに扉を動かし、手で押す・引く
     if (x.quick) {
       x.t += dt;
@@ -877,7 +881,7 @@ function gearInHand(S, w, a, dt, ev) {
   // 修理ツール: 押している間ずっと（熱くなると止まる）
   if (GEAR[id].kind === 'repair') { ws.gearTrig = !!inp.fire; repairTick(S, a, dt, !!inp.fire, ev); return; }
   // 医療キット: 押している間ずっと
-  if (GEAR[id].kind === 'medkit') { ws.gearTrig = !!inp.fire; if (inp.fire) medkitTick(S, a, dt, ev); else ws.healT = 0; return; }
+  if (GEAR[id].kind === 'medkit') { ws.gearTrig = !!inp.fire; if (inp.fire) medkitTick(S, w, a, dt, ev); else { ws.healT = 0; ws.healId = null; } return; }
   const press = !!inp.fire && !ws.gearTrig;
   ws.gearTrig = !!inp.fire;
   // 投げ物（人）: 押すとピンを抜いて構え、離した時に投げる（11-26 の要望）。押している間は信管が進む（握って時間を合わせる）。
@@ -1004,25 +1008,41 @@ function hammerHit(S, w, a, ev) {
 }
 const _rcH = { out: [], seenProp: new Set(), seenDoor: new Set() };
 
-// 医療キット（大規模戦の衛生）: 前 2.5m・左右 35° の、傷ついた・血の出ている味方を、いなければ自分を、1 秒に 20 戻す（量は推測）。
-//  血は止まる。ダウンしている人には使えない（起こすのは包帯）。ほかの人を治すと、10 戻すごとに 10 点（推測）
-export const MEDKIT = { rate: 20, range: 2.5, cos: Math.cos(35 * Math.PI / 180), pts: 10 };
-function medkitTick(S, a, dt, ev) {
-  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-  let tgt = null, bd = 1e9;
-  for (const b of S.actors) {
-    if (b === a || b.team !== a.team || !b.alive || b.down || b.isDrone || !needsHeal(b)) continue;
-    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-    if (d > MEDKIT.range || Math.abs(b.y - a.y) > 1.5 || d < 0.05) continue;
-    if ((dx * fx + dz * fz) / d < MEDKIT.cos) continue;
-    if (d < bd) { bd = d; tgt = b; }
-  }
-  if (!tgt && needsHeal(a)) tgt = a;
-  const ws = a.ws;
-  if (!tgt) { ws.healT = 0; return; }
+// 医療キット（大規模戦の衛生の手持ち）: 前 2.5m・左右 35° の治療が要る味方を、いなければ自分を、1 秒に 20 戻す（量は推測）。血は止まる。
+//  間に壁・床・ガラスがあると届かない。ダウンしている人には使えない（起こすのは包帯）。ほかの人を治すと、10 戻すごとに 10 点（推測）。
+//  処置（第4段階から）: 同じ相手に 2 秒続けると、脚の負傷が治り、ダウンの段階が 1 つ戻る（data/down.js）。体力が満タンでも、脚か段階があれば続けられる。
+//   段階が戻るのは 1 回のダウンにつき 1 回だけ（次に倒れるまでは、もう戻らない）。自分の段階は戻らない（別の衛生に診てもらう）。
+//   相手が変わる・離れる・間に物が入る・引き金を離すと、はじめからやり直し
+export const MEDKIT = { rate: 20, range: 2.5, cos: Math.cos(35 * Math.PI / 180), pts: 10, treat: 2 };
+const canStep = (b) => b.dbnoCount > 0 && !!b.stepOK; // 段階を戻せるか（倒れた後、まだ戻していない）
+export function needsCare(b, self) { return needsHeal(b) || !!(b.inj && b.inj.leg) || (!self && canStep(b)); }
+// 手持ちのキットが届くか（人もボットも同じ）
+export function medReach(w, a, b, cos = MEDKIT.cos) {
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+  if (d > MEDKIT.range || d < 0.05 || Math.abs(b.y - a.y) > 1.5) return false;
+  if ((dx * Math.sin(a.yaw) + dz * Math.cos(a.yaw)) / d < cos) return false;
+  return touch(w, a.x, a.y + (a.st > 1.5 ? 0.35 : a.st > 0.5 ? 0.9 : 1.2), a.z, b.x, b.y + (b.st > 1.5 ? 0.25 : b.st > 0.5 ? 0.7 : 1.0), b.z);
+}
+function medkitTick(S, w, a, dt, ev) {
+  const ws = a.ws, ok = (b) => !!b && b !== a && b.team === a.team && b.alive && !b.down && !b.isDrone && needsCare(b, false) && medReach(w, a, b);
+  // 診ている相手は、治療が要る間は替えない（横に別の人が来ても、はじめからにならない）
+  let tgt = ws.healId != null && ok(S.byId[ws.healId]) ? S.byId[ws.healId] : null;
+  if (!tgt) { let bd = 1e9; for (const b of S.actors) { const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && ok(b)) { bd = d; tgt = b; } } }
+  if (!tgt && needsCare(a, true)) tgt = a;
+  if (!tgt) { ws.healT = 0; ws.healId = null; return; }
+  if (ws.healId !== tgt.id) { ws.healId = tgt.id; ws.healT = 0; }
   const add = Math.min(tgt.maxHp - tgt.hp, MEDKIT.rate * dt);
   tgt.hp += add; tgt.bleed = 0;
   ws.healT = (ws.healT || 0) + dt; ws.healSelf = tgt === a;
+  // 処置の進み（脚か段階がある時だけ。game.js の輪）
+  ws.careK = tgt.inj.leg || (tgt !== a && canStep(tgt)) ? Math.min(1, ws.healT / MEDKIT.treat) : null;
+  if (ws.healT >= MEDKIT.treat - 1e-6) {
+    const leg = !!tgt.inj.leg, back = tgt !== a && canStep(tgt);
+    if (leg) tgt.inj.leg = 0;
+    if (back) { tgt.dbnoCount--; tgt.stepOK = false; }
+    if (leg || back) ev.push({ e: 'treated', id: a.id, tgt: tgt.id, leg, back, st: tgt.dbnoCount });
+    ws.healT = 1e-6; ws.careK = null;
+  }
   if (tgt !== a) {
     tgt._healGot = (tgt._healGot || 0) + add;
     if (tgt._healGot >= 10) { tgt._healGot -= 10; ev.push({ e: 'healPts', id: a.id, v: tgt.id }); }

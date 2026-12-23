@@ -343,6 +343,10 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-vitals .sqp em.on { opacity: 1; transition: none; }
 .hud-vitals .hp { position: relative; height: 16px; background: rgba(12,15,13,.6); border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,.18); }
 .hud-vitals .hp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e8edf2, #ffffff); opacity: .85; }
+/* 高さ 0・行の間（gap 2px）も打ち消す: 切り込みが出ても、体力の枠の位置は動かない */
+.hud-vitals .stg { display: none; position: relative; height: 0; margin-bottom: -2px; } .hud-vitals .stg.on { display: block; }
+.hud-vitals .stg u { position: absolute; left: var(--f, 100%); top: -5px; width: 3px; height: 9px; margin-left: -1.5px; border-radius: 1px; background: #fff; box-shadow: 0 0 0 1px rgba(8,10,9,.75); }
+.hud-vitals .stg.end u { left: 0; margin-left: 0; background: #ff5a4a; }
 .hud-vitals.low .hp i { background: var(--bad); }
 .hud-vitals .hp b { position: absolute; right: 6px; top: 0; font-size: 11px; line-height: 16px; color: #111; font-weight: 900; mix-blend-mode: difference; filter: invert(1); }
 .hud-vitals .plates, .hud-vitals .st { display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; font-family: var(--f-body); }

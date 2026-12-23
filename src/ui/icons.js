@@ -226,6 +226,7 @@ export const ITEM_ICONS = {
   revive: '<circle cx="8" cy="7" r="4" fill="currentColor"/>' + fill('M2 21v-3a6 6 0 0 1 12 0v3z') + line('M18 16V6m-4 4 4-4 4 4', 2.4),
   ammosmall: shift(ICONS.gad, 0, -0.5),
   ammobig: line('M2 5h20v14H2zM2 9h20M6 5v14M18 5v14', 1.8) + fill(R(9, 12, 6, 3)),
+  aidkit: line('M3 7h18v13H3zM8 7V4h8v3M3 11h4M17 11h4', 2) + fill('M10.5 9.5h3V12H16v3h-2.5v2.5h-3V15H8v-3h2.5z'),
   medkit: line('M3 7h18v13H3zM8 7V4h8v3', 2) + fill('M10.5 9.5h3V12H16v3h-2.5v2.5h-3V15H8v-3h2.5z'),
   repair: shift(fill('M21 7a6 6 0 0 1-7 7L7 21a3 3 0 0 1-4-4l7-7a6 6 0 0 1 7-7l-4 4 4 4z'), 0.0954, -0.0954),
   binoc: shift(line('M2 15l3-9h5l1 9m2 0 1-9h5l3 9M11 12h2', 2) + '<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="6.5" cy="15" r="4.5"/><circle cx="17.5" cy="15" r="4.5"/></g>', 0, -0.75),

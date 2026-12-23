@@ -495,4 +495,11 @@ export function los(ww, ax, ay, az, bx, by, bz) {
   for (const h of hits) { if (h.t0 >= d - 0.05) break; if (h.kind === 'ground' || h.kind === 'edge' || h.kind === 'stair') return false; if (h.kind === 'box' && ww.boxes[h.id].opaque) return false; if (h.kind === 'prop' && ww.cyls[h.cyl].opaque) return false; }
   return true;
 }
+// 手が届くか（a から b まで、体が通らない物がない）: 見通しと違い、割れていない窓ガラス・金網・柵も止める。治療と箱を使う時に見る
+export function touch(ww, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz);
+  if (d < 1e-6) return true;
+  for (const h of raycast(ww, ax, ay, az, dx / d, dy / d, dz / d, d, { out: _losHits })) { if (h.t0 >= d - 0.05) break; if (h.mat === M.GLASSBROKEN || (h.kind === 'prop' && !ww.cyls[h.cyl].opaque)) continue; return false; }
+  return true;
+}
 const _losHits = [];
