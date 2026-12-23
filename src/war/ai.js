@@ -14,6 +14,7 @@ import { eyeAI } from '../engine/combat.js';
 import { curW, curWeapon, ammoCount, magCap } from '../engine/actor.js';
 import { CALLIN, callinOK } from './callin.js';
 import { isLead } from './squad.js';
+import { DBNO, downSec } from '../engine/data/down.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
@@ -44,7 +45,11 @@ export function goalOf(S, a) {
 // ---- 指揮: チームごとに分隊へ目標を割り当てる（2 秒ごと）
 //  前線と、前線の外の小競り合い（12-04 16:16「人の集まる前線と前線以外の各所で起こるゲリラ的戦闘という要素たちに欠けている」）:
 //   ・前線（残りの分隊）: 自分の陣地にいちばん近い取れていない拠点 2 つ（攻める）と、敵にいちばん近い自分の拠点 1 つ（守る）。
-//     攻めを厚く（攻め 2 : 2 : 守り 1 の割り）。敵が来ている自分の拠点はまず守る
+//     攻めを厚く（攻め 2 : 2 : 守り 1 の割り）。敵が来ている自分の拠点には、まず 1 分隊ずつ
+//     （第4段階で直した: 前は、選び直すたびに並びの先頭を選んでいて、前線の分隊がみんな同じ拠点へ向かい、ほかの拠点は空いたままだった。
+//      今は、ほかの分隊が向いている先を数えて、足りない所から埋める）
+//   ・負けている側（持っている拠点が相手より少ない）: 敵が来ていない拠点には守りを置かず、後ろの守りも前線に出して、残りをいちばん取りやすい 1 か所へ集める。
+//     取りやすさは、自分の拠点か本陣からの近さと、そこにいると味方が知っている敵（8 秒以内に見た）の数。勝っている側の動きは変えない
 //   ・回り込み（分隊が 3 つ以上で 1 つ、7 つ以上で 2 つ）: 前線から遠い、敵の後ろの拠点を少人数で襲う。前線を避けて横へ大きく回る中継点を通ってから向かう
 //   ・後ろの守り（分隊が 5 つ以上で 1 つ）: 前線から遠い自分の拠点に残り、回り込んで来る敵を迎える
 //   目標は 45〜75 秒は変えない（行ったり来たりしない）。攻めの目標を取り終えた・守る必要がなくなった時は選び直す
@@ -68,15 +73,22 @@ export function command(S, w) {
     const threatened = own.filter(f => near(f, 1 - t));
     const hold = own.slice().sort((p, q) => dMin(p, theirs) - dMin(q, theirs)).slice(0, 1);
     const frontC = atk.length ? atk[0] : hold.length ? hold[0] : ehq;
-    const frontWant = threatened.concat(atk.length ? [atk[0], atk[0], atk[1] || atk[0], atk[1] || atk[0]] : []).concat(hold);
-    if (!frontWant.length) frontWant.push(...m.flags);
+    const losing = eOwn.length > own.length, seen = (f) => { let c = 0; if (m.intel) for (const p of m.intel[t].values()) if (S.t - p.t <= SEC(S, 8) && Math.hypot(p.x - f.x, p.z - f.z) < f.r * 2.2) c++; return c; };
+    const ease = (f) => dMin(f, mine) + 12 * seen(f), easy = losing && notOwn.length ? notOwn.map(f => [ease(f), f]).sort((p, q) => p[0] - q[0])[0][1] : null;
+    const cycle = easy ? [easy] : (atk.length ? [atk[0], atk[1] || atk[0], atk[0], atk[1] || atk[0]] : []).concat(hold);
     // 回り込み: 敵の拠点のうち前線から遠い順（前線の攻める目標は除く）。後ろの守り: 自分の拠点のうち前線から遠い順（敵が来ていればそこ）
     const raidT = eOwn.filter(f => !atk.includes(f)).sort((p, q) => dist(q, frontC) - dist(p, frontC));
     const guardT = threatened.filter(f => !hold.includes(f)).concat(own.filter(f => !hold.includes(f)).sort((p, q) => dist(q, frontC) - dist(p, frontC)));
-    const ids = [...squads.keys()].sort((p, q) => p - q), n = ids.length;
-    let k = 0;
+    const ids = [...squads.keys()].sort((p, q) => p - q), n = ids.length, roleOf = (i) => { const r = ROLE(i, n); return losing && r === 'guard' ? 'front' : r; };
+    // 前線の分隊 key の行き先: ほかの前線の分隊が向かっている分を除いて、まだ足りない所
+    const front = (key) => {
+      const c = new Map(); for (const [i, q] of ids.entries()) { const g = m.sqGoal[t + ':' + q]; if (t + ':' + q === key || roleOf(i) !== 'front' || !g) continue; const id = typeof g === 'object' ? g.via : g; c.set(id, (c.get(id) || 0) + 1); }
+      const want = threatened.slice(); for (let i = 0; cycle.length && want.length < n; i++) want.push(cycle[i % cycle.length]);
+      for (const f of want) { const k = c.get(f.id) || 0; if (k > 0) c.set(f.id, k - 1); else return f; }
+      return want[0] || m.flags[0];
+    };
     for (const [si, sq] of ids.entries()) {
-      const key = t + ':' + sq, cur = m.sqGoal[key], role = ROLE(si, n);
+      const key = t + ':' + sq, cur = m.sqGoal[key], role = roleOf(si);
       m.sqRole[key] = role;
       // 分隊長（人）が決めた目標はそのまま（攻める目標は奪い終えると解ける）
       const od = m.sqOrder && m.sqOrder[key];
@@ -91,7 +103,7 @@ export function command(S, w) {
       let tg = null;
       if (role === 'raid' && raidT.length) tg = raidT[(sq >> 3) % raidT.length];
       else if (role === 'guard' && guardT.length) tg = guardT[0];
-      else tg = frontWant[k++ % frontWant.length];
+      else tg = front(key);
       if (!tg) continue;
       m.sqT[key] = S.t + SEC(S, 45 + 30 * hrand(S.seed + t, sq, 77));
       // 回り込み: 前線を避けて横へ大きく回る中継点（目標までの 55% の所から、前線と反対の横へ 40〜90m）
@@ -227,7 +239,11 @@ export function warThink(S, w, dt) {
   const focus = [new Map(), new Map()];
   for (let t = 0; t < 2; t++) for (const b of live[t]) if (b.ai && b.ai.tgt != null) focus[t].set(b.ai.tgt, (focus[t].get(b.ai.tgt) || 0) + 1);
   const ctx = { nav, cv, live, near, focus, paths: 4, pathBudget: 16000, covers: 6, inavN: 12, M: matchMem(S) };
-  for (const a of S.actors) {
+  // 考える順番は毎ステップずらす（第4段階）: 道探しと遮蔽物探しの予算は、先に考えた人から使う。前はいつもチーム 0 の人からで、
+  //  128 人では、予算が尽きた後に考える回数がチーム 1 で約 3 倍だった
+  const L = S.actors, nL = L.length, off = (S.t * 37) % nL;
+  for (let i = 0; i < nL; i++) {
+    const a = L[(i + off) % nL];
     if (a.pid != null || !a.ai || a.ai.type !== 'war') continue;
     if (!a.alive) continue;
     out[a.id] = think(S, w, a, dt, ctx);
@@ -283,10 +299,12 @@ function think(S, w, a, dt, ctx) {
   if (a.veh) return rideThink(S, w, a, inp, ctx, sk, dt);
   if (a.act) {
     inp.mx = 0; inp.mz = 0; inp.stance = a.act.k === 'revive' || a.act.kind === 'box' ? 1 : a.stance;
-    // 置いた箱を使っている間も交代で見回し、敵が見えた・撃たれたらやめる（人が撃つか走ってやめるのと同じ）
+    // 置いた箱を使っている間も交代で見回し、敵が見えた・撃たれたらやめる（人が撃つか走ってやめるのと同じ）。
+    //  弾の補給は、敵が遠ければ（30m より）見えていても、主の銃の予備が 1/4 になるまでは続ける（第4段階）
     if (a.act.kind === 'box') {
       if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
-      if ((ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3) || (a.act.k === 'supply' && spareK(a.inv.w[0]) >= 0.9)) pushAct(inp, { a: 'cancel' });
+      const b = ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1) ? S.byId[ai.tgt] : null, sup = a.act.k === 'supply', k = sup ? spareK(a.inv.w[0]) : 1;
+      if ((b && !(k < 0.25 && farFoe(a, b))) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3) || (sup && k >= 0.9)) pushAct(inp, { a: 'cancel' });
     }
     return inp;
   }
@@ -296,8 +314,8 @@ function think(S, w, a, dt, ctx) {
   if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
-  // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す
-  if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || isBox(a.ws.gear)) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
+  // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
+  if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || (isBox(a.ws.gear) && !noAmmo(a, S.byId[ai.tgt]))) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
   if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
@@ -325,9 +343,14 @@ function think(S, w, a, dt, ctx) {
   const lowMag = wi ? (() => { const [inMag] = ammoCount(wi); const cap = wi.cap || (curW(a) || {}).mag || 30; return inMag < cap * 0.45; })() : false;
 
   // ---- 倒れた仲間を起こす・自分の手当て（敵が見えていないとき）
+  //  敵を覚えていても、1.5 秒見えていなければ起こしに行く（前は 6 秒たつまで待ち、向かう人が決まっていても、ほとんど間に合わなかった）
+  if (tgt && !fighting(S, a) && tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
+  //  主の銃が空で敵が遠い: 撃ち合いを切って弾を足す（自分の箱を置くか、箱へ行く。前は、遠くの敵と拳銃で撃ち合い続けていた。第4段階）
+  if (tgt && noAmmo(a, tgt) && (toPlace(S, a, inp, ctx) || toAmmo(S, w, a, inp, ctx, sk, dt))) return inp;
   if (!tgt) {
     if (tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
     // 味方の要請（11-27 16:51。requests.js）: 弾薬箱を届ける・治しに行く・ついて行く・守る
+    if (!ai.req) bringAmmo(S, a, ctx);
     if (ai.req && serveReq(S, w, a, inp, ctx, sk, dt)) return inp;
     // 治療（人と同じ道具と規則。11-27 からの「そばにいるだけで治す」はやめた）: 衛生は手持ちのキットで治す・置く。診られている人は待つ。
     //  傷ついた人は、近くに置いたキットがあれば使い、なければ包帯
@@ -339,7 +362,7 @@ function think(S, w, a, dt, ctx) {
     if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; }
     if (toPlace(S, a, inp, ctx)) return inp;
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
-    if (S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
+    if ((S.t - (ai.seenT ?? -1e9) > SEC(S, 3) || noAmmo(a)) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
   } else if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
 
@@ -432,6 +455,9 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
 const rounds = (wi) => { if (!wi) return 0; const [m, r] = ammoCount(wi); return m + r; };
 // 予備の弾がどれだけ残っているか（出撃した時を 1）。弾倉の本数ではなく弾の数で見る（使いかけばかりの弾倉を、多いと見なさない）
 const spareK = (wi) => !wi ? 1 : wi.mags ? wi.mags.reduce((n, m) => n + m, 0) / Math.max(1, (wi.spare0 || 1) * magCap(wi)) : (wi.res || 0) / Math.max(1, wi.spare0 || 1);
+// 敵が拳銃の届く距離（30m）より遠い。noAmmo: 主の銃の弾が 1 発もなく、敵がいないか遠い（撃ち合いより、弾を足すのが先）
+const farFoe = (a, b) => !b || Math.hypot(b.x - a.x, b.z - a.z) > 30;
+const noAmmo = (a, b) => !!a.inv.w[0] && rounds(a.inv.w[0]) === 0 && farFoe(a, b);
 function ammoSwitch(S, a, inp, tgt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (a.ws.st !== 'ready' || (ai.selT && S.t - ai.selT < SEC(S, 1))) return;
@@ -439,8 +465,8 @@ function ammoSwitch(S, a, inp, tgt) {
   // 拳銃のまま: 主の銃に弾が戻り、撃ち合っていなければ戻す
   else if (a.ws.slot === 1 && w0 && rounds(w0) > 0 && !tgt) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
 }
-// 弾を補給する（人と同じ操作。usebox.js）: 予備が半分以下なら 12m、1/4 以下か主の銃が空なら 45m、主副とも空なら 150m までの味方の弾薬箱・補給物資へ行き、
-//  そばで使って 9 割まで満ちたら離れる。主副とも空で箱がなければ、味方に「弾薬をくれ」と頼み（20 秒ごと。人の要請と同じ）、届けに来る人が近くまで来たら止まって待つ
+// 弾を補給する（人と同じ操作。usebox.js）: 予備が半分以下なら 12m、1/4 以下なら 45m、主の銃が空なら 100m、主副とも空なら 150m までの味方の弾薬箱・補給物資へ行き、
+//  そばで使って 9 割まで満ちたら離れる（自分の箱がある人は 12m まで。遠ければ自分の箱を置く）。主副とも空で箱がなければ、味方に「弾薬をくれ」と頼み（20 秒ごと。人の要請と同じ）、届けに来る人が近くまで来たら止まって待つ
 function toAmmo(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (!w0) return false;
@@ -451,7 +477,8 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
   if (box && S.t > ai.boxTo) { ai.boxNo = box.id; ai.boxNoT = S.t + SEC(S, 30); box = null; }
   if (!box) {
     ai.boxGo = null;
-    let bd = dry ? 150 : empty || k <= 0.25 ? 45 : k <= 0.5 ? 12 : 0;
+    let bd = dry ? 150 : empty ? 100 : k <= 0.25 ? 45 : k <= 0.5 ? 12 : 0;
+    if (boxN(a)) bd = Math.min(bd, 12); // 自分の箱があれば、それを置く（toPlace）
     if (!bd) return false;
     for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || (b.id === ai.boxNo && S.t < ai.boxNoT) || !canSupply(a, b)) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
     if (!box) {
@@ -488,6 +515,21 @@ function toPlace(S, a, inp, ctx) {
     ai.putBox = { n: boxN(a), until: S.t + SEC(S, 4) }; putDown(a, inp, g.id); return true;
   }
   return false;
+}
+
+// 弾の尽きかけた味方（人もボットも）へ、頼まれなくても箱を届けに行く（第4段階）: 主の銃の弾が、込めてある分も入れて出撃した時の 15% より少ない人。
+//  45m 以内で、その人のそば（45m）に箱がなく、ほかの人がまだ向かっていない時だけ。2 秒ごとに探す。届け方は要請（弾薬をくれ）と同じ
+function bringAmmo(S, a, ctx) {
+  const ai = a.ai; if ((S.t + a.id * 11) % SEC(S, 2) !== 0 || ai.boxGo != null || S.t - (ai.seenT ?? -1e9) < SEC(S, 3) || !boxN(a)) return;
+  let b = null, bd = 45;
+  for (const c of ctx.live[a.team]) {
+    const w0 = c.inv && c.inv.w[0]; if (c === a || c.veh || c.swim || !w0 || rounds(w0) >= 0.15 * magCap(w0) * (1 + (w0.mags ? w0.spare0 || 0 : (w0.spare0 || 0) / Math.max(1, magCap(w0))))) continue;
+    const d = Math.hypot(c.x - a.x, c.z - a.z); if (d >= bd || Math.abs(c.y - a.y) > 4) continue;
+    if ((S.ammo || []).some(q => q.team === a.team && !q.kit && q.left > 0 && Math.hypot(q.x - c.x, q.z - c.z) < 45)) continue;
+    if (S.actors.some(q => q.ai && q.ai.req && q.ai.req.k === 'ammo' && q.ai.req.id === c.id && q.alive && !q.down)) continue;
+    bd = d; b = c;
+  }
+  if (b) ai.req = { k: 'ammo', id: b.id, t: S.t, until: S.t + SEC(S, 45) };
 }
 
 // ---- 工兵のボット: 近く（35m）の止まっている味方の車が傷んでいる（7 割より下・足回りが壊れた）時、そばへ行って修理ツールで直す（12-11 03:30）
@@ -848,17 +890,22 @@ function findCover(S, w, a, ctx, tx, tz, o = {}) {
 function claimCell(S, a, k, dur) { S.m.claim.set(k, { id: a.id, until: S.t + dur }); }
 
 // ---- 倒れた仲間を起こす（25m まで。衛生兵は 40m）。true: この入力で決まり
+// 撃ち合いの最中（狙っている敵が 1.5 秒以内に見えた）
+const fighting = (S, a) => a.ai.tgt != null && S.t - (a.ai.seenT ?? -1e9) <= SEC(S, 1.5);
+// 起こし始める前に時間が切れるか（倒れていられる時間は 30・20・10 秒。起こし始めれば止まる）。
+//  平らな所で測ると、決めてから起こし始めるまで 5m 2.1 秒・12m 3.2 秒・24m 5.1 秒。回り道の分を少し足す。going: もう走り出している
+const tooLate = (S, b, d, going) => S.t - (b.revT ?? -9) > 1 && b.dbno / DBNO * downSec(b) < (going ? 0.1 + Math.max(0, d - 1.3) * 0.17 : 1.3 + d * 0.18);
 function tryRevive(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, R = a.warCls === 'medic' ? 40 : 25;
   let b = ai.reviving != null ? S.byId[ai.reviving] : null;
-  if (b && (!b.alive || !b.down)) { b = null; ai.reviving = null; }
+  if (b && (!b.alive || !b.down || tooLate(S, b, Math.hypot(b.x - a.x, b.z - a.z), true))) { b = null; ai.reviving = null; }
   if (!b && (S.t + a.id) % 30 === 0) {
     let bd = R;
     for (const c of S.actors) {
       if (c === a || c.team !== a.team || !c.alive || !c.down) continue;
-      const d = Math.hypot(c.x - a.x, c.z - a.z); if (d > bd) continue;
-      // ほかの仲間がもう向かっている
-      if (S.actors.some(q => q !== a && q.ai && q.ai.reviving === c.id && q.alive && !q.down)) continue;
+      const d = Math.hypot(c.x - a.x, c.z - a.z); if (d > bd || tooLate(S, c, d)) continue;
+      // ほかの仲間がもう向かっている（撃ち合いで足が止まっている人は数えない）
+      if (S.actors.some(q => q !== a && q.ai && q.ai.reviving === c.id && q.alive && !q.down && !fighting(S, q))) continue;
       bd = d; b = c;
     }
     if (b) ai.reviving = b.id;
@@ -900,10 +947,11 @@ function toHeal(S, w, a, inp, ctx, sk, dt) {
   let b = ai.care != null ? S.byId[ai.care] : null;
   if (b && (S.t > ai.careTo || !needsCare(b, b === a) || !b.alive || b.down || b.veh || (b.sprint && b.pid != null && b !== a) || Math.hypot(b.x - a.x, b.z - a.z) > CARE.keep)) { ai.care = null; b = null; }
   if (!b && (S.t + a.id) % 15 === 0) {
-    let bd = CARE.see, n = 0;
+    let bd = CARE.see + 0.01, n = 0;
     for (const c of ctx.live[a.team]) {
       if (c === a || c.veh || c.swim || !sick(c, false) || Math.abs(c.y - a.y) > 2.5) continue;
-      const d = Math.hypot(c.x - a.x, c.z - a.z); if (d > CARE.see) continue; n++;
+      const d0 = Math.hypot(c.x - a.x, c.z - a.z); if (d0 > CARE.see) continue; n++;
+      const d = d0 - (c.dbnoCount > 0 && c.stepOK ? 6 : 0); // 倒れたことのある人（段階を戻せる）を先に
       if (d >= bd || (c.sprint && c.pid != null) || (c.ai && c.ai.nurse && c.ai.nurse.id !== a.id && S.t - c.ai.nurse.t < 30)) continue;
       bd = d; b = c;
     }

@@ -41,11 +41,13 @@ async function observe(size, seed, steps) {
   const inc = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
   const out = { version: VERSION, compat: COMPAT, size, seed, swap, players: S.actors.length, steps: 0, classes: {}, leaders: {}, total: {}, byClass: {}, byGun: {}, side: {}, dead: {}, down: { n: 0, by: {}, end: {}, wait: { revive: [], bleed: [], finish: [] }, medic: 0, other: 0 },
     injury: { alive: 0, leg: 0, arm: 0, bleed: 0, any: 0 }, supply: { n: 0, items: {}, near: 0, still: 0, dry: 0 }, reload: { tac: 0, fast: 0, shell: 0, consol: 0, dropLive: 0, dropEmpty: 0 },
-    leader: { alive: 0, down: 0, dead: 0, rally: 0, call: {}, order: 0, heal: 0 }, trace: {}, end: null, ms: 0 };
+    leader: { alive: 0, down: 0, dead: 0, rally: 0, call: {}, order: 0, heal: 0 }, trace: {},
+    // 作業6.8から: 拠点の動き（西から見る）・救助の行き先・頭で即死した時の距離
+    front: { west: S.m.hq[0][0] < S.m.hq[1][0] ? 0 : 1, flips: 0, lead: 0, minute: [] }, rescue: { went: 0, late: 0 }, head: { near: 0, mid: 0, far: 0, long: 0 }, end: null, ms: 0 };
   // 分隊長: 0.1.136 からは役職の持ち主。前の版は分隊の1人目
   const lead = a => S.m.lead ? S.m.lead[a.team + ':' + a.squad]?.id === a.id : a.sqIdx === 0;
   for (const a of S.actors) { inc(out.classes, a.warCls); if (lead(a)) inc(out.leaders, a.warCls); }
-  const T = out.total, was = new Map(), downAt = new Map(), lives = new Map();
+  const T = out.total, was = new Map(), downAt = new Map(), lives = new Map(), going = new Map(), W = out.front.west; let leadNow = 0;
   const cell = (o, k, w) => o[k] || (o[k] = { steps: 0, dry: 0, toDry: 0, spare0: w ? w.spare0 : 0, win: [] });
   const rounds = w => { if (!w) return 0; const [m, r] = ammoCount(w); return m + r; };
   const t0 = performance.now();
@@ -63,6 +65,7 @@ async function observe(size, seed, steps) {
       else if (e.e === 'callin' && (e.k === 'build' || e.k === 'call')) inc(out.leader.call, e.what);
       else if (e.e === 'order') out.leader.order++;
       else if (e.e === 'medkit') out.leader.heal++;
+      else if (e.e === 'flag') out.front.flips++;
       else if (e.e === 'down') { out.down.n++; inc(out.down.by, e.kind || '-'); downAt.set(e.id, S.t); inc(lives, e.id); }
       else if (e.e === 'revive') {
         out.down[S.byId[e.by] && S.byId[e.by].warCls === 'medic' ? 'medic' : 'other']++; inc(out.down.end, 'revive');
@@ -70,9 +73,12 @@ async function observe(size, seed, steps) {
       } else if (e.e === 'kill') {
         // ダウン中に死んだか、立ったまま死んだか。立ったまま死んだ時は、この命で前に倒れていたかを分ける
         if (downAt.has(e.id)) { const k = e.kind === 'bleed' ? 'bleed' : 'finish'; inc(out.down.end, k); out.down.wait[k].push(S.t - downAt.get(e.id)); downAt.delete(e.id); }
-        else inc(out.dead, (a && a.dbnoCount ? 'again:' : 'first:') + (e.kind || '-'));
+        else { inc(out.dead, (a && a.dbnoCount ? 'again:' : 'first:') + (e.kind || '-')); const k = S.byId[e.by]; if (e.kind === 'head' && k && a) { const d = Math.hypot(k.x - a.x, k.z - a.z); out.head[d < 20 ? 'near' : d < 50 ? 'mid' : d < 100 ? 'far' : 'long']++; } }
+        if (e.kind === 'bleed' && [...going.values()].includes(e.id)) out.rescue.late++;
       }
     }
+    for (const a of S.actors) { const r = a.ai && a.alive && !a.down ? a.ai.reviving : null; if (r == null) going.delete(a.id); else if (going.get(a.id) !== r) { going.set(a.id, r); out.rescue.went++; } }
+    { const m = S.m, now = Math.sign(Math.round(m.tickets[0] - m.tickets[1])); if (now && leadNow && now !== leadNow) out.front.lead++; if (now) leadNow = now; if (i % 3600 === 3599) { const c = [0, 0]; for (const f of m.flags) if (f.owner >= 0) c[f.owner]++; out.front.minute.push([Math.round(m.tickets[W]), Math.round(m.tickets[1 - W]), c[W], c[1 - W]]); } }
     const win = Math.floor(i / WINDOW);
     for (let j = 0; j < S.actors.length; j++) {
       const a = S.actors[j];
