@@ -6,7 +6,7 @@
 - SHOOTING RANGE で操作を練習できます。
 
 - 遊ぶ: https://coconosuke.github.io/strongpoint/
-- 版: v0.1.134
+- 版: v0.1.146
 - 横持ち・ヘッドホン推奨
 
 ## ホーム画面に入れる
