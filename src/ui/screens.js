@@ -539,7 +539,7 @@ export class Screens {
   _warResult(res) {
     const a = this.app, my = res.myTeam, win = res.win === my, draw = res.win < 0;
     const MD = WAR_MODES[res.wmode] || WAR_MODES.conquest;
-    const WHY = { tickets: win ? '敵のチケットが尽きた' : '味方のチケットが尽きた', score: res.wmode === 'tdm' ? 'キルの数が目標に届いた' : '点が目標に届いた', time: '時間切れ' };
+    const WHY = { tickets: draw ? '両軍のチケットが尽きた' : win ? '敵のチケットが尽きた' : '味方のチケットが尽きた', score: res.wmode === 'tdm' ? 'キルの数が目標に届いた' : '点が目標に届いた', time: '時間切れ' };
     const unit = res.wmode === 'conquest' ? 'TICKETS' : res.wmode === 'tdm' ? 'KILLS' : 'SCORE';
     const rows = (t) => (res.rows || []).filter(r => r.team === t);
     const me = (res.rows || []).find(r => r.me) || { k: 0, d: 0, a: 0 };

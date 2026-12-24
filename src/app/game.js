@@ -1443,7 +1443,7 @@ export class Match {
           if (f) { const nm = `拠点${f.id}（${f.name}）`; if (e.owner === my) { hud.feed(`<b class="ally">${nm}</b> を確保`, 'mine'); au.ui('ok'); } else if (e.owner === 1 - my) { hud.feed(`<b class="enemy">${nm}</b> を奪われた`, ''); au.ui('deny'); } else if (e.prev === my) hud.feed(`${nm} が中立に戻された`, ''); else hud.feed(`${nm} を中立に戻した`, 'mine'); }
           break;
         }
-        case 'matchend': if (S.war) { const win = e.win === p.team, draw = e.win < 0; const why = e.why === 'time' ? '時間切れ' : S.m.mode === 'conquest' ? (win ? '敵のチケットが尽きた' : 'チケットが尽きた') : S.m.mode === 'tdm' ? `${S.m.limit} キルに到達` : `${S.m.limit} 点に到達`; hud.showBanner(`${draw ? 'DRAW' : win ? 'VICTORY' : 'DEFEAT'}<br><small>${draw ? '引き分け' : win ? '勝利' : '敗北'} ― ${why}</small>`, 4000, draw ? '' : win ? 'good' : 'bad'); au.ui(win ? 'win' : 'lose'); break; }
+        case 'matchend': if (S.war) { const win = e.win === p.team, draw = e.win < 0; const why = e.why === 'time' ? '時間切れ' : S.m.mode === 'conquest' ? (draw ? '両軍のチケットが尽きた' : win ? '敵のチケットが尽きた' : 'チケットが尽きた') : S.m.mode === 'tdm' ? `${S.m.limit} キルに到達` : `${S.m.limit} 点に到達`; hud.showBanner(`${draw ? 'DRAW' : win ? 'VICTORY' : 'DEFEAT'}<br><small>${draw ? '引き分け' : win ? '勝利' : '敗北'} ― ${why}</small>`, 4000, draw ? '' : win ? 'good' : 'bad'); au.ui(win ? 'win' : 'lose'); break; }
           { const mine = e.win === p.team; hud.showBanner(e.win < 0 ? '引き分け' : mine ? '勝利' : '敗北', 0, mine ? 'ok' : 'bad'); au.ui(mine ? 'win' : 'lose'); } break;
         case 'redeploy': if (e.id === me) { this.kiaT = -99; this.dlo = false; this._resetControls(); } break;
         // 予約した出撃の場所が使えなくなった（ビーコンが壊された・仲間が死んだ等）: 選びを消して、選び直すまで DEPLOY を押せない。自動で出撃もこの死では予約し直さない
@@ -3070,8 +3070,10 @@ export class Match {
       const v = m.mode === 'conquest' ? m.tickets : m.score;
       const t0 = Math.ceil(v[my]), t1 = Math.ceil(v[1 - my]);
       const left = m.timeLimit ? Math.max(0, m.timeLimit - (S.t - m.startT) * S.dt) : 0;
-      const mid = m.mode === 'conquest' ? fl : `${fl}<span class="wt">${fmtT(left)}<small>${m.mode === 'tdm' ? 'KILLS' : 'SCORE'} ${m.limit}</small></span>`;
-      const key = t0 + '|' + t1 + '|' + fl + '|' + oob + '|' + Math.floor(left);
+      // コンクエストの残り時間は、残り 5 分から（それまでは出さない）
+      const cq = m.mode === 'conquest', soon = !cq || (m.timeLimit && left <= 300);
+      const mid = cq ? fl + (soon ? `<span class="wt end">${fmtT(left)}</span>` : '') : `${fl}<span class="wt">${fmtT(left)}<small>${m.mode === 'tdm' ? 'KILLS' : 'SCORE'} ${m.limit}</small></span>`;
+      const key = t0 + '|' + t1 + '|' + fl + '|' + oob + '|' + (soon ? Math.ceil(left) : '');
       return { key, html: `<div class="wb${m.mode === 'conquest' ? '' : ' sc2'}"><b class="tk t0">${t0}</b>${mid}<b class="tk t1">${t1}</b>${oob ? `<span class="oob">${oob}</span>` : ''}</div>` };
     }
     if (S.pvp) {

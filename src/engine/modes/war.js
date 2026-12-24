@@ -78,7 +78,9 @@ export const DOM_RATE = 3;      // ドミネーション: 拠点1つにつき何
 export const WAR_MODES = {
   conquest: { name: 'コンクエスト', en: 'CONQUEST', desc: '拠点を奪い合い、相手のチケットを 0 にする。人数で戦場の広さが変わる。',
     //  少人数（32 人）は 12-04 16:22「少人数のコンクエストがなくていい。64 人と…最大規模…の二つでいい」で選べなくした（試験と動作確認のために残す。hidden）
-    sizes: { small: { per: 16, area: 'small', tickets: 300, hidden: true }, medium: { per: 32, area: 'medium', tickets: 500 }, large: { per: 64, area: 'large', tickets: 800 } }, capT: CAP_T, respawn: 7 },
+    sizes: { small: { per: 16, area: 'small', tickets: 300, hidden: true }, medium: { per: 32, area: 'medium', tickets: 500 }, large: { per: 64, area: 'large', tickets: 800 } },
+    // 時間切れ（第4段階から）: 膠着しても必ず終わる。普通の試合は当たらない長さ（ボット戦で測って決めた）。残り 5 分から上の帯に出す
+    time: 35 * 60, capT: CAP_T, respawn: 7 },
   domination: { name: 'ドミネーション', en: 'DOMINATION', desc: '乗り物なし。狭い範囲の拠点3つ。持っている数だけ点が入り、先に 200 点。',
     sizes: { small: { per: 16 }, medium: { per: 32 } }, area: 'dom', score: 200, time: 15 * 60, capT: CAP_T / 2, respawn: 5 },
   tdm: { name: 'チームデスマッチ', en: 'TEAM DEATHMATCH', desc: '乗り物なし。町の中で、倒した数を先に決まった数まで。',
@@ -671,7 +673,11 @@ export default {
     }
     // 勝ち負け
     if (m.mode === 'conquest') {
-      for (let t = 0; t < 2; t++) if (m.tickets[t] <= 0 && !m.over) finish(S, ev, 1 - t, 'tickets');
+      // 両軍が同じこまで 0 になったら引き分け（前はチーム 0 から順に調べていて、必ずチーム 1 の勝ちになった）
+      const [z0, z1] = m.tickets.map(v => v <= 0);
+      if (z0 || z1) finish(S, ev, z0 && z1 ? -1 : z0 ? 1 : 0, 'tickets');
+      // 時間切れ: 残りの多い側の勝ち。画面の数字（小数は切り上げ）が同じなら引き分け
+      else if (m.timeLimit && (S.t - m.startT) * S.dt >= m.timeLimit) { const [a, b] = m.tickets.map(v => Math.ceil(v)); finish(S, ev, a === b ? -1 : a > b ? 0 : 1, 'time'); }
       return;
     }
     if (m.mode === 'range') return;
