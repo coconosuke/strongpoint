@@ -15,6 +15,25 @@ function baseline(group) {
   });
 }
 
+// 第4段階で分隊長を兵科から役職に変えた分の読み替え（2026-12-25に本人が承認）。固定表はそのまま残す。
+// 載せた欄だけを、固定表の値と同じことを確かめてから新しい値にする。載せていない欄は、今までどおり固定表と比べる。
+const FIELDS={'兵科':'classes','ADS入りstep':'up','解除step':'down'};
+function revise(ref) {
+  const file=new URL('./baselines/T24-0.1.146/changes.csv',import.meta.url);
+  const lines=readFileSync(file,'utf8').trim().split(/\r?\n/).slice(1);
+  const index=new Map(ref.map(x=>[x.key,x])), classes=new Set(), trace=new Set();
+  for (const line of lines) {
+    const [key,,field,before,after]=line.slice(1,-1).split('","'), k=FIELDS[field], row=index.get(key);
+    assert.ok(k && row,line);
+    assert.equal(String(row[k]),before,line);
+    assert.notEqual(before,after,line);
+    row[k]=k==='classes'?after:+after;
+    (k==='classes'?classes:trace).add(key);
+  }
+  assert.deepEqual([lines.length,classes.size,trace.size],[425,234,96]);
+  return ref;
+}
+
 const slots=['sight','boost','cant'];
 function checkOptions(configs) {
   const options=[];
@@ -65,7 +84,7 @@ function checkOptions(configs) {
 }
 
 export function register(rows) {
-  const ref=[...baseline('loadout'),...baseline('reserve')];
+  const ref=revise([...baseline('loadout'),...baseline('reserve')]);
   assert.equal(ref.length,984);
   assert.deepEqual(rows.map(x=>x.key).sort(),ref.map(x=>x.key).sort());
   const index=new Map(ref.map(x=>[x.key,x]));

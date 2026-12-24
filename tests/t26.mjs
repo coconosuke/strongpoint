@@ -103,7 +103,8 @@ function observe() {
         if (!visible(el)) fail('missing:' + k);
       }
       if (required.points?.textContent !== String(g._squadPoints()) || h.btn.call.textContent.trim()) fail('points');
-      if (required.hp?.textContent !== String(Math.max(0, Math.round(p.hp))) || !required.ammo?.textContent.trim() ||
+      // 体力が残っている間は1以上を出す（0.1.134の表示の直しに合わせた。2026-12-25に本人が承認）
+      if (required.hp?.textContent !== String(p.hp > 0 ? Math.max(1, Math.round(p.hp)) : 0) || !required.ammo?.textContent.trim() ||
           !required.mode?.textContent.trim() || !required.score?.textContent.trim()) {
         fail('value');
         (r.values ??= []).length < 20 && r.values.push([p.hp, required.hp?.textContent, required.ammo?.textContent, required.mode?.textContent, p.bleed || 0, p.ws.st]);
@@ -222,12 +223,25 @@ try {
   const button = id => center('#hud [data-btn="' + id + '"]');
   await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 180000 });
   await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05);
-  await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
-  await tapAt(await center('#hud .dps-go'), 76);
-  await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready' &&
-    document.querySelector('#hud [data-btn="call"]').offsetWidth > 0, null, { timeout: 90000 });
-  // 準備: 本陣で守られている間は撃てない（0.1.143から）ので、始めの1回だけ保護を切る。観測の20分のあいだに試合が終わらないよう、チケットを足す
-  await page.evaluate(() => { const { p, S } = window.__app.game; p.hqProt = 0; p.spawnProt = 0; S.m.tickets = [9000, 9000]; });
+  // 本陣から出る。準備: 本陣で守られている間は撃てない（0.1.143から）ので、出たところで保護を切る
+  const deploy = async () => {
+    await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
+    await tapAt(await center('#hud .dps-go'), 76);
+    await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready' &&
+      document.querySelector('#hud [data-btn="call"]').offsetWidth > 0, null, { timeout: 90000 });
+    await page.evaluate(() => { const { p } = window.__app.game; p.hqProt = 0; p.spawnProt = 0; });
+  };
+  // 準備: 操作する人が死んで出撃の画面にいたら、遊ぶ人と同じに出撃し直す（死んだままだと、歩兵の表示を観測できない）
+  const comeBack = async () => {
+    if (await page.evaluate(() => window.__app.game.p.alive)) return;
+    await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 60000 });
+    await deploy();
+    report.redeploys = (report.redeploys || 0) + 1;
+    console.log('出撃し直した', report.redeploys);
+  };
+  await deploy();
+  // 準備: 観測の20分のあいだに試合が終わらないよう、チケットを足す
+  await page.evaluate(() => { window.__app.game.S.m.tickets = [9000, 9000]; });
   await page.evaluate(observe);
   const checkpoint = async () => {
     const r = report.live = await page.evaluate(() => window.t26);
@@ -270,6 +284,7 @@ try {
     while (report.live.ms < 600000 || !(report.live.events.shot > report.live.ownShots)) {
       const extraTime = report.live.ms >= 600000;
       if (report.live.ms >= 1800000) break;
+      await comeBack();
       if (!extraTime && report.live.ms > 30000 && await page.evaluate(() => {
         const p = window.__app.game.p;
         return p.alive && !p.down && p.ws.st === 'ready';
@@ -285,6 +300,7 @@ try {
   }
   // 通常描画10分とは別に、同じ戦場でさらにゲーム内10分。実時間の代用にはしない。
   if (!probe) {
+    await comeBack();
     report.extra = await page.evaluate(async () => {
       const app = window.__app, g = app.game, r = window.t26;
       const start = performance.now(), before = structuredClone(r);
