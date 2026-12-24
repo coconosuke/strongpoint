@@ -4,7 +4,7 @@ import { createGame, step } from '../../src/engine/engine.js';
 import { los } from '../../src/war/world.js';
 import { shatter, shatterNear, restoreWorld } from '../../src/war/destruct.js';
 
-function game() { return createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); }
+function game(o = {}) { return createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, ...o }); }
 const panes = (w) => w.boxes.filter(b => b.kind === 'glass');
 
 test('外壁の窓にガラスがあり、透けて見える（見通しはふさがない）', () => {
@@ -38,7 +38,7 @@ test('弾が当たると割れて、弾はそのまま通る', async () => {
   ok(ev.some(e => e.e === 'wglass'), '知らせ');
 });
 test('殴る・大ハンマーで割れる', async () => {
-  const G = game(), S = G.S, w = G.w, me = S.actors[0];
+  const G = game({ rules: { guard: false } }), S = G.S, w = G.w, me = S.actors[0];
   for (const [label, act] of [['殴る', { a: 'melee' }], ['大ハンマー', null]]) {
     const b = panes(w).find(q => q.alive && q.y0 - 0 < 1e9 && !q._used); b._used = true;
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, cz = (b.z0 + b.z1) / 2, thinX = b.x1 - b.x0 < b.z1 - b.z0;

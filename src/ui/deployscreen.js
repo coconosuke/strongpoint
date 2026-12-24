@@ -219,6 +219,7 @@ export class DeployScreen {
       for (const q of d.dots) {
         const [x, y] = toXY(q.x, q.z);
         if (q.me) { c.strokeStyle = '#ffd34a'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x - 5, y - 5); c.lineTo(x + 5, y + 5); c.moveTo(x + 5, y - 5); c.lineTo(x - 5, y + 5); c.stroke(); continue; }
+        if (q.rl) { c.strokeStyle = 'rgba(210,216,220,.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 6, y + 6); c.lineTo(x, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x, y - 6); c.lineTo(x, y - 11); c.stroke(); continue; } // 使えないビーコン
         c.fillStyle = q.sq ? '#6ee07a' : tcA(TC.ally, 0.85);
         c.beginPath(); if (q.sq) c.rect(x - 3.5, y - 3.5, 7, 7); else c.arc(x, y, 2.6, 0, Math.PI * 2); c.fill();
       }
@@ -228,11 +229,11 @@ export class DeployScreen {
     //  重なった仲間の印が選ばれて本陣から離れた所に出ていた）。仲間の印は下に（本陣・拠点・ビーコンの印が上で、押せる）
     // 選んだ乗り物の場所（地図の上の小さな印。押せない）
     const sv = vo.find(o => o.id === d.sel);
-    const k2 = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.rect.join(',') + '|' + po.map(o => o.id + (o.id === d.sel ? '*' : '')).join(',') + '|' + (sv ? sv.id : '');
+    const k2 = W + 'x' + H + '|' + L + '|' + Rx + '|' + d.rect.join(',') + '|' + po.map(o => o.id + (o.id === d.sel ? '*' : '') + (o.ng ? '-' : '')).join(',') + '|' + (sv ? sv.id : '');
     const ord = po.filter(o => o.mate).concat(po.filter(o => !o.mate)).concat(sv ? [{ ...sv, vm: true }] : []);
     if (this.cache.pts !== k2) {
       this.cache.pts = k2;
-      this.pts.innerHTML = ord.map(o => { const [x, y] = toXY(o.x, o.z); if (o.vm) return `<div class="dps-p vm" style="left:${x}px;top:${y}px"><i></i></div>`; return `<div class="dps-p${o.id === d.sel ? ' on' : ''}${o.hq ? ' hq' : ''}${o.mate ? ' mate' : ''}${o.id === 'rally' ? ' bcn' : ''}" data-btn="dsel" data-sub="${o.id}" role="button" style="left:${x}px;top:${y}px"><b>${esc(o.label)}</b></div>`; }).join('');
+      this.pts.innerHTML = ord.map(o => { const [x, y] = toXY(o.x, o.z); if (o.vm) return `<div class="dps-p vm" style="left:${x}px;top:${y}px"><i></i></div>`; return `<div class="dps-p${o.id === d.sel ? ' on' : ''}${o.hq ? ' hq' : ''}${o.mate ? ' mate' : ''}${o.id === 'rally' ? ' bcn' : ''}${o.ng ? ' ng' : ''}" data-btn="dsel" data-sub="${o.id}" role="button" style="left:${x}px;top:${y}px"><b>${esc(o.label)}</b></div>`; }).join('');
     } else {
       for (const o of ord) {
         if (!o.mate) continue;

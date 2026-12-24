@@ -21,6 +21,7 @@ import { MINE, shootMine } from './mines.js';
 import { RALLY, hitRally } from './rally.js';
 import { AMMOBOX, hitAmmo, ammoHitR } from './ammobox.js';
 import { rayVeh, bulletVeh, VH, holdsGun, shellHit, glassHit, VEH, GLASS as VGLASS } from '../war/vehicles.js';
+import { guarded, blockedHit } from '../war/base.js';
 
 const G = 9.81;
 // モードのきまり（engine が入れる）: canDown(S, a)
@@ -632,7 +633,7 @@ function meleeHitWar(S, w, a, M, ev) {
   if (best) {
     const b = best.b, x = eye[0] + best.dx * best.t, y = eye[1] + sp * best.t, z = eye[2] + best.dz * best.t;
     if (b.team === a.team && !S.rules.ff) { ev.push({ e: 'meleehit', id: a.id, k: 'friend', tgt: b.id, x, y, z, c: M.cut }); return; }
-    if (b.spawnProt > 0) { ev.push({ e: 'meleehit', id: a.id, k: 'body', tgt: b.id, x, y, z, c: M.cut }); return; }
+    if (b.spawnProt > 0) { ev.push({ e: 'meleehit', id: a.id, k: 'body', tgt: b.id, x, y, z, c: M.cut }); blockedHit(S, b, a, ev); return; }
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), vx = a.x - b.x, vz = a.z - b.z, l = Math.hypot(vx, vz) || 1, face = (fx * vx + fz * vz) / l;
     // 受け流し: 相手も近接武器で、こちらを向いて、ほぼ同時に振っている
     const bm = b.melee && b.melee.k ? b.melee : null, am = a.melee;
@@ -800,7 +801,7 @@ function applyPvP(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev
 //  距離で減衰、狙撃は遠いほど上がる。味方には当たらない（規則 ff）
 function applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev) {
   if (shooter && shooter.team === a.team && shooter.id !== a.id && !S.rules.ff) return;
-  if (a.spawnProt > 0) return;
+  if (a.spawnProt > 0) { blockedHit(S, a, shooter, ev); return; }
   const g = warGun(b.wid);
   let d = g.dmg * b.k * warFall(g, dist);
   const head = part === 'head';
@@ -819,6 +820,8 @@ export const WAR_BLEED = { p: 0.1, rate: 1 };
 // src: 当たった弾・物の名前（銃・投げ物・地雷・車など）。倒された時の表示と記録に使う（撃った後で持ち替えていても変わらない）
 export function pvpDamage(S, a, d, shooter, part, dx, dz, ev, kind, src = null) {
   if (!a.alive) return;
+  // 出撃した直後の保護（war/base.js）: 敵の攻撃では傷つかない
+  if (guarded(S, a, shooter, kind)) { blockedHit(S, a, shooter, ev); return; }
   if (shooter) { a.dmgBy[shooter.id] = (a.dmgBy[shooter.id] || 0) + d; if (shooter.id !== a.id) { shooter.stats.dmg += d; shooter.stats.hi++; } }
   a.lastHit = { by: shooter ? shooter.id : -1, t: S.t, part, kind, w: src };
   if (a.down && a.dbno) {

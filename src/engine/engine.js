@@ -23,6 +23,7 @@ import { dumpWar, loadWar } from '../war/state.js';
 import { stepAir } from '../war/air.js';
 import { stepDrag } from './drag.js';
 import { stepVehicles, vehBlocks, seatOf, stepMount, stepCmg, vehById } from '../war/vehicles.js';
+import { foeBase, lockInput, holdFire, openFire } from '../war/base.js';
 
 const worldCache = new Map();
 // マップの組み立ては重いので1回だけ。試合ごとに壊れる物（ブロック）だけ写す
@@ -112,6 +113,8 @@ export function step(G, inputs = {}) {
     if (a.cuffBy != null) { const c = S.byId[a.cuffBy]; if (!c || !c.act || c.act.k !== 'restrain' || c.act.id !== a.id) { a.cuffBy = null; a.cuffYaw = null; } else inp = heldInput(a, inp, dt); }
     // AI が手元の動作をしている: その場で、手元（目標）を見続ける
     else if (a.pid == null && a.act && !a.act.quick && a.act.kind !== 'self' && a.act.k !== 'report') inp = actingInput(a, inp, dt);
+    // 敵の本陣と、本陣で守られている間は攻撃できない。出た直後の 3 秒は、攻撃しようとした所で終わる（war/base.js）
+    if (S.war && a.alive) { if (foeBase(S, a.team, a.x, a.z)) inp = lockInput(S, a, inp); else { inp = holdFire(S, a, inp, ev); openFire(S, a, inp); } }
     a._inp = inp;
     if (inp.act) for (const ac of inp.act) {
       // 車に乗っている間: 乗り越え・近接・調べるなどはできない（降りる・席を替える・リロード・印などだけ）

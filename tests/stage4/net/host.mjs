@@ -12,7 +12,7 @@ const vq = (v) => [Math.round(v.x * PS), Math.round((v.y + YO) * YS), Math.round
 
 // ---- 全員に同じ物（1 回だけ作って、みんなに使う）: 人と乗り物の詰めた値、変わった行、壊れた所、撃った知らせ
 export class Shared {
-  constructor(G, WID) { this.G = G; this.WID = WID; this.rows = new Map(); this.world = null; this.shots = []; this.Q = new Map(); this.VQ = []; this.ms = 0; }
+  constructor(G, WID) { this.G = G; this.WID = WID; this.rows = new Map(); this.world = null; this.shots = []; this.Q = new Map(); this.VQ = []; this.ms = 0; this.damage([]); } // 壊れた所の始まりは、相手に渡した状態と同じ時点で決める（最初に送る時に決めると、その前の数こまで壊れた物が抜ける）
   // 毎こま: 撃った人（向きは撃った時の体の向き）と、爆発
   events(ev, out) { const S = this.G.S; for (const e of ev) { if (e.e === 'shot') { const a = S.byId[e.id]; if (a) this.shots.push([a.id, S.t, an(a.yaw, 4096), Math.max(0, Math.min(2047, Math.round((a.pitch + 1.6) / 3.2 * 2047))), a.x, a.z]); } else if (e.e === 'boom') out.push({ k: 'boom', v: [e.kind, c2(e.x), c2(e.y), c2(e.z)] }); } }
   // 変わった行だけを返す

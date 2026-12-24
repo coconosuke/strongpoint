@@ -143,6 +143,12 @@ export class FX {
     this.add({ x: x + dx * 0.05, y: y + dy * 0.05, z: z + dz * 0.05, vx: dx * 0.6, vy: 0.15, vz: dz * 0.6, life: 0.5, s0: 0.04, s1: 0.2, c: [0.55, 0.55, 0.55, 0.28], sh: SH.soft, g: -0.1, lit: true, drag: 2.5 });
     this.flashes.push({ x: x + dx * 0.2, y: y + dy * 0.2, z: z + dz * 0.2, r: 5.5, col: [6.0, 3.6, 1.6], t: 0.05 });
   }
+  // 修理の火（作業6.9）: 青白くまたたく点。直している所が遠くの敵からも見えるように、遠いほど大きく描く（200m 先で 5〜6 画素）
+  weld(x, y, z, d) {
+    const s = Math.max(0.07, d * 0.005) * (0.8 + this.rnd() * 0.5);
+    this.add({ x, y, z, vx: 0, vy: 0, vz: 0, life: 0.13, s0: s, s1: s * 0.6, c: [5, 6.5, 9, 1], add: true, sh: SH.soft });
+    if (d < 60) this.flashes.push({ x, y, z, r: 5, col: [1.6, 2.2, 3.2], t: 0.06 });
+  }
   shell(x, y, z, vx, vy, vz, big) {
     if (!this.shells) return;
     this.add({ x, y, z, vx, vy, vz, life: 1.6, s0: big ? 0.016 : 0.011, s1: big ? 0.016 : 0.011, c: [0.75, 0.55, 0.22, 1], sh: SH.square, g: 9.8, lit: true, bounce: true, shell: true });

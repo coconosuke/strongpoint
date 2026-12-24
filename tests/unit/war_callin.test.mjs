@@ -7,8 +7,8 @@ import { spawnAir } from '../../src/war/air.js';
 import { restoreWorld } from '../../src/war/destruct.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
-function setup(mode = 'conquest', size = 'small') {
-  const G = createGame({ map: 'riverbend', mode: 'war', wmode: mode, size, seed: 3, bots: true, per: 2 }); step(G, {});
+function setup(mode = 'conquest', size = 'small', o = {}) {
+  const G = createGame({ map: 'riverbend', mode: 'war', wmode: mode, size, seed: 3, bots: true, per: 2, ...o }); step(G, {});
   const S = G.S, me = S.actors[0];
   S.actors.forEach((b, i) => { if (b !== me) { b.ai = null; b.alive = false; b.dead = true; b.x = -500; if (b.pid == null) b.pid = 100 + i; } });
   me.sqIdx = 0;
@@ -99,7 +99,7 @@ test('建てる物を斜めに置く: 当たりは回した形の上だけ・ま
 });
 
 test('爆撃: 攻撃機が来て 250kg 爆弾 4 発を目標のまわりの列に落とす。チームで 150 秒に 1 回。離れていれば当たらない', () => {
-  const { G, S, w, me } = setup();
+  const { G, S, w, me } = setup('conquest', 'small', { rules: { guard: false } });
   me.pitch = -0.35;
   let ev = act(G, me, { a: 'callin', k: 'bomb' });
   const c = ev.find(e => e.e === 'callin' && e.k === 'call');

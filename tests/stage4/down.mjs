@@ -140,7 +140,7 @@ export default async function () {
 
   await attempt('実際の弾', async () => {
     // 引き金を引いて当てる: 頭が決め手なら倒れずに死に、KIA の記録は「頭」が 1 つ
-    const { G, S, p, foe } = game(); for (const a of S.actors) if (a !== p && a !== foe) { a.alive = false; a.dead = true; }
+    const { G, S, p, foe } = game({ rules: { guard: false } }); for (const a of S.actors) if (a !== p && a !== foe) { a.alive = false; a.dead = true; } // 2 人とも本陣の中なので、作業6.9 の保護を切る
     foe.pid = 60; foe.x = p.x + 12; foe.z = p.z; foe.y = heightAt(G.w, foe.x, foe.z); fresh(p, { hp: 20 }); fresh(foe); const all = [];
     for (let i = 0; i < 90; i++) step(G, { [foe.id]: idle(foe), [p.id]: idle(p) });
     for (let i = 0; i < 240 && p.alive && !p.down; i++) { const hd = capsOf(S, p).find(c => c.part === 'head'), ex = foe.x, ey = foe.y + 1.6, ez = foe.z, tx = (hd.a[0] + hd.b[0]) / 2, ty = (hd.a[1] + hd.b[1]) / 2, tz = (hd.a[2] + hd.b[2]) / 2; const yaw = Math.atan2(tx - ex, tz - ez), pitch = Math.atan2(ty - ey, Math.hypot(tx - ex, tz - ez)); all.push(...step(G, { [foe.id]: idle(foe, { yaw, pitch, ads: true, fire: i > 40 && i % 30 === 0 }), [p.id]: idle(p) })); }

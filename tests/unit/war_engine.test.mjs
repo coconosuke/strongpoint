@@ -36,7 +36,7 @@ test('war engine: 歩く・走る（まっすぐ走ると速くなる）・坂�
 });
 
 test('war engine: 撃った弾が地面と建物に当たる・遠くまで飛ぶ', () => {
-  const G = game(), a = G.S.actors[0];
+  const G = game({ rules: { guard: false } }), a = G.S.actors[0];
   for (let i = 0; i < 40; i++) step(G, inp(a));
   // 下を向いて撃つ → 地面に当たる
   let evs = [];
@@ -44,7 +44,7 @@ test('war engine: 撃った弾が地面と建物に当たる・遠くまで飛�
   const imp = evs.find(e => e.e === 'imp');
   ok(imp && imp.m === 19, `地面に当たる ${JSON.stringify(imp)}`);
   // 遠くの空へ: 1.5秒たっても消えない（400m より遠くまで）
-  const G2 = game(), b = G2.S.actors[0];
+  const G2 = game({ rules: { guard: false } }), b = G2.S.actors[0];
   for (let i = 0; i < 40; i++) step(G2, inp(b));
   step(G2, inp(b, { pitch: 0.02, fire: true }));
   let far = null;

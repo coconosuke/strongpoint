@@ -1,6 +1,7 @@
 // 体の状態の時間の進み: 怯み・閃光・ガス・電撃銃・耳鳴り・制圧・エイムパンチ・出血・行動不能・ダウン
 import { killActor, fatal } from './combat.js';
 import { WAR_DOWN, DBNO, downSec } from './data/down.js';
+import { holdProt } from '../war/base.js';
 
 export const WAR_DOWN_T = WAR_DOWN[0]; // 1 回目に倒れていられる秒（残りの帯の全体）
 export function stepStatus(S, w, dt, ev) {
@@ -11,7 +12,7 @@ export function stepStatus(S, w, dt, ev) {
     if (a.gas > 0) a.gas = Math.max(0, a.gas - dt);
     if (a.tased > 0) { a.tased = Math.max(0, a.tased - dt); }
     if (a.deaf > 0) a.deaf = Math.max(0, a.deaf - dt);
-    if (a.spawnProt > 0) a.spawnProt = Math.max(0, a.spawnProt - dt);
+    if (a.spawnProt > 0 && !(S.war && holdProt(S, a))) a.spawnProt = Math.max(0, a.spawnProt - dt);
     if (a.spot > 0) a.spot = Math.max(0, a.spot - dt);
     a.supp *= Math.pow(0.25, dt);
     a.flinch *= Math.pow(0.004, dt);

@@ -49,7 +49,7 @@ test('向きを変えやすい: 走っている向きから真横へ 0.3 秒で�
 });
 
 test('投げ物: 残りがあれば投げたあとも持ったまま（次を取り出して、また投げられる）', () => {
-  const G = game(), S = G.S, a = S.actors[0];
+  const G = game({ rules: { guard: false } }), S = G.S, a = S.actors[0];
   for (let i = 0; i < 30; i++) step(G, inp(a));
   const g = a.inv.gear.find(x => x.id === 'frag' || x.id === 'smoke');
   ok(g, '投げ物を持っている');
@@ -76,7 +76,7 @@ test('ダウン中にあきらめる・メニューの再出撃: 倒れたこと
 });
 
 test('射撃モード: M4A1 はフル→バースト→単発。バーストは1回引くと3発（離しても3発まで）', () => {
-  const G = game(), S = G.S, a = S.actors[0];
+  const G = game({ rules: { guard: false } }), S = G.S, a = S.actors[0];
   const wi = a.inv.w[0]; wi.id = 'm4a1'; wi.mode = 0; wi.mag = 30; wi.ch = 1; a.ws.slot = 0;
   for (let i = 0; i < 40; i++) step(G, inp(a));
   const seen = [];

@@ -9,6 +9,7 @@ import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } fr
 import { M } from '../engine/data/materials.js';
 import { hrand } from '../engine/rng.js';
 import { AMMO } from '../engine/data/weapons.js';
+import { ownBase, foeBase, guarded, blockedHit, stillProt } from './base.js';
 // 倒す・傷つける関数は combat.js が入れる（combat.js がこのファイルを読むので、ここからは読まない）
 export const VH = { kill: null, dmg: null };
 const killActor = (...a) => VH.kill(...a), pvpDamage = (...a) => VH.dmg(...a);
@@ -344,6 +345,11 @@ export function vehHome(S, w, t, k, type) {
 // 試合の始め: 本陣ごとに車を置く（大きさで台数）。車は道の上、バギーは路肩
 //  小: 車 1・バギー 1 / 中: 車 1・機関銃の車 1・バギー 2 / 大: 車 2・機関銃の車 1・バギー 2
 //  装甲車（12-04 第 3 段）: 中・大に 1 台。戦車: 中・大に 1 台
+// 本陣に置いた車の保護（base.js）: 本陣の区域を出るまで、敵に壊されない・窓も割られない・奪われない・押されない（その間は攻撃もできない）。一度終わると戻らない。
+//  自分でぶつけた・落ちた・水に入った傷は、今までどおり入る
+const OWN_HIT = new Set(['crash', 'land', 'drown']);
+const guardVeh = (S, v) => { v.prot = ownBase(S, v.team, v.x, v.z) ? 1 : 0; return v; };
+const shielded = (S, v, by, ev) => { if (!v.prot) return false; const k = S.byId[by]; if (ev && k && k.team !== v.team && !(S.t - (v._protT ?? -99) < 6)) { v._protT = S.t; ev.push({ e: 'prot', v: v.id, by }); } return true; };
 export const VEH_LIST = { small: [['car', 1], ['quad', 1]], medium: [['car', 1], ['armed', 1], ['apc', 1], ['tank', 1], ['quad', 2]], large: [['car', 2], ['armed', 1], ['apc', 1], ['tank', 1], ['quad', 2]] };
 export function spawnVehicles(S, w) {
   S.veh = []; S.vehQ = []; S.vehN = 0;
@@ -353,7 +359,7 @@ export function spawnVehicles(S, w) {
     for (const [kind, n] of list) for (let i = 0; i < n; i++) {
       const type = kind === 'car' ? VEH_OF_TEAM[t] : kind === 'armed' ? ARMED_OF_TEAM[t] : kind === 'apc' ? APC_OF_TEAM[t] : kind === 'tank' ? TANK_OF_TEAM[t] : 'quad';
       const h = vehHome(S, w, t, kind === 'quad' ? kq++ : kc++, type);
-      if (h) makeVehicle(S, type, t, h.x, h.z, h.yaw, w);
+      if (h) guardVeh(S, makeVehicle(S, type, t, h.x, h.z, h.yaw, w));
     }
   }
 }
@@ -442,7 +448,7 @@ export function vehPush(S, x, z, y0, y1, r, out) {
 
 // ---- 乗る・降りる・席を替える
 // 乗れる車: 2.2m 以内（車体の四角からの距離）・同じ側か、だれも乗っていない敵の車（奪う。12-04 03:50「鹵獲」）・壊れていない・ゆっくり（4m/s まで）
-const canBoard = (v, a) => v.team === a.team || v.seats.every(q => q == null);
+const canBoard = (v, a) => v.team === a.team || (!v.prot && v.seats.every(q => q == null));
 export function vehNear(S, a, maxD = 2.2) {
   if (!S.veh || !a || !a.alive || a.down || a.veh) return null;
   let best = null, bd = maxD;
@@ -578,6 +584,8 @@ export function stepVehicles(S, w, dt, ev) {
   for (const a of S.actors) if (a.veh && !vehById(S, a.veh.id)) { a.veh = null; a.seatK = 0; a.mountW = null; }
   for (const v of S.veh) {
     stepOne(S, w, v, dt, ev);
+    if (v.prot && !ownBase(S, v.team, v.x, v.z)) v.prot = 0; // 本陣の区域を出た（戻っても戻らない）
+    stillProt(S, v); // 乗ったまま動かない
     // 濡れの強さ（描く方の uWet）: 水から出て 10 秒は濡れたまま、そこから 80 秒で乾く
     v.wetK = v.wetT != null && v.wetH ? Math.max(0, Math.min(1, 1 - ((S.t - v.wetT) * S.dt - 10) / 80)) : 0;
   }
@@ -606,7 +614,7 @@ export function stepVehicles(S, w, dt, ev) {
     const q = S.vehQ[i]; if (S.t < q.at) continue;
     if (!vehFits(S, w, q.type, q.home.x, q.home.z, q.home.yaw)) { q.at = S.t + Math.round(2 / S.dt); continue; }
     S.vehQ.splice(i, 1);
-    const v = makeVehicle(S, q.type, q.team, q.home.x, q.home.z, q.home.yaw, w);
+    const v = guardVeh(S, makeVehicle(S, q.type, q.team, q.home.x, q.home.z, q.home.yaw, w));
     ev.push({ e: 'vehSpawn', v: v.id, team: v.team, x: v.x, y: v.y, z: v.z });
   }
 }
@@ -901,13 +909,16 @@ function bump(S, a, b, ev) {
     cx = ax + ux * (ra - oo / 2); cz = az + uz * (ra - oo / 2);
   }
   if (o <= 0) return;
-  const ma = massOf(a), mb = massOf(b), ia = 1 / ma, ib = 1 / mb;
+  // 守られている車（base.js）は、敵の車に押されない・傷つかない。敵の本陣に入った車も、ぶつけた相手を動かせない
+  const firm = (x, y) => x.team !== y.team && (x.prot || foeBase(S, y.team, y.x, y.z));
+  const ma = massOf(a), mb = massOf(b), ia = firm(a, b) ? 0 : 1 / ma, ib = firm(b, a) ? 0 : 1 / mb;
+  if (ia + ib <= 0) return;
   // 位置: 重さで分けて離す
   const ka = ia / (ia + ib), kb = 1 - ka;
   a.x -= ux * o * ka; a.z -= uz * o * ka; b.x += ux * o * kb; b.z += uz * o * kb;
   // 速さ: ぶつかった点の速さ（車の速さ＋回り）の、近づく向きの分 vn を、重さと回りにくさ（I）で決まる衝撃で変える
   //  回り: 点の速さへの回りの分は ω×(r_z, -r_x)（向き yaw が増える＝左へ回る）
-  const Ia = ma * (A.L * A.L + A.W * A.W) / 12, Ib = mb * (B.L * B.L + B.W * B.W) / 12;
+  const Ia = ia ? ma * (A.L * A.L + A.W * A.W) / 12 : 1e12, Ib = ib ? mb * (B.L * B.L + B.W * B.W) / 12 : 1e12;
   const rax = cx - a.x, raz = cz - a.z, rbx = cx - b.x, rbz = cz - b.z, wa0 = a.spin || 0, wb0 = b.spin || 0;
   const [vax, vaz] = velOf(a), [vbx, vbz] = velOf(b);
   const vn = (vax + wa0 * raz - vbx - wb0 * rbz) * ux + (vaz - wa0 * rax - vbz + wb0 * rbx) * uz;
@@ -919,6 +930,7 @@ function bump(S, a, b, ev) {
   if (vn > 2) ev.push({ e: 'vehHit', v: a.id, k: vn, x: cx, y: a.y + 0.8, z: cz });
   // 傷み: 速さが急に変わった分（壁と同じ式。軽い車ほど大きく変わる）
   const da = J * ia, db = J * ib;
+  if (a.team !== b.team && (a.prot || b.prot)) return; // 守られている間は、敵の車へぶつけても、どちらも傷つかない（base.js）
   crash(S, a, da, ev); crash(S, b, db, ev);
 }
 function pushPeople(S, w, v, dt, ev) {
@@ -939,7 +951,8 @@ function pushPeople(S, w, v, dt, ev) {
     if (!v.dead && sp > RUN_OVER.v && ahead && a.alive && (a.runT == null || S.t - a.runT > 30)) {
       a.runT = S.t;
       const enemy = !drv || drv.team !== a.team || S.rules.ff;
-      if (enemy) {
+      if (enemy && (guarded(S, a, drv, 'veh') || (drv && foeBase(S, drv.team, v.x, v.z)))) blockedHit(S, a, drv, ev); // 守られている人・敵の本陣の中では、はねても傷つかない（base.js）
+      else if (enemy && !v.prot) { // 守られている車は、はねても傷つけない
         const d = (sp - 3) * RUN_OVER.k;
         ev.push({ e: 'runOver', id: a.id, v: v.id, by: drv ? drv.id : -1, k: sp, x: a.x, y: a.y + 0.9, z: a.z });
         if (d >= 100) { a.lastHit = { by: drv ? drv.id : -1, t: S.t, part: 'chest', kind: 'veh', w: 'veh:' + v.type }; killActor(S, a, drv, ev, 'veh', 'chest'); }
@@ -966,7 +979,7 @@ export function armorK(v, x, z) {
   return _l0[2] > D.L * 0.2 ? 0.5 : _l0[2] < -D.L * 0.2 ? 3 : 1;
 }
 export function damageVeh(S, v, d, by, ev, why, hx, hz) {
-  if (v.dead || !(d > 0)) return;
+  if (v.dead || !(d > 0) || (!OWN_HIT.has(why) && shielded(S, v, by, ev))) return;
   if (hx != null && why !== 'crash' && why !== 'land' && why !== 'atmine') d *= armorK(v, hx, hz); // 地雷は下から（前後の装甲の差はない）
   v.hp -= d;
   if (by >= 0) { v.last = by; v.lastT = S.t; }
@@ -983,6 +996,8 @@ export function damageVeh(S, v, d, by, ev, why, hx, hz) {
     v.seats[i] = null;
     if (!a) continue;
     a.veh = null; a.seatK = 0; a.mountW = null; a.vHide = false;
+    // 乗って出た直後で守られている人は、車の横へ放り出されるだけ
+    if (a.alive && guarded(S, a, killer, 'vehboom')) { const k = (i % 2 ? 1 : -1) * (D.W / 2 + 0.8); a.x = v.x + Math.cos(v.yaw) * k; a.z = v.z - Math.sin(v.yaw) * k; a.y = v.y + 0.2; continue; }
     if (a.alive) { a.lastHit = { by: killer ? killer.id : -1, t: S.t, part: 'chest', kind: 'vehboom' }; killActor(S, a, killer && killer.team !== a.team ? killer : null, ev, 'vehboom', 'chest'); }
   }
   // 車の爆発（まわりの人へ。壊した人の手柄）
@@ -1078,7 +1093,7 @@ export function addCrack(v, i, u, w, s) {
 }
 // 弾・近接が窓に当たった: 耐久が減ってひびが入り、GLASS.hp で割れる。戻り値: 割れた 1 発の余った勢い（0〜1。割れなければ 0）
 export function glassHit(S, v, i, cal, ev, x, y, z, dmg) {
-  if (!v.gl || v.gl[i] >= GLASS.hp) return 0;
+  if (!v.gl || v.gl[i] >= GLASS.hp || v.prot) return 0;
   const d = dmg ?? glassDmgOf(cal), before = v.gl[i];
   v.gl[i] = Math.min(GLASS.hp, before + d);
   const broke = v.gl[i] >= GLASS.hp, [u, w] = winUV(v, i, x, y, z), s = Math.round(Math.min(1.6, d / 3.5) * 100) / 100;
@@ -1088,7 +1103,7 @@ export function glassHit(S, v, i, cal, ev, x, y, z, dmg) {
 }
 // 爆発で窓が割れる（窓の真ん中が r 以内）
 function blastGlass(S, v, x, y, z, r, ev) {
-  const D = VEH[v.type]; if (!D.win || !v.gl) return;
+  const D = VEH[v.type]; if (!D.win || !v.gl || v.prot) return;
   for (let i = 0; i < D.win.length; i++) {
     if (v.gl[i] >= GLASS.hp) continue;
     const P = D.win[i].p, c = vehToWorld(v, (P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2, (P[0][2] + P[2][2]) / 2);
@@ -1139,10 +1154,11 @@ export function blastVeh(S, b, ev) {
     const by = S.byId[b.by];
     // 味方の爆発では傷まない。自分の車は傷む
     if (by && by.team === v.team && S.war && !v.seats.includes(by.id) && b.kind !== 'veh') continue;
+    if (v.prot) { shielded(S, v, b.by ?? -1, ev); continue; } // 落ちてきた飛行機の爆発（kind 'crash'）も含めて
     damageVeh(S, v, base * k, b.by ?? -1, ev, b.kind, b.x, b.z);
     blastGlass(S, v, b.x, b.y, b.z, Math.min(R, 3.5), ev);
     // 対戦車地雷を踏んだ車（真下で爆発）: 足回り（履帯・車輪）が壊れる。履帯は動けず・車輪は 3 割の速さ。修理ツールで直すか、45 秒で応急の修理
-    if (b.kind === 'atmine' && !v.dead && (b.under === v.id || d < 0.6)) { v.trk = S.t + Math.round(ATMINE_TRK / S.dt); ev.push({ e: 'vehTrk', v: v.id, k: 'broke', x: b.x, y: b.y, z: b.z }); }
+    if (b.kind === 'atmine' && !v.dead && !v.prot && (b.under === v.id || d < 0.6)) { v.trk = S.t + Math.round(ATMINE_TRK / S.dt); ev.push({ e: 'vehTrk', v: v.id, k: 'broke', x: b.x, y: b.y, z: b.z }); }
   }
 }
 // 修理ツール（12-11 03:30）: 目（eye）から見ている向き（dir）へ reach m までの間で、車体の箱に 0.3m まで近づく車。

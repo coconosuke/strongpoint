@@ -1,6 +1,7 @@
 // 大規模戦の地図（ミニマップと地図の画面）: 地面の色＋起伏の陰・道・建物・範囲の外（暗く）・拠点・本陣
 import { prepGround } from '../war/render.js';
 import { TC, tcA } from './teamcol.js';
+import { BASE } from '../war/base.js';
 
 const toS = (v) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, v)), 1 / 2.2));
 const PX = 2; // 1画素 = 2m
@@ -37,6 +38,16 @@ export function warPlanImage(ww, m) {
 export function drawWarMarks(ctx, m, myTeam, toXY, scale = 1) {
   if (!m) return;
   const col = (o) => o < 0 ? 'rgba(235,235,235,0.95)' : o === myTeam ? TC.ally : TC.enemy;
+  // 本陣の区域（war/base.js。敵が入れず、自分は守られる円）: 戦場の範囲の中だけ。敵の本陣は濃く
+  const B = m.mode === 'conquest' && m.rect ? BASE[m.size] : null;
+  if (B) for (let t = 0; t < 2; t++) {
+    const [hx, hz] = m.hq[t], [x0, z0, x1, z1] = m.rect, C = t === myTeam ? TC.ally : TC.enemy, P = [];
+    for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, x = hx + Math.cos(a) * B.r, z = hz + Math.sin(a) * B.r; P.push([toXY(Math.max(x0, Math.min(x1, x)), Math.max(z0, Math.min(z1, z))), x > x0 && x < x1 && z > z0 && z < z1]); }
+    ctx.beginPath(); P.forEach(([q], i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.fillStyle = tcA(C, t === myTeam ? 0.08 : 0.2); ctx.fill();
+    ctx.beginPath(); P.forEach(([q, on], i) => i && on && P[i - 1][1] ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.strokeStyle = tcA(C, t === myTeam ? 0.45 : 0.85); ctx.lineWidth = 1.5 * scale; ctx.stroke();
+    // 敵の本陣の外 keep m まで: 仕掛け（地雷・C4・ビーコン・建てる物）を置けず、爆撃も狙えない帯。細い点線
+    if (t !== myTeam) { const r = B.r + B.keep; let on = false; ctx.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, x = hx + Math.cos(a) * r, z = hz + Math.sin(a) * r, q = toXY(x, z), v = x > x0 && x < x1 && z > z0 && z < z1; if (v && on) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); on = v; } ctx.strokeStyle = tcA(C, 0.6); ctx.lineWidth = scale; ctx.setLineDash([2.5 * scale, 3 * scale]); ctx.stroke(); ctx.setLineDash([]); }
+  }
   for (let t = 0; t < (m.hq || []).length; t++) {
     if (m.mode === 'range' && t !== myTeam) continue; // 射撃場の奥の本陣（人形の向きにだけ使う）は描かない
     const [x, y] = toXY(m.hq[t][0], m.hq[t][1]);

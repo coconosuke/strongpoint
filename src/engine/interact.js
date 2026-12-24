@@ -18,6 +18,7 @@ import { startReload, switchTo, m320Next, cancelReload } from './weapon.js';
 import { ACT_POSE, REACH_D, STAND_D, ALIGN_T } from './data/acts.js';
 import { depSpot, placeDep, removeDep, DEP_WHY } from './deploy.js';
 import { repairTarget, repairVeh } from '../war/vehicles.js';
+import { keepOut } from '../war/base.js';
 import { touch } from '../war/world.js';
 import { stepUse, endUse } from './usebox.js';
 // 起きた時の体力（最大の割合）。衛生が起こすと多い
@@ -923,7 +924,8 @@ function gearInHand(S, w, a, dt, ev) {
   } else if (GEAR[id].kind === 'deploy') {
     startDeploy(S, w, a, id, ev);
   } else if (GEAR[id].kind === 'mine') {
-    // 対人地雷・クレイモア: 足もとの前へ置く。残りがあれば持ったまま、なければ前の銃へ
+    // 対人地雷・クレイモア: 足もとの前へ置く。残りがあれば持ったまま、なければ前の銃へ。敵の本陣のまわりには置けない（war/base.js）
+    if (S.war && keepOut(S, a.team, a.x + Math.sin(a.yaw) * 0.8, a.z + Math.cos(a.yaw) * 0.8)) { ev.push({ e: 'deny', id: a.id, why: 'base' }); return; }
     g.n--;
     placeMine(S, w, a, id, ev);
     if (g.n > 0) { ws.st = 'draw'; ws.t = 0.6; ws.gearTrig = true; }
@@ -953,6 +955,7 @@ function c4Tick(S, a, g, press, ev) {
   if (!press || a.sprint || a.vault) return;
   if (left <= 0) { ev.push({ e: 'deny', id: a.id, why: 'nogear' }); return; }
   if (ws.c4next && S.t < ws.c4next) return;
+  if (S.war && keepOut(S, a.team, a.x, a.z)) { ev.push({ e: 'deny', id: a.id, why: 'base' }); return; } // 敵の本陣のまわりでは使えない（war/base.js）
   g.n--;
   const n = throwNade(S, a, 'c4', 0.35, ev);
   n.sticky = true; n.fuse = 1e9;

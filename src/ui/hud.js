@@ -476,6 +476,8 @@ export class Hud {
         if (this.btn.fire) { this.btn.fire.classList.toggle('c4', !!v.c4); this.btn.fire.classList.toggle('nade', !!v.nadeHeld); this.btn.fire.classList.toggle('under', !!(v.nadeHeld && v.underArm)); }
         if (this.btn.ads) this.btn.ads.classList.toggle('c4', !!v.c4);
       } }
+    // 撃てない間（本陣で守られている・敵の本陣の中。war/base.js）は、撃つボタンと近接を薄くする
+    if (this.cache.noFire !== !!v.noFire && !this.editing) { this.cache.noFire = !!v.noFire; for (const id of ['fire', 'fireL', 'melee']) if (this.btn[id]) this.btn[id].classList.toggle('nof', !!v.noFire); }
     // 息止め: ボタンは構えている間だけ出す。息の残りの棒は、止めている間と戻るまで
     {
       const ws = p && p.ws, on = !!(p && p.alive && ads > 0.6);
@@ -565,6 +567,9 @@ export class Hud {
         if (p.inj.leg) st.push(`<span class="warn">脚の負傷×${p.inj.leg}</span>`);
         vt.querySelector('.st').innerHTML = st.join('');
       }
+      // 出撃した直後の保護（war/base.js）の間は、体力の枠を白く光らせる（文字は出さない）
+      const gd = !!v.war && p.alive && p.spawnProt > 0;
+      if (this.cache.grd !== gd) { this.cache.grd = gd; this.info.vitals.classList.toggle('guard', gd); }
       // 弾
       const wi = v.wi, W = wi ? WEAPONS[wi.id] : null;
       let akey = '';
@@ -700,14 +705,14 @@ export class Hud {
         const on = !!(V && V.state === 'in');
         if (this.cache.vehOn !== on) { this.cache.vehOn = on; this.vehEl.classList.toggle('on', on); }
         if (on) {
-          const t = V.name + '|' + V.seat + '|' + V.kmh + '|' + Math.round(V.hp * 100) + '|' + (V.heat == null ? '' : Math.round(V.heat * 20) + (V.hot ? 'h' : '')) + V.view + '|' + (V.ammo || '') + (V.mode || '');
+          const t = V.name + '|' + V.seat + '|' + V.kmh + '|' + Math.round(V.hp * 100) + '|' + (V.heat == null ? '' : Math.round(V.heat * 20) + (V.hot ? 'h' : '')) + V.view + '|' + (V.ammo || '') + (V.mode || '') + (V.prot ? '|P' : '');
           if (this.cache.vehT !== t) {
             this.cache.vehT = t;
             this.vehEl.querySelector('.nm b').textContent = V.name; this.vehEl.querySelector('.nm span').textContent = V.seat;
             // 銃座: 速さの代わりに銃の熱（焼けて止まっている間は「冷却中」）
             const gt = V.ammo ? `${V.gunName} ${V.ammo}` : V.heat != null ? (V.hot ? `${V.gunName} 冷却中` : `${V.gunName} 熱 ${Math.round(V.heat * 100)}%`) : '';
             this.vehEl.querySelector('.sp').textContent = V.view === 'tgun' && !V.tank ? `${V.kmh} km/h ・ ${gt}` : gt || V.kmh + ' km/h';
-            this.vehEl.classList.toggle('hot', !!V.hot);
+            this.vehEl.classList.toggle('hot', !!V.hot); this.vehEl.classList.toggle('guard', !!V.prot);
             const bi = this.vehEl.querySelector('.bar i'); bi.style.width = Math.round(V.hp * 100) + '%'; bi.classList.toggle('low', V.hp < 0.35);
           }
           // 席の見取り図（12-04 10:53）: 自分の席は明るく、人のいる席は青（分隊は緑）で押せない。空いた席を押すとその席へ
@@ -810,11 +815,13 @@ export class Hud {
     setTimeout(() => { e.classList.add('old'); setTimeout(() => e.remove(), 500); }, 3600);
   }
   // 当たりの印: 照準の真ん中は空けた4本の斜めの線。倒した印（赤）は大きく長く。続けて当たると出し直す
+  // 守られていて撃てない時に押した: 光っている枠を 1 度強くまたたかせる
+  guardPulse() { for (const e of [this.info.vitals, this.vehEl]) if (e) { e.classList.remove('gp'); void e.offsetWidth; e.classList.add('gp'); } }
   hit(kind) {
     if (this._hitKind === 'kill' && kind !== 'kill' && this.hitm.classList.contains('on')) return;
     this._hitKind = kind || '';
     this.hitm.className = 'hud-hit ' + (kind || ''); void this.hitm.offsetWidth; this.hitm.className = 'hud-hit on ' + (kind || '');
-    clearTimeout(this._hitT); this._hitT = setTimeout(() => { this.hitm.className = 'hud-hit fade ' + (kind || ''); this._hitKind = ''; }, kind === 'kill' ? 420 : 150);
+    clearTimeout(this._hitT); this._hitT = setTimeout(() => { this.hitm.className = 'hud-hit fade ' + (kind || ''); this._hitKind = ''; }, kind === 'kill' ? 420 : kind === 'guard' ? 260 : 150);
   }
   // 点: o = { pts, label, line }。3 秒の間に続けて入ると合計を足し、同じ内訳はまとめる
   points(o) {

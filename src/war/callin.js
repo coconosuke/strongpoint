@@ -13,6 +13,7 @@ import { M } from '../engine/data/materials.js';
 import { AMMOBOX, AIDBOX } from '../engine/ammobox.js';
 import { spawnAir } from './air.js';
 import { leadAct } from './squad.js';
+import { keepOut } from './base.js';
 
 export const CALLIN = {
   sandbag: { name: '土のう', cost: 100, build: true, modes: ['conquest', 'domination'] },
@@ -45,12 +46,13 @@ export function callIn(S, w, a, k, tgt, ev, pl, lg = null) {
   if (C.sqCool) { const sc = m.sqCd || (m.sqCd = {}); if ((sc[key + k] || 0) > S.t) return no('cool'); }
   if (C.build) {
     const spec = buildSpec(S, w, a, k, pl);
-    if (!spec) return no('place');
+    if (!spec) return no(keepOut(S, a.team, a.x, a.z) ? 'base' : 'place');
     const ks = addBuilt(w, spec);
     (S.built || (S.built = [])).push({ id: spec.id, team: a.team, k, hp: k === 'hesco' ? 3 : 1 });
     ev.push({ e: 'callin', k: 'build', what: k, by: a.id, team: a.team, spec, ks });
   } else {
     if (!tgt) return no('aim');
+    if (k === 'bomb' && keepOut(S, a.team, tgt[0], tgt[2])) return no('base'); // 敵の本陣とそのまわりは狙えない（base.js）
     // 航空機（war/air.js）: 目標の印は味方にだけ見える（機体が消える・箱が着く・爆弾が落ちきるまで）
     const p = spawnAir(S, w, C.air, a.team, a.id, tgt, ev);
     (S.marks || (S.marks = [])).push({ id: p.id, k, team: a.team, x: tgt[0], y: tgt[1], z: tgt[2], t: S.t, until: S.t + Math.round(C.delay / S.dt) });
@@ -95,6 +97,7 @@ export function buildSpec(S, w, a, k, pl, out) {
     const q = Math.round(a.yaw / (Math.PI / 2)) & 3, fx = [0, 1, 0, -1][q], fz = [1, 0, -1, 0][q];
     cx = a.x + fx * 1.6; cz = a.z + fz * 1.6; th = fx ? Math.PI / 2 : 0;
   }
+  if (keepOut(S, a.team, cx, cz)) return why('base'); // 敵の本陣のまわりには建てられない（base.js）
   // 向きは 0〜π（反対向きは同じ形）。軸から 1° 以内は軸にそろえる
   th = ((th % Math.PI) + Math.PI) % Math.PI; th = Math.round(th / (Math.PI / 180)) * (Math.PI / 180);
   const q90 = Math.round(th / (Math.PI / 2)), axis = Math.abs(th - q90 * Math.PI / 2) < 0.018;

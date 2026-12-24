@@ -46,7 +46,7 @@ test('壁に投げて貼り、構えのボタンで起爆すると壁に穴・�
 });
 
 test('C4 をいくつも貼ってから、まとめて起爆する。投げ切っても起爆できる', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G, {});
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, rules: { guard: false } }); step(G, {});
   const S = G.S, me = S.actors[0];
   if (!me.inv.gear.some(g => g.id === 'c4')) me.inv.gear.push({ id: 'c4', n: 4, n0: 4 });
   me.inv.gear.find(g => g.id === 'c4').n = 4;
@@ -73,7 +73,7 @@ test('C4 をいくつも貼ってから、まとめて起爆する。投げ切�
 });
 
 test('構えのボタンの起爆: 貼った C4 が無ければ何も起きない（引き金で投げても起爆しない）', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G, {});
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, rules: { guard: false } }); step(G, {});
   const S = G.S, me = S.actors[0];
   if (!me.inv.gear.some(g => g.id === 'c4')) me.inv.gear.push({ id: 'c4', n: 4, n0: 4 });
   for (let i = 0; i < 60 && me.ws.st !== 'ready'; i++) step(G, { [me.id]: idle(me) });
@@ -138,7 +138,7 @@ test('貼った C4 は撃たれると爆発する（敵の弾でも）。近く�
 
 // 12-04 12:13・12:15: 残り 0 でも貼った C4 があれば持ち替えて起爆できる。自分の C4 は「拾う」で回収できる
 test('残り 0 の C4: 銃に持ち替えた後でも C4 を選ぶと起爆装置を持ち、起爆できる。回収すると持ち数へ戻る', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 5, bots: false, per: 2 }); step(G, {});
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 5, bots: false, per: 2, rules: { guard: false } }); step(G, {});
   const S = G.S, me = S.actors[0];
   let g = me.inv.gear.find(x => x.id === 'c4'); if (!g) { g = { id: 'c4', n: 1, n0: 4 }; me.inv.gear.push(g); }
   g.n = 1; g.n0 = 4; me.pitch = -0.7;

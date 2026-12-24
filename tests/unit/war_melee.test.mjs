@@ -8,8 +8,8 @@ import { maxSpeed } from '../../src/engine/move.js';
 import { GEAR } from '../../src/engine/data/equipment.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
-function setup(mel = 'knife') {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3 }); step(G, {});
+function setup(mel = 'knife', o = {}) {
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3, ...o }); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team), mate = S.actors.find(b => b !== me && b.team === me.team);
   for (const b of S.actors) if (b !== me && b !== foe && b !== mate) { b.alive = false; b.dead = true; }
@@ -72,12 +72,12 @@ test('近接の傷: ナイフは前から 2 回で倒れ（55）、後ろから�
 });
 
 test('近接の壁: 戦斧は板・石膏の壁を 2 回で、トマホークとシャベルは 4 回で叩き破る。ナイフは破れない。コンクリートは刃物では割れない', () => {
-  const G0 = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G0, {});
+  const G0 = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, rules: { guard: false } }); step(G0, {});
   const w = G0.w;
   const wall = w.boxes.find(b => b.alive && b.kind === 'wall' && (b.mat === 4 || b.mat === 2 || b.mat === 3) && (b.x1 - b.x0) < 0.4 && (b.z1 - b.z0) > 2.5 && (b.y1 - b.y0) > 2.4 && b.y0 < heightAt(w, b.x0, (b.z0 + b.z1) / 2) + 0.5);
   ok(wall, '薄い壁');
   for (const [mel, need] of [['axe', 2], ['tomahawk', 4], ['knife', 99]]) {
-    const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G, {});
+    const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, rules: { guard: false } }); step(G, {});
     const S = G.S, me = S.actors[0], b = G.w.boxes[wall.id], zc = (b.z0 + b.z1) / 2;
     me.inv.mel = mel;
     const x = b.x0 - 0.9;
@@ -113,7 +113,7 @@ test('近接: 乗り物の窓を叩くと耐久が減って割れる（ナイフ
   const { VEH, vehToWorld, GLASS } = await import('../../src/war/vehicles.js');
   const n = {};
   for (const mel of ['knife', 'axe']) {
-    const { G, S, me } = setup(mel);
+    const { G, S, me } = setup(mel, { rules: { guard: false } });
     const v = S.veh.find(q => q.type === 'humvee'); v.z -= 3000; v.vx = v.vz = 0;
     const D = VEH[v.type], wi = D.win.findIndex(w => w.n[0] > 0.9), W = D.win[wi].p;
     const c = vehToWorld(v, W[0][0], (W[0][1] + W[2][1]) / 2, (W[0][2] + W[1][2]) / 2), nx = Math.cos(v.yaw), nz = -Math.sin(v.yaw);

@@ -36,7 +36,7 @@ test('対戦車地雷: 工兵の副の道具（既定）。人が踏んでも・
 });
 
 test('対戦車地雷: 敵の車が上を通ると爆発。LUV は 1 個で壊れ、味方の車では作動しない', () => {
-  const G = game(), S = G.S, me = S.actors[0];
+  const G = game({ rules: { guard: false } }), S = G.S, me = S.actors[0];
   const v = S.veh.find(q => q.team === me.team && q.type === 'humvee');
   const [fx, , fz] = ahead(v, 4.5);
   const own = mine(G, me.team, fx, fz);
@@ -56,7 +56,7 @@ test('対戦車地雷: 敵の車が上を通ると爆発。LUV は 1 個で壊�
 });
 
 test('対戦車地雷: 戦車は 4 割ほど傷んで足回りが壊れ、動けない。修理ツールで 3 秒で直り、体力も戻る。使い続けると熱くなって止まる', () => {
-  const G = game(), S = G.S, me = S.actors[0];
+  const G = game({ rules: { guard: false } }), S = G.S, me = S.actors[0];
   const tk = S.veh.find(q => q.team === me.team && VEH[q.type].tank);
   ok(tk, '戦車');
   const hp0 = tk.hp;

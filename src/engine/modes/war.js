@@ -13,7 +13,7 @@ import { los as warLos } from '../../war/world.js';
 import { smokeBetween } from '../nades.js';
 import { groundAt, pushOut } from '../world.js';
 import { heightAt, groundAt as wGround, ceilAt as wCeil } from '../../war/world.js';
-import { warThink, warPrep, botSpawnPoint, goalOf, SQUAD } from '../../war/ai.js';
+import { warThink, warPrep, botSpawnList, goalOf, SQUAD } from '../../war/ai.js';
 import { CLASSES, classLoadout, classGuns } from '../../war/classes.js';
 import { setLead, isLead, leadAct, leadLo } from '../../war/squad.js';
 import { hrand } from '../rng.js';
@@ -21,6 +21,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
 import { pickMags } from '../weapon.js';
 import { stepAmmo, AMMOBOX } from '../ammobox.js';
+import { startProt, endProt, attackerOf, foeBase, ownBase, keepOut } from '../../war/base.js';
 import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
@@ -162,27 +163,93 @@ export function canSpawnOn(S, a, b) {
   const calm = Math.round(SQ_SPAWN_CALM / S.dt);
   if (b.lastHit && S.t - b.lastHit.t < calm) return false;
   if (b.ws && b.ws.lastShot != null && b.ws.lastShot >= 0 && S.t - b.ws.lastShot < calm) return false; // -99 はまだ撃っていない
-  if (b.vault || b.air) return false;
+  if (b.vault || b.air || foeBase(S, b.team, b.x, b.z)) return false;
   // 乗り物に乗っている仲間（12-04 03:48「リスポーン位置が酷い時が増えた」: ボットが車に乗るようになり、走る車の横の道に出ていた）:
   //  空いた席があれば、その車に乗って出る（乗り物に乗って出撃と同じ）。満席なら出られない
   if (b.veh) { const v = vehById(S, b.veh.id); if (!v || v.dead || !v.seats.some(q => q == null)) return false; }
   for (const e of S.actors) if (e.alive && !e.down && e.team !== b.team && e.team >= 0 && Math.hypot(e.x - b.x, e.z - b.z) < 25) return false;
   return true;
 }
-// 仲間の後ろ（1.5〜3m）で、仲間が見える立てる所。無ければ仲間のまわり
-function mateSpot(S, w, b, k) {
-  for (let i = 0; i < 16; i++) {
-    const an = b.yaw + Math.PI + (hrand(b.id, k, 81 + i) - 0.5) * 2.2, d = 1.4 + hrand(b.id, k, 91 + i) * 1.8;
-    const x = b.x + Math.sin(an) * d, z = b.z + Math.cos(an) * d, y = groundAt(w, x, z, b.y + 0.6);
-    if (!isFinite(y) || Math.abs(y - b.y) > 0.8) continue;
-    if (!standOK(S, w, x, z, y, { out: false, skip: b.id })) continue;
-    if (!warLos(w, b.x, b.y + 1.2, b.z, x, y + 1.2, z)) continue;
-    return { x, z, y, yaw: b.yaw };
-  }
-  const q = safeAround(S, w, b.x, b.z, 3, b.id, k, { out: false });
-  return q ? { ...q, yaw: b.yaw } : null;
+// ビーコンのそば（25m）に敵がいる間は、そこから出られない（分隊の仲間の上と同じ決まり。第4段階 作業6.9）
+export const rallyBusy = (S, r) => S.actors.some(e => e.alive && !e.down && e.team >= 0 && e.team !== r.team && Math.hypot(e.x - r.x, e.z - r.z) < 25);
+// 出る所を選ぶ（第4段階 作業6.9）: 候補 pick(i) を順に見て、安全な最初の所を返す。どこも安全でなければ null
+//  安全: 生きている敵の全員（遠さで切らない）の目から、そこに立った人の頭も胸も腰も見えない・敵の地雷と C4 と飛んでいる投げ物と爆撃の的から離れている・
+//   8 秒以内に味方が攻撃を受けた所から 10m より離れている
+//  any: 安全な所がなくても、いちばんましな所を返す（本陣のないモードは、必ずどこかへ出るため）
+const HOT_T = 8, HOT_D = 10, TRAP_D = { c4: 8, frag: 8, impact: 8 };
+function threats(S, team) {
+  const hot = [], trap = [];
+  for (const b of S.actors) if (b.team === team && b.lastHit && b.lastHit.by >= 0 && S.t - b.lastHit.t < HOT_T / S.dt) hot.push([b.x, b.z]);
+  for (const m of S.mines || []) if (m.team !== team && m.kind !== 'atmine') trap.push([m.x, m.z, 6]);
+  for (const n of S.nades || []) if (n.team !== team && TRAP_D[n.type]) trap.push([n.x, n.z, TRAP_D[n.type]]);
+  for (const q of S.marks || []) if (q.k === 'bomb' && q.team !== team) trap.push([q.x, q.z, 55]);
+  return { foes: S.actors.filter(e => e.alive && !e.down && !e.dummy && e.team === 1 - team), hot, trap, smoke: !!(S.clouds && S.clouds.length) };
 }
-export const flagSpot = (S, w, f, k) => freeSpot(S, w, f.x, f.z, f.r, f.id.charCodeAt(0), k);
+function safeSpot(S, w, team, n, pick, any = false) {
+  let T = null, best = null, bs = 1e9;
+  for (let i = 0; i < n; i++) {
+    const p = pick(i); if (!p) continue;
+    if (ownBase(S, team, p.x, p.z)) return p; // 自分の本陣の中: 出た人は区域を出るまで守られる
+    if (!T) { T = threats(S, team); T.foes.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); }
+    let s = 0;
+    for (const [x, z] of T.hot) if (Math.hypot(x - p.x, z - p.z) < HOT_D) { s = 500; break; }
+    for (const [x, z, r] of T.trap) if (Math.hypot(x - p.x, z - p.z) < r) { s += 2000; break; }
+    if (s && !any) continue;
+    for (let k = 0; k < T.foes.length; k++) {
+      if (s >= bs) break;
+      const e = T.foes[k];
+      if (![1.6, 1.2, 0.8].some(h => warLos(w, e.x, e.y + 1.5, e.z, p.x, p.y + h, p.z))) continue;
+      if (T.smoke && smokeBetween(S, e.x, e.y + 1.5, e.z, p.x, p.y + 1.6, p.z) >= 0.9) continue;
+      s += 1 + Math.max(0, 200 - Math.hypot(e.x - p.x, e.z - p.z)) / 20;
+      if (k) { T.foes.splice(k, 1); T.foes.unshift(e); } // となりの候補も、同じ敵に見えることが多い
+      if (!any) break;
+    }
+    if (s <= 0) return p;
+    if (s < bs) { bs = s; best = p; }
+  }
+  return any ? best : null;
+}
+// 仲間の後ろ（1.5〜3m）で、仲間が見える立てる所。後ろがどこも安全でなければ、横と前も
+function mateSpot(S, w, b, k) {
+  return safeSpot(S, w, b.team, 40, (i) => {
+    const an = b.yaw + Math.PI + (hrand(b.id, k, 81 + i) - 0.5) * (i < 20 ? 2.2 : 6.28), d = 1.4 + hrand(b.id, k, 91 + i) * 1.8;
+    const x = b.x + Math.sin(an) * d, z = b.z + Math.cos(an) * d, y = groundAt(w, x, z, b.y + 0.6);
+    if (!isFinite(y) || Math.abs(y - b.y) > 0.8) return null;
+    if (!standOK(S, w, x, z, y, { out: false, skip: b.id })) return null;
+    if (!warLos(w, b.x, b.y + 1.2, b.z, x, y + 1.2, z)) return null;
+    return { x, z, y, yaw: b.yaw };
+  });
+}
+const FLAG_N = 48;
+export const flagSpot = (S, w, f, k) => safeSpot(S, w, f.owner, FLAG_N, (i) => freeSpot(S, w, f.x, f.z, f.r, f.id.charCodeAt(0), k + i * 131));
+// 選んだ場所の、出る所（at: 拠点の id・'rally'・'sq:人'）。安全な所がなければ null
+function placeOf(S, w, a, at, k) {
+  if (at === 'rally') { const r = rallyOf(S, a.team, a.squad); return r && !rallyBusy(S, r) ? rallySpot(S, w, r, k) : null; }
+  if (at.startsWith('sq:')) { const b = S.byId[+at.slice(3)]; return !b || !canSpawnOn(S, a, b) ? null : b.veh ? { x: b.x, z: b.z, y: b.y, yaw: b.yaw } : mateSpot(S, w, b, k); }
+  const f = S.m.flags.find(q => q.id === at); return f && canSpawnAt(S, f, a.team) ? flagSpot(S, w, f, k) : null;
+}
+// ボットの出たい場所の順: 目標に近い拠点の順。ビーコンの方が 20m より近ければ先に、そうでなければ拠点の次に。最後は本陣
+function botPlaces(S, a) {
+  const L = botSpawnList(S, a), rl = rallyOf(S, a.team, a.squad), g = rl && goalOf(S, a);
+  if (rl && g) {
+    const f0 = L.length ? S.m.flags.find(q => q.id === L[0]) : null, hq = S.m.hq[a.team], dr = Math.hypot(rl.x - g.x, rl.z - g.z), dh = Math.hypot(hq[0] - g.x, hq[1] - g.z);
+    if (dr < (f0 ? Math.hypot(f0.x - g.x, f0.z - g.z) : dh) - 20) L.unshift('rally'); else if (dr < dh - 20) L.push('rally');
+  }
+  L.push('hq'); return L;
+}
+// 出撃の画面の人がいる間: 選べる場所を 6 こまに 1 つずつ調べ、安全な所がない場所を覚える（m.unsafe[場所] = 調べた時刻）。画面と予約が見る
+const UNSAFE_T = 3;
+const placeKey = (a, at) => at === 'rally' ? 'r' + a.team + ':' + a.squad : at.startsWith('sq:') ? at : at + a.team;
+export const unsafeAt = (S, a, at) => { const t = S.m.unsafe && S.m.unsafe[placeKey(a, at)]; return t != null && (S.t - t) * S.dt < UNSAFE_T; };
+function watchPlaces(S, w) {
+  const m = S.m, who = S.actors.filter(a => a.pid != null && !a.alive && (a.team === 0 || a.team === 1)); if (!who.length) return;
+  const n = (m.watchN = (m.watchN || 0) + 1), a = who[n % who.length], L = m.flags.filter(f => canSpawnAt(S, f, a.team)).map(f => f.id);
+  const r = rallyOf(S, a.team, a.squad); if (r && !rallyBusy(S, r)) L.push('rally');
+  for (const b of S.actors) if (b.team === a.team && b.squad === a.squad && canSpawnOn(S, a, b)) L.push('sq:' + b.id);
+  if (!L.length) return;
+  const at = L[Math.floor(n / who.length) % L.length], U = m.unsafe || (m.unsafe = {}), key = placeKey(a, at);
+  if (placeOf(S, w, a, at, n)) delete U[key]; else U[key] = S.t;
+}
 // ドミネーション・TDM: 出撃の場所の候補から、敵が近くにいない所（ボットは分隊の目標に近い所、人は少しばらつく）
 function zoneSpot(S, w, a, k) {
   const m = S.m, cand = m.spawns[a.team];
@@ -195,7 +262,7 @@ function zoneSpot(S, w, a, k) {
     s += g ? Math.hypot(g.x - x, g.z - z) * 0.2 : hrand(S.seed + a.id, k, 74 + i) * 40;
     if (s < bs) { bs = s; best = cand[i]; }
   }
-  return freeSpot(S, w, best[0], best[1], 7, a.id * 31 + 5, k);
+  return safeSpot(S, w, a.team, 12, (i) => freeSpot(S, w, best[0], best[1], 7, a.id * 31 + 5, k + i * 131), true);
 }
 export function inArea(S, x, z) { const r = S.m.rect; return x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]; }
 // 出撃できる拠点（コンクエストだけ。自軍の物で、敵が奪いかけていない）
@@ -214,7 +281,7 @@ export function vehSpawnOK(S, team, v) {
 // 予約した出撃の場所が使えなくなったか（理由を返す。使えるなら null）: ビーコンが壊された・仲間が死んだ／倒れた／撃ち合いを始めた・拠点を奪われかけている
 export function deployLost(S, a, at) {
   if (!at || at === 'hq' || at === 'auto') return null;
-  if (at === 'rally') return rallyOf(S, a.team, a.squad) ? null : 'rally';
+  if (at === 'rally') { const r = rallyOf(S, a.team, a.squad); return !r ? 'rally' : rallyBusy(S, r) ? 'rallyBusy' : null; }
   if (typeof at === 'string' && at.startsWith('veh:')) return vehSpawnOK(S, a.team, vehById(S, +at.slice(4))) ? null : 'veh';
   if (typeof at === 'string' && at.startsWith('sq:')) {
     const b = S.byId[+at.slice(3)];
@@ -238,18 +305,13 @@ function setClass(S, a, cls, gun, sec, att, gad, mel) {
 }
 
 // 出撃し直す（at: 'hq' か拠点の id。ドミネーション・TDM は出撃の場所から）
-function redeploy(S, w, a, at, ev) {
+function redeploy(S, w, a, at, ev, p0 = null) {
   const m = S.m, k = (m.spawnN = (m.spawnN || 0) + 1);
-  let p;
-  if (a.dummy) p = { x: a.dummy.x, z: a.dummy.z, y: groundAt(w, a.dummy.x, a.dummy.z, heightAt(w, a.dummy.x, a.dummy.z) + 0.3), yaw: a.dummy.yaw };
-  else if (at === 'rally' && rallyOf(S, a.team, a.squad)) p = rallySpot(S, w, rallyOf(S, a.team, a.squad), k);
-  else if (typeof at === 'string' && at.startsWith('sq:') && canSpawnOn(S, a, S.byId[+at.slice(3)])) { const b = S.byId[+at.slice(3)]; p = b.veh ? { x: b.x, z: b.z, y: b.y, yaw: b.yaw } : mateSpot(S, w, b, k); }
-  if (!p && typeof at === 'string' && at.startsWith('sq:')) at = 'hq';
+  let p = p0;
   if (p) { /* 決まった */ }
-  else if (m.mode === 'conquest') {
-    const f = at && at !== 'hq' ? m.flags.find(q => q.id === at) : null;
-    p = f && canSpawnAt(S, f, a.team) ? flagSpot(S, w, f, k) : hqSpot(S, w, a.team, k);
-  } else p = zoneSpot(S, w, a, k);
+  else if (a.dummy) p = { x: a.dummy.x, z: a.dummy.z, y: groundAt(w, a.dummy.x, a.dummy.z, heightAt(w, a.dummy.x, a.dummy.z) + 0.3), yaw: a.dummy.yaw };
+  else if (m.mode === 'conquest') { at = typeof at === 'string' && at.startsWith('veh:') ? at : 'hq'; p = hqSpot(S, w, a.team, k); }
+  else p = (at === 'rally' && placeOf(S, w, a, at, k)) || zoneSpot(S, w, a, k);
   const onMate = typeof at === 'string' && at.startsWith('sq:') && p && canSpawnOn(S, a, S.byId[+at.slice(3)]);
   const C = CLASSES[a.warCls] || CLASSES.assault;
   Object.assign(a, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0, vx: 0, vy: 0, vz: 0, alive: true, dead: false, down: false, dbno: 0, dbnoCount: 0, stepOK: false, hp: C.hp, maxHp: C.hp, oob: 0,
@@ -257,7 +319,7 @@ function redeploy(S, w, a, at, ev) {
     // 再出撃で前の命の潜水・酸欠・濡れを引き継がない。
     swim: 0, dive: false, swimWl: null, swimPh: 0, wet: 0, wetH: 0, wetT: null,
     o2: 1, underT: 0, surfT: null, drownT: 0, _drownAcc: 0, _downUnder: 0,
-    inj: { arm: 0, leg: 0, head: 0 }, spawnProt: 2, stateT: 0, dmgBy: {}, lastHit: null, deployAt: null, deployed: true, drag: null, dragBy: null, dragOff: null, veh: null, seatK: 0 });
+    inj: { arm: 0, leg: 0, head: 0 }, spawnProt: 0, hqProt: 0, stateT: 0, dmgBy: {}, lastHit: null, deployAt: null, deployed: true, drag: null, dragBy: null, dragOff: null, veh: null, seatK: 0 });
   // 向き: 敵の本陣の方（仲間の上に出た時は仲間と同じ向き）
   const eh = m.hq[1 - a.team]; a.yaw = onMate ? p.yaw : Math.atan2(eh[0] - a.x, eh[1] - a.z);
   const lo = a.warLo || classLoadout('assault');
@@ -270,6 +332,7 @@ function redeploy(S, w, a, at, ev) {
   if (typeof at === 'string' && at.startsWith('veh:') && ev) { const v = vehById(S, +at.slice(4)); if (vehSpawnOK(S, a.team, v)) vehEnter(S, w, a, ev, { id: v.id, spawn: true }); }
   // 車に乗っている仲間の上に出る: その車の空いた席へ
   if (onMate && ev) { const b = S.byId[+at.slice(3)]; if (b && b.veh) { const v = vehById(S, b.veh.id); if (v && !v.dead && v.seats.some(q => q == null)) vehEnter(S, w, a, ev, { id: v.id, spawn: true }); } }
+  startProt(S, a); // 立つ所・乗る席が決まってから（war/base.js）
 }
 
 // 印: S.m.spots = [{ id, team, sq, by, until }]。チームのボットも場所を知る（ai の intel）
@@ -303,6 +366,7 @@ export function placeRally(S, w, a, ev, lg = null) {
   if ((P[key] || 0) < RALLY.cost) return no('pts');
   if (m.rallyCd && (m.rallyCd[key] || 0) > S.t) return no('cool');
   if (a.air || Math.abs(a.vy || 0) > 0.5 || a.climb) return no('ground');
+  if (keepOut(S, a.team, a.x, a.z)) return no('base'); // 敵の本陣とそのまわりには置けない（war/base.js）
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
   let x = a.x + fx * 0.7, z = a.z + fz * 0.7;
   if (!warLos(w, a.x, a.y + 0.5, a.z, x, a.y + 0.5, z)) { x = a.x; z = a.z; }
@@ -317,18 +381,16 @@ export function placeRally(S, w, a, ev, lg = null) {
   if (ev) { ev.push({ e: 'rally', k: 'place', id: r.id, team: a.team, sq: a.squad, by: a.id, x, y, z }); ev.push({ e: 'sqp', team: a.team, sq: a.squad, pts: -RALLY.cost, why: 'rally', n: P[key] }); }
   return r;
 }
-// 集合地点の近くの空いた所（集合地点のまわり 1.5〜3m）
+// 集合地点の近くの、安全な空いた所（集合地点のまわり 1.5〜3m。safeSpot）
 function rallySpot(S, w, r, k) {
-  for (let i = 0; i < 16; i++) {
+  return safeSpot(S, w, r.team, 32, (i) => {
     const an = hrand(r.id, k, 81 + i) * Math.PI * 2, d = 1.5 + hrand(r.id, k, 91 + i) * 1.5;
     const x = r.x + Math.sin(an) * d, z = r.z + Math.cos(an) * d, y = groundAt(w, x, z, r.y + 0.6);
-    if (!isFinite(y) || Math.abs(y - r.y) > 1.2) continue;
-    if (!standOK(S, w, x, z, y, { out: false })) continue;
-    if (!warLos(w, r.x, r.y + 0.6, r.z, x, y + 0.6, z)) continue;
+    if (!isFinite(y) || Math.abs(y - r.y) > 1.2) return null;
+    if (!standOK(S, w, x, z, y, { out: false })) return null;
+    if (!warLos(w, r.x, r.y + 0.6, r.z, x, y + 0.6, z)) return null;
     return { x, z, y, yaw: r.yaw };
-  }
-  const q = safeAround(S, w, r.x, r.z, 3, r.id, k, { out: false });
-  return q ? { ...q, yaw: r.yaw } : { x: r.x, z: r.z, y: r.y, yaw: r.yaw };
+  });
 }
 function sqPoints(S, team, sq, pts, why, ev, f) {
   const m = S.m, key = team + ':' + sq, P = m.sqp || (m.sqp = {});
@@ -462,7 +524,7 @@ export default {
       if (isBot) a.ai = { type: 'war', skill: SKILLS[Math.floor(hrand(S.seed, k * 5 + t, 82) * SKILLS.length)] };
       // 出撃の画面から始める（人だけ）: 倒れた扱いで、場所を選ぶまで待つ
       if (!isBot && o.predeploy) { a.alive = false; a.dead = true; a.deployed = false; S.m.respawn.push({ id: a.id, at: S.t }); }
-      else a.deployed = true;
+      else { a.deployed = true; startProt(S, a); }
       return a;
     };
     for (const r of roster) add(r.team ?? 0, r, false);
@@ -524,6 +586,7 @@ export default {
     if (ac.cancel) { a.deployAt = null; return true; }
     if (ac.cls) setClass(S, a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel);
     a.deployAt = ac.at || 'hq';
+    { const r = S.m.respawn.find(q => q.id === a.id); if (r) r.no = undefined; }
     return true;
   },
   step(S, w, dt, ev) {
@@ -549,6 +612,7 @@ export default {
         placeRally(S, w, a, ev);
       }
     }
+    if (m.mode !== 'range' && S.t % 6 === 0) watchPlaces(S, w);
     // 出撃を予約して待っている間に、選んだ場所（ビーコン・分隊の仲間・拠点）が使えなくなった: 予約をやめて、場所を選び直してもらう
     //  （11-27 14:27「ビーコンや分隊長が破壊、死亡した場合は必ずキャンセルしてもう一度出撃地点を選ぶ」。前は出る時に本陣へ回していた）
     for (const a of S.actors) {
@@ -564,28 +628,31 @@ export default {
       const a = S.byId[r.id]; if (!a || !a.dead) { m.respawn.splice(i, 1); continue; }
       if (m.mode === 'conquest' && m.tickets[a.team] <= 0) continue;
       if (a.pid != null && !a.deployAt) continue;
-      m.respawn.splice(i, 1);
-      let at = a.pid != null ? a.deployAt : (botSpawnPoint(S, a) || {}).flag || 'hq';
-      if (a.pid == null) {
-        const rl = rallyOf(S, a.team, a.squad), g = rl && goalOf(S, a);
-        if (rl && g) {
-          const f0 = at !== 'hq' && m.flags.find(q => q.id === at), hq = m.hq[a.team];
-          const d0 = f0 ? Math.hypot(f0.x - g.x, f0.z - g.z) : Math.hypot(hq[0] - g.x, hq[1] - g.z);
-          if (Math.hypot(rl.x - g.x, rl.z - g.z) < d0 - 20) at = 'rally';
-        }
+      // 出る所: 人は選んだ場所。ボットは出たい順に、安全な所がある最初の場所（なければ本陣）
+      const L = a.pid != null ? [a.deployAt] : botPlaces(S, a), k = (m.spawnN || 0) + 1;
+      let at = null, p = null;
+      for (const q of L) {
+        if (typeof q !== 'string' || !(q === 'rally' || q.startsWith('sq:') || (m.mode === 'conquest' && m.flags.some(f => f.id === q)))) { at = q; break; } // 本陣・乗り物・狭いモードの自陣
+        p = placeOf(S, w, a, q, k); if (p) { at = q; break; }
       }
-      redeploy(S, w, a, at, ev);
+      if (at == null) { // 人の選んだ場所に、安全な所がない: 1 秒は待ち、だめなら予約をやめて選び直してもらう
+        r.no = r.no ?? S.t; (m.unsafe || (m.unsafe = {}))[placeKey(a, a.deployAt)] = S.t;
+        if ((S.t - r.no) * S.dt < 1) { r.at = S.t + 6; continue; }
+        r.no = undefined; ev.push({ e: 'deployCancel', id: a.id, why: 'unsafe', at: a.deployAt }); a.deployAt = null; continue;
+      }
+      m.respawn.splice(i, 1);
+      redeploy(S, w, a, at, ev, p);
       ev.push({ e: 'respawn', id: a.id, at });
     }
     if (m.mode === 'range' && S.t % 30 === 0) refill(S);
-    // 範囲の外: 10秒で死ぬ（戻れば消える）
+    // 範囲の外と、敵の本陣（war/base.js）: 10秒で死ぬ（戻れば消える）
     for (const a of S.actors) {
       if (!a.alive) continue;
-      if (inArea(S, a.x, a.z)) { if (a.oob) { a.oob = 0; if (a.pid != null) ev.push({ e: 'oob', id: a.id, t: 0 }); } continue; }
+      if (inArea(S, a.x, a.z) && !foeBase(S, a.team, a.x, a.z)) { if (a.oob) { a.oob = 0; if (a.pid != null) ev.push({ e: 'oob', id: a.id, t: 0 }); } continue; }
       const was = a.oob || 0;
       a.oob = was + dt;
       if (a.pid != null && Math.floor(was) !== Math.floor(a.oob)) ev.push({ e: 'oob', id: a.id, t: OUT_LIMIT - Math.floor(a.oob) });
-      if (a.oob >= OUT_LIMIT) { a.oob = 0; a.lastHit = null; killActor(S, a, null, ev, 'oob', ''); }
+      if (a.oob >= OUT_LIMIT) { a.oob = 0; a.lastHit = null; killActor(S, a, null, ev, 'oob', foeBase(S, a.team, a.x, a.z) ? 'base' : ''); }
     }
     // 勝ち負け
     if (m.mode === 'conquest') {
@@ -602,6 +669,7 @@ export default {
     const n0 = evs.length;
     for (let i = 0; i < n0; i++) {
       const e = evs[i];
+      const at = attackerOf(e); if (at != null) endProt(S, S.byId[at]); // 攻撃したら、出撃した直後の保護は終わる
       // 双眼鏡の印（射撃場でも）
       if (e.e === 'binocSpot') { const a = S.byId[e.id]; if (a && !m.over) spotEnemy(S, w, a, evs, { range: 800, deg: 2.5 }); continue; }
       if (m.mode === 'range' || m.over) { if (e.e === 'kill' && m.scd) delete m.scd[e.id]; if (e.e !== 'kill') continue; }

@@ -3,7 +3,7 @@ import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { fuseOf } from '../../src/engine/nades.js';
 
-function game() { const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false }); step(G, {}); return G; }
+function game(o = {}) { const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: false, ...o }); step(G, {}); return G; }
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function hold(G, me, id = 'frag', n = 2) {
   const S = G.S;
@@ -21,7 +21,7 @@ test('大規模戦の破片手榴弾: 信管 5 秒、威力は半径 8m', () => 
 });
 
 test('押しただけでは投げず、離すと投げる。握っていた分だけ信管が短い', () => {
-  const G = game(), me = G.S.actors[0], S = hold(G, me);
+  const G = game({ rules: { guard: false } }), me = G.S.actors[0], S = hold(G, me);
   step(G, { [me.id]: idle(me, { fire: true }) });
   eq(S.nades.length, 0, '押しただけ');
   ok(me.ws.cook != null, 'ピンを抜いた');
@@ -36,7 +36,7 @@ test('押しただけでは投げず、離すと投げる。握っていた分�
 });
 
 test('握りすぎると手の中で爆発する', () => {
-  const G = game(), me = G.S.actors[0], S = hold(G, me);
+  const G = game({ rules: { guard: false } }), me = G.S.actors[0], S = hold(G, me);
   const ev = [];
   for (let i = 0; i < Math.round(5.2 / S.dt) && me.alive && !me.down; i++) ev.push(...step(G, { [me.id]: idle(me, { fire: true }) }));
   ok(ev.some(e => e.e === 'throw' && e.hand), '手の中');
@@ -46,7 +46,7 @@ test('握りすぎると手の中で爆発する', () => {
 
 test('下投げ: 上投げより低い所から、遅く短く放る', () => {
   const thr = (under) => {
-    const G = game(), me = G.S.actors[0], S = hold(G, me);
+    const G = game({ rules: { guard: false } }), me = G.S.actors[0], S = hold(G, me);
     step(G, { [me.id]: idle(me, { fire: true }) });
     step(G, { [me.id]: idle(me, { fire: false, under }) });
     const n = S.nades[0];
@@ -58,7 +58,7 @@ test('下投げ: 上投げより低い所から、遅く短く放る', () => {
 });
 
 test('衝撃手榴弾は握っても時間が進まない（手の中で爆発しない）', () => {
-  const G = game(), me = G.S.actors[0], S = hold(G, me, 'impact', 1);
+  const G = game({ rules: { guard: false } }), me = G.S.actors[0], S = hold(G, me, 'impact', 1);
   for (let i = 0; i < Math.round(12 / S.dt); i++) step(G, { [me.id]: idle(me, { fire: true }) });
   eq(S.nades.length, 0, 'まだ持っている');
   ok(me.alive && !me.down, '無事');
@@ -67,7 +67,7 @@ test('衝撃手榴弾は握っても時間が進まない（手の中で爆発�
 });
 
 test('持ち替えると握りは取り消し（ピンを戻す。次に持った時にすぐ爆発しない）', () => {
-  const G = game(), me = G.S.actors[0], S = hold(G, me);
+  const G = game({ rules: { guard: false } }), me = G.S.actors[0], S = hold(G, me);
   for (let i = 0; i < Math.round(3 / S.dt); i++) step(G, { [me.id]: idle(me, { fire: true }) });
   step(G, { [me.id]: idle(me, { fire: true, act: [{ a: 'switch', slot: 0 }] }) });
   for (let i = 0; i < 90; i++) step(G, { [me.id]: idle(me) });

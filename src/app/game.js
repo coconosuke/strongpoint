@@ -40,7 +40,7 @@ import { carve, breakPane, collapseBld, knockBox, knockCyl, crushCar, fellPole, 
 import { los as warLos, camClear, heightAt, raycast as warRay } from '../war/world.js';
 // 目と壁の間（m）。近くを切る面（0.08m 先・画面の隅まで約 0.13m）が壁に入らないように
 const CAM_CLR = 0.16;
-import { OUT_LIMIT, canSpawnAt, canPick, squadEn, respawnT, WAR_MODES, sizeLabel, canSpawnOn, vehSpawnOK, VEH_SPAWN_HQ } from '../engine/modes/war.js';
+import { OUT_LIMIT, canSpawnAt, canPick, squadEn, respawnT, WAR_MODES, sizeLabel, canSpawnOn, rallyBusy, vehSpawnOK, VEH_SPAWN_HQ, unsafeAt } from '../engine/modes/war.js';
 import { classGadgets, CLASSES, CLASS_LIST, classGuns, classSecs, classLoadout } from '../war/classes.js';
 import { WarFlags, FLAG_COL } from '../render/warflags.js';
 import { AirRender } from '../render/air.js';
@@ -57,6 +57,7 @@ import { TK } from '../engine/takedown.js';
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 import { profOf } from '../ui/hudlayout.js';
 import { RALLY, rallyOf } from '../engine/rally.js';
+import { foeBase, cantFire } from '../war/base.js';
 import { WAR_MAPS } from '../war/maps/index.js';
 
 // 大規模戦の描く距離（画質ごと）: 低 550m・中 800m・高 1050m（遠くはもやに溶かす）
@@ -578,7 +579,7 @@ export class Match {
         case 'datt': case 'datt2': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(), d = this._warDeployData(), [kk, v] = String(e.sub).split(':'), id = b === 'datt2' ? d.sec : d.gun; const A = W.att[id] || (W.att[id] = {}); A[kk] = v; this.dattF = kk; this._warPickSave(); this.au.ui('tap'); } break;
         // 出撃の予約（待ちの間に押した）をもう一度押すとやめる（11-27 04:01）。自動で出撃の設定でも、やめたらこの死では予約し直さない
         case 'dgo': if (k === 'down' && this.S.war && !p.alive && !this.S.m.over && p.deployAt) { this.acts.push({ a: 'warDeploy', cancel: true }); this._adT = this.kiaT; this.au.ui('tap'); break; }
-          if (k === 'down' && this.S.war && !p.alive && !this.S.m.over) { if (this.S.m.mode === 'conquest' && this.S.m.tickets[p.team] <= 0) break; if (this._dpick && this.dsel == null && this._dpOpts) { this.au.ui('deny'); break; } this.acts.push({ a: 'warDeploy', at: this.S.m.mode === 'conquest' || this.dsel === 'rally' || String(this.dsel).startsWith('sq:') ? (this.dsel || 'hq') : 'auto', ...this._warPick() }); this.au.ui('go'); } break;
+          if (k === 'down' && this.S.war && !p.alive && !this.S.m.over) { if (this.S.m.mode === 'conquest' && this.S.m.tickets[p.team] <= 0) break; if ((this._dpick && this.dsel == null && this._dpOpts) || unsafeAt(this.S, p, String(this.dsel))) { this.au.ui('deny'); break; } this.acts.push({ a: 'warDeploy', at: this.S.m.mode === 'conquest' || this.dsel === 'rally' || String(this.dsel).startsWith('sq:') ? (this.dsel || 'hq') : 'auto', ...this._warPick() }); this.au.ui('go'); } break;
         case 'pause': if (this.place && e.key && k === 'down') { this._placeEnd(); break; } /* 建てる物の置き場所を決めている間の Esc はやめる */ if (k === 'tap' || (k === 'down' && e.key)) this.app.pauseGame(); break;
         case 'drone': if (k === 'down') this._droneToggle(); break;
         case 'zone': if (k === 'down') this._zoneNext(); break;
@@ -1132,6 +1133,8 @@ export class Match {
           if (h) fx.bloodSplat(e.x + e.dx * h.t0, e.y + (e.dy - 0.3) * h.t0, e.z + e.dz * h.t0, h.nx || 0, h.ny || 0, h.nz || 0, 0.12 + 0.06 * e.n);
           break;
         }
+        case 'locked': if (e.id === me) { hud.guardPulse(); au.sfx('dry', null, { vol: 0.5 }); } break; // 本陣で守られている間に撃とうとした（war/base.js）
+        case 'prot': if (e.by === me) { hud.hit('guard'); au.ui('hitArmor'); } break; // 守られている相手（war/base.js）に当てた: 傷は入らない
         case 'hit': {
           const a = S.byId[e.id];
           // 当たりの印
@@ -1154,7 +1157,7 @@ export class Match {
         case 'melee': { const a = S.byId[e.id], M = e.k && MELEE_W[e.k]; au.sfx('throw', e.id === me || !a ? null : [a.x, a.y + 1.3, a.z], { vol: e.id === me ? 0.75 : 0.55, rate: M ? (M.cut === 'heavy' ? 0.72 : M.cut === 'chop' ? 0.95 : M.cut === 'slash' ? 1.12 : 1.35) : 1.3 }); break; }
         // C4: 起爆の音・切り替えの音
         // 投げるは射撃のボタン・起爆は構えのボタン（11-26）。貼っていない時の起爆は音だけ（文字は出さない。11-27 04:13: いらない文字を消す）
-        case 'c4': if (e.id === me) { if (e.k === 'det') au.sfx('beep', null, { vol: 0.8, rate: 1.4 }); else if (e.k === 'none') au.sfx('dry', null, { vol: 0.5 }); } break;
+        case 'c4': if (e.id === me) { if (e.k === 'gone' && e.why === 'base') { hud.feed('敵の本陣の近くには置けない', 'warn'); au.ui('deny'); } else if (e.k === 'det') au.sfx('beep', null, { vol: 0.8, rate: 1.4 }); else if (e.k === 'none') au.sfx('dry', null, { vol: 0.5 }); } break;
         case 'mine': if (e.k === 'place') { if (e.x != null) this._waterFx(e.x, e.y ?? 0, e.z, 0.3, true); if (e.by === me) au.sfx('cuffs', null, { vol: 0.5, rate: 0.8 }); } break;
         case 'stick': { au.sfx('nadeBounce', [e.x, e.y, e.z], { vol: 0.6, rate: 0.7 }); break; }
         // 大ハンマー: 振る音・当たった音と粉（壁は面の色の欠片）
@@ -1221,7 +1224,7 @@ export class Match {
           if (e.k === 'locked' && e.id !== me && S.byId[e.id] && S.byId[e.id].kind === 'swat') this._say(S.byId[e.id], 'swat_locked');
           break;
         }
-        case 'deny': if (e.id === me) { const why = { swim: '泳いでいる間は使えない', locked: '鍵がかかっている', wedged: 'ウェッジで開かない', barred: 'バリケード', nogear: '残数なし', fullhp: '体力が満タン', nodet: '起爆対象なし', open: '開いている', broken: '破損', needdoor: '閉じた扉を見て使う', nolong: '特殊装備なし', noammo: '弾がない',  blocked: '間に物・人があって届かない', prepout: '準備中は建物の外に出られない', depspace: '前に置く場所がない', depfloor: '平らな床にしか置けない', depperson: '前に人がいる', depair: '立ってから置く' }[e.why]; if (why && !S.war) hud.showBanner(why, 1400); au.ui('deny'); } break; // 大規模戦は音だけ（11-27: いらない文字を消す）
+        case 'deny': if (e.id === me) { const why = { swim: '泳いでいる間は使えない', locked: '鍵がかかっている', wedged: 'ウェッジで開かない', barred: 'バリケード', nogear: '残数なし', fullhp: '体力が満タン', nodet: '起爆対象なし', open: '開いている', broken: '破損', needdoor: '閉じた扉を見て使う', nolong: '特殊装備なし', noammo: '弾がない',  blocked: '間に物・人があって届かない', prepout: '準備中は建物の外に出られない', depspace: '前に置く場所がない', depfloor: '平らな床にしか置けない', depperson: '前に人がいる', depair: '立ってから置く' }[e.why]; if (why && !S.war) hud.showBanner(why, 1400); if (e.why === 'base') hud.feed('敵の本陣の近くには置けない', 'warn'); au.ui('deny'); } break; // 大規模戦は音だけ（11-27: いらない文字を消す）。敵の本陣のまわりだけは、地図を見ないと分からないので理由を出す
         case 'nade': { if (e.type === 'frag' || e.type === 'impact') break; if (e.type === 'smoke') { for (let i = 0; i < 6; i++) fx.smoke(e.x, e.y + 0.5, e.z, 0.9, [0.62, 0.63, 0.64], 0.6, 3); au.sfx('gasPop', [e.x, e.y, e.z], { rate: 0.8 }); break; } if (e.type === 'cs') { for (let i = 0; i < 8; i++) fx.smoke(e.x, e.y + 0.4, e.z, 1.2, [0.85, 0.85, 0.8], 0.5, 6); au.sfx('gasPop', [e.x, e.y, e.z]); } else { fx.explosion(e.x, e.y, e.z, 3, e.type === 'flash' ? 'flash' : 'stinger'); au.sfx(e.type === 'flash' ? 'flashbang' : 'stinger', [e.x, e.y, e.z]); } const d = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); this.shake = Math.max(this.shake, Math.max(0, 1 - d / 10) * 0.6); break; }
         // 建物が崩れた（大規模戦）: オンラインの参加側は自分の世界でも崩す。土ぼこり・がれき・低いとどろき・近いと揺れる
         case 'collapse': {
@@ -1338,9 +1341,9 @@ export class Match {
           }
           break;
         }
-        // 修理ツール（12-11 03:30）: 道具の先に火花・電動工具の音。熱くなって止まった・冷めた
+        // 修理ツール（12-11 03:30）: 道具の先に火花・電動工具の音。熱くなって止まった・冷めた。火は遠くの敵からも見える（作業6.9）
         case 'repair': {
-          if (e.k === 'work') { const dC = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); if (dC < 120) { if (fx.impact) fx.impact(e.x, e.y, e.z, 0, 0.6, 0, M.METAL); this.au.veh('rep' + e.id, 'repairLoop', [e.x, e.y, e.z], 1, e.id === me ? 0.5 : 0.4, { ref: 5, maxD: 120 }); } }
+          if (e.k === 'work') { const dC = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); if (dC < 500 && fx.weld) fx.weld(e.x, e.y, e.z, dC); if (dC < 120) { if (fx.impact) fx.impact(e.x, e.y, e.z, 0, 0.6, 0, M.METAL); this.au.veh('rep' + e.id, 'repairLoop', [e.x, e.y, e.z], 1, e.id === me ? 0.5 : 0.4, { ref: 5, maxD: 120 }); } }
           else if (e.k === 'hot' && e.id === me) au.ui('deny');
           else if (e.k === 'cool' && e.id === me) au.ui('ok');
           break;
@@ -1463,7 +1466,7 @@ export class Match {
         // 分隊長の要請（war/callin.js）
         case 'callin': {
           const W = this.w, me2 = e.by === me, mate = e.team === p.team, nm2 = CALLIN[e.what] ? CALLIN[e.what].name : '';
-          if (e.k === 'no') { if (me2) hud.feed({ pts: '分隊ポイントが足りない', place: 'ここには建てられない（平らで空いた所）', aim: '照準の先が遠すぎる', cool: e.what === 'bomb' ? '爆撃は少し待つ（チームで 150 秒に 1 回）' : '補給の投下は少し待つ（分隊で 60 秒に 1 回）', who: '分隊長だけ', mode: 'このモードでは使えない' }[e.why] || 'できない', 'warn'); break; }
+          if (e.k === 'no') { if (me2) hud.feed({ pts: '分隊ポイントが足りない', place: 'ここには建てられない（平らで空いた所）', aim: '照準の先が遠すぎる', base: e.what === 'bomb' ? '敵の本陣の近くは狙えない' : '敵の本陣の近くには建てられない', cool: e.what === 'bomb' ? '爆撃は少し待つ（チームで 150 秒に 1 回）' : '補給の投下は少し待つ（分隊で 60 秒に 1 回）', who: '分隊長だけ', mode: 'このモードでは使えない' }[e.why] || 'できない', 'warn'); break; }
           if (e.k === 'build') { let ks = e.ks || []; if (W && (!W.boxes[e.spec.id] || W.boxes[e.spec.id].built !== e.spec.built)) ks = addBuilt(W, { ...e.spec }); this.r.rebuildWarChunks && this.r.rebuildWarChunks(ks); au.sfx('boxDown', [e.spec.x0, e.spec.y1, e.spec.z0], { vol: 0.9, rate: 0.7 }); if (me2) hud.feed(`${nm2}を建てた`, 'ok'); break; }
           if (e.k === 'gone') { let ks = e.ks || []; if (W && W.boxes[e.id] && W.boxes[e.id].alive) ks = removeBuilt(W, e.id); this.r.rebuildWarChunks && this.r.rebuildWarChunks(ks); fx.debris(e.x, e.y, e.z, [0.55, 0.48, 0.36]); break; }
           if (e.k === 'call' && CALLIN[e.what]?.air) {
@@ -1511,7 +1514,7 @@ export class Match {
         case 'rally': {
           if (!S.war) break;
           const mine = e.team === p.team && e.sq === p.squad;
-          if (e.k === 'no' && e.by === me) { au.ui('back'); (S.war ? () => {} : hud.feed.bind(hud))(e.why === 'pts' ? `分隊ポイントが足りない（${RALLY.cost} 要る）` : e.why === 'cool' ? 'ビーコンはまだ置けない（壊されたばかり）' : e.why === 'ground' ? '地面に立って置く' : 'ビーコンは分隊長だけ', 'warn'); }
+          if (e.k === 'no' && e.by === me) { au.ui('back'); if (e.why === 'base') hud.feed('敵の本陣の近くには置けない', 'warn'); else (S.war ? () => {} : hud.feed.bind(hud))(e.why === 'pts' ? `分隊ポイントが足りない（${RALLY.cost} 要る）` : e.why === 'cool' ? 'ビーコンはまだ置けない（壊されたばかり）' : e.why === 'ground' ? '地面に立って置く' : 'ビーコンは分隊長だけ', 'warn'); }
           else if (e.k === 'place') {  au.sfx('pump', [e.x, e.y + 0.3, e.z], { vol: 0.6, rate: 1.4 }); }
           else if (e.k === 'gone') { if (mine) hud.feed('ビーコンが壊された', 'warn'); fx.debris(e.x, e.y + 0.35, e.z, [0.29, 0.32, 0.21]); au.sfx('impMetal', [e.x, e.y + 0.3, e.z], { vol: 1 }); }
           break;
@@ -1930,7 +1933,7 @@ export class Match {
       // 戦車の砲手: 今の弾（徹甲・榴弾・同軸の機関銃）と込め直し
       const tm = s && s.gun && D.tank ? (v.gunMode || 'ap') : null, gg = v.gun || {};
       const ammo = !tm ? '' : tm === 'mg' ? '' : `${tm === 'ap' ? '徹甲 APFSDS' : '榴弾 HE'} ・ ${gg.rl > 0 ? '装填中 ' + gg.rl.toFixed(1) + '秒' : '発射可'}`;
-      return { state: 'in', lb: '降りる', name: D.name, seat: s ? s.nm : '', kmh: kmh(v), hp: Math.max(0, v.hp / v.hp0), view: seatView(S, p) === 'arms' && !this._fpOn(p) ? 'third' : seatView(S, p), heat: g && (!tm || tm === 'mg') ? g.heat : null, hot: !!(g && g.lock && (!tm || tm === 'mg')), gunName: s && s.gun ? (WEAPONS[tm === 'mg' ? D.turret.coax : D.turret.gun] || {}).name : s && s.cmdr && D.cmg ? (WEAPONS[D.cmg.gun] || {}).name || '' : '',
+      return { state: 'in', lb: '降りる', name: D.name, seat: s ? s.nm : '', kmh: kmh(v), hp: Math.max(0, v.hp / v.hp0), prot: !!v.prot, view: seatView(S, p) === 'arms' && !this._fpOn(p) ? 'third' : seatView(S, p), heat: g && (!tm || tm === 'mg') ? g.heat : null, hot: !!(g && g.lock && (!tm || tm === 'mg')), gunName: s && s.gun ? (WEAPONS[tm === 'mg' ? D.turret.coax : D.turret.gun] || {}).name : s && s.cmdr && D.cmg ? (WEAPONS[D.cmg.gun] || {}).name || '' : '',
         tank: !!D.tank, vads: !!(s && s.gun && D.turret && (D.tank || s.drive || s.tps)), ammo, mode: tm, arrows: this._arrowDrive(), sight: !!(this.cam && this.cam.sight), peri: this._fpOn(p) && seatView(S, p) === 'third' ? this._peri || null : null, zoom: !!(s && s.cmdr && this.adsOn), th: !!(s && s.cmdr && this.cmdrTh),
         prof: profOf(D.cat || 'ground', !!(s && s.drive)), drive: !!(s && s.drive),
         // 席の見取り図: 車の大きさ・席の場所（+x 左・+z 前）・役割（運転・撃つ・車長・自分の銃・守られる）・乗っている人
@@ -2495,6 +2498,7 @@ export class Match {
       // ダッシュを押しているが、ほかの操作（構える・リーン・撃つ・リロード）が先で走っていない
       sprWait: !!(p.alive && !p.sprint && this.app.input && (this.app.input.sprintArm || this.app.input.sprintLock)), leanL: this.leanSide < 0, leanR: this.leanSide > 0, nvgOn: this.nvgOn, hasNvg: p.armor.head === 'nvg',
       gearSel: this.gearSel, gearId: p.ws.gear, team: this.team, c4n: S.war ? (S.nades || []).filter(n => n.type === 'c4' && n.by === p.id).length : 0,
+      noFire: !!S.war && p.alive && !p.down && cantFire(S, p),
       c4: !!(p.alive && !p.down && p.ws.slot === 2 && GEAR[p.ws.gear] && GEAR[p.ws.gear].kind === 'c4'), c4left: (p.inv.gear.find(g => g.id === 'c4') || { n: 0 }).n,
       spread: wi ? spreadDeg(S, p, WEAPONS[wi.id], wi) : 2,
       nextDown: S.war && p.alive && !p.down && p.dbnoCount > 0 ? (WAR_DOWN[p.dbnoCount] || 0) / WAR_DOWN_T : null,
@@ -2926,8 +2930,9 @@ export class Match {
   _gunStats(gun, A, sec) { return gunStats(this.dcls || 'assault', gun, A, sec, !!this.S.war); }
   // 予約をやめた理由（DEPLOY の下に出す）
   _dpickMsg() {
+    if (this._dpick.why === 'unsafe') return NO_SAFE;
     const d = this._dpick, b = typeof d.at === 'string' && d.at.startsWith('sq:') ? this.S.byId[+d.at.slice(3)] : null, nm = (b && b.name) || '仲間';
-    const why = d.why === 'rally' ? 'ビーコンが壊された' : d.why === 'dead' ? `${nm} が死んだ` : d.why === 'down' ? `${nm} が倒れた` : d.why === 'busy' ? `${nm} が撃ち合いを始めた` : d.why === 'flag' ? `拠点 ${d.at} が使えない` : '出撃の場所が使えない';
+    const why = d.why === 'rally' ? 'ビーコンが壊された' : d.why === 'rallyBusy' ? 'ビーコンのそばに敵' : d.why === 'dead' ? `${nm} が死んだ` : d.why === 'down' ? `${nm} が倒れた` : d.why === 'busy' ? `${nm} が撃ち合いを始めた` : d.why === 'flag' ? `拠点 ${d.at} が使えない` : '出撃の場所が使えない';
     return why + ' ― 場所を選び直す';
   }
   _warDeployData() {
@@ -2937,7 +2942,7 @@ export class Match {
     const opts = [];
     if (m.mode === 'conquest') {
       opts.push({ id: 'hq', label: 'HQ', x: m.hq[p.team][0], z: m.hq[p.team][1], hq: true });
-      for (const f of m.flags) if (canSpawnAt(S, f, p.team)) opts.push({ id: f.id, label: f.id, x: f.x, z: f.z });
+      for (const f of m.flags) if (canSpawnAt(S, f, p.team)) opts.push({ id: f.id, label: f.id, x: f.x, z: f.z, ng: unsafeAt(S, p, f.id) }); // ng: 今は安全に出られる所がない（薄い印。modes/war.js）
       // 乗り物に乗って出る。地図の下の札で選ぶ
       // 1 台ずつ（12-05 00:08「この仕様だと特定の乗りたい個体（乗り物）に乗れない」: 前は同じ種類を 1 枚にまとめていた）。
       //  並びは場所（本陣が先・拠点の名前順）→ 種類（戦車・装甲車・銃の車・車・バギー）→ 番号。同じ場所に同じ種類が 2 台以上あれば番号を付ける
@@ -2955,20 +2960,22 @@ export class Match {
     const rl = m.mode !== 'tdm' && m.mode !== 'range' ? rallyOf(S, p.team, p.squad) : null;
     const mates = m.mode !== 'range' && m.mode !== 'tdm' ? S.actors.filter(b => b !== p && b.team === p.team && b.squad === p.squad && b.alive && !b.down).sort((x, y) => (x.sqIdx || 0) - (y.sqIdx || 0)) : [];
     const mateOK = mates.filter(b => canSpawnOn(S, p, b));
-    if ((rl || mateOK.length) && !opts.length) { const sp = m.spawns && m.spawns[p.team]; if (sp && sp.length) opts.push({ id: 'hq', label: '自陣', x: sp.reduce((s, q) => s + q[0], 0) / sp.length, z: sp.reduce((s, q) => s + q[1], 0) / sp.length, hq: true }); }
-    if (rl) opts.push({ id: 'rally', label: 'ビーコン', x: rl.x, z: rl.z });
+    const rlOK = rl && !rallyBusy(S, rl);
+    if ((rlOK || mateOK.length) && !opts.length) { const sp = m.spawns && m.spawns[p.team]; if (sp && sp.length) opts.push({ id: 'hq', label: '自陣', x: sp.reduce((s, q) => s + q[0], 0) / sp.length, z: sp.reduce((s, q) => s + q[1], 0) / sp.length, hq: true }); }
+    if (rlOK) opts.push({ id: 'rally', label: 'ビーコン', x: rl.x, z: rl.z, ng: unsafeAt(S, p, 'rally') });
     // 仲間の印は、本陣・拠点・ビーコンの近く（40m）と、ほかの仲間の印の近く（12m）には出さない（11-27: 出撃のはじめは仲間が本陣に固まり、印が重なって読めなかった）
     const fixed = opts.slice();
     for (const b of mateOK) {
       if (fixed.some(o => Math.hypot(o.x - b.x, o.z - b.z) < 40)) continue;
       if (opts.some(o => o.mate && Math.hypot(o.x - b.x, o.z - b.z) < 12)) continue;
-      opts.push({ id: 'sq:' + b.id, label: b.name || '仲間', x: b.x, z: b.z, mate: true });
+      opts.push({ id: 'sq:' + b.id, label: b.name || '仲間', x: b.x, z: b.z, mate: true, ng: unsafeAt(S, p, 'sq:' + b.id) });
     }
     // 選んでいた仲間が撃ち合いを始めた・倒れた: 選びを戻す（出撃の時もエンジンが確かめ、だめなら本陣から）
     //  予約をやめられたあと（_dpick）は、選び直すまで何も選ばない（場所を選ばせる）。選べる所が無ければ（自陣の側から出るだけ）やめる
     this._dpOpts = opts.length;
     if (!opts.length) this._dpick = null;
     if (opts.length && !opts.some(o => o.id === this.dsel)) this.dsel = this._dpick ? null : 'hq';
+    const ng = opts.some(o => o.id === this.dsel && o.ng) && !p.deployAt; // 選んでいる場所に、今は安全に出られる所がない
     const W = this._warPrefs(), cls = this.dcls || 'assault', C = CLASSES[cls];
     const CAT = { rifle: 'RIFLE', sniper: 'SNIPER', smg: 'SMG', shotgun: 'SHOTGUN', pistol: 'PISTOL' };
     const gi = (id) => { const x = warW(id); return { id, name: x.name, info: `${CAT[x.cat] || ''} · ${x.rpm} RPM · ${x.mag}` }; };
@@ -2983,6 +2990,7 @@ export class Match {
     const dots = [];
     for (const a of S.actors) if (a.team === p.team && a.alive && a !== p) dots.push({ x: a.x, z: a.z, sq: a.squad === p.squad });
     if (p.deployed) dots.push({ x: p.x, z: p.z, me: true });
+    if (rl && !rlOK) dots.push({ x: rl.x, z: rl.z, rl: true }); // そばに敵がいて使えないビーコン（薄い印だけ。押せない）
     const ob = this._objectives();
     const tick = Math.floor(this.time * 2);
     return {
@@ -2992,8 +3000,8 @@ export class Match {
       opts, sel: this.dsel, pick: !!(this._dpick && this.dsel == null), dots, squad: { name: squadEn(p.squad, p.team), list: squad },
       cls, classes: CLASS_LIST.map(id => ({ id, en: CLASSES[id].en, short: CLASSES[id].short, name: CLASSES[id].name, hp: CLASSES[id].hp, desc: CLASSES[id].desc, tools: CLASSES[id].tools.join('・'), long: toolTxt(CLASSES[id], id), ok: canPick(p, id) })),
       lo: !!this.dlo, loTab: this._loTab(), attF: this.dattF || null, guns, secs, gun, sec, gunRow: gunRow(guns.map(g => g.id), gun, 'dgunr'), secRow: gunRow(secs.map(g => g.id), sec, 'dsecr'), att: this._attRows(gun, W.att[gun] || {}), stats: this.dlo && this._loTab() === 'pri' ? this._gunStats(gun, W.att[gun] || {}) : this.dlo && this._loTab() === 'sec' ? this._gunStats(sec, W.att[sec] || {}, true) : null, att2: this._attRows(sec, W.att[sec] || {}, true), gad: this._gadRow(cls, (W.gad || {})[cls]), mel: this._melRow(W.mel), gunName: WEAPONS[gun].name, secName: WEAPONS[sec].name, gear: C.gear.filter(([id]) => isThrow(id)).map(([id, n]) => `${GN[id] || id}×${n}`).join('・'),
-      left, queued: !!p.deployAt, canGo: !(m.mode === 'conquest' && m.tickets[p.team] <= 0) && !(this._dpick && this.dsel == null),
-      msg: this._dpick && this.dsel == null ? this._dpickMsg() : p.deployAt && left > 0 ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
+      left, queued: !!p.deployAt, canGo: !(m.mode === 'conquest' && m.tickets[p.team] <= 0) && !(this._dpick && this.dsel == null) && !ng,
+      msg: this._dpick && this.dsel == null ? this._dpickMsg() : ng ? NO_SAFE : p.deployAt && left > 0 ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
     };
   }
   _visCache(a) {
@@ -3047,7 +3055,7 @@ export class Match {
     if (S.war) {
       // 上の帯: 味方の数字（チケット・点・キル）・拠点（持ち主の色。奪い合いは点滅。分隊の目標に印）・相手の数字。ドミネーション・TDM は残り時間と目標
       const p = this.p, my = p.team;
-      const oob = p.alive && (p.oob || 0) > 0 ? Math.max(0, OUT_LIMIT - Math.floor(p.oob)) : 0;
+      const oob = p.alive && (p.oob || 0) > 0 ? `${foeBase(S, my, p.x, p.z) ? '敵の本陣' : '範囲の外'} ${Math.max(0, OUT_LIMIT - Math.floor(p.oob))}` : '';
       const goal = m.sqGoal && m.sqGoal[my + ':' + p.squad];
       const fl = [...m.flags].sort((a, b) => a.id < b.id ? -1 : 1).map(f => `<i class="fl${f.owner < 0 ? '' : f.owner === my ? ' o0' : ' o1'}${f.contested || (f.owner >= 0 && Math.abs(f.prog) < 0.999) ? ' ct' : ''}${f.id === goal ? ' goal' : ''}">${f.id}</i>`).join('');
       const v = m.mode === 'conquest' ? m.tickets : m.score;
@@ -3055,7 +3063,7 @@ export class Match {
       const left = m.timeLimit ? Math.max(0, m.timeLimit - (S.t - m.startT) * S.dt) : 0;
       const mid = m.mode === 'conquest' ? fl : `${fl}<span class="wt">${fmtT(left)}<small>${m.mode === 'tdm' ? 'KILLS' : 'SCORE'} ${m.limit}</small></span>`;
       const key = t0 + '|' + t1 + '|' + fl + '|' + oob + '|' + Math.floor(left);
-      return { key, html: `<div class="wb${m.mode === 'conquest' ? '' : ' sc2'}"><b class="tk t0">${t0}</b>${mid}<b class="tk t1">${t1}</b>${oob ? `<span class="oob">範囲の外 ${oob}</span>` : ''}</div>` };
+      return { key, html: `<div class="wb${m.mode === 'conquest' ? '' : ' sc2'}"><b class="tk t0">${t0}</b>${mid}<b class="tk t1">${t1}</b>${oob ? `<span class="oob">${oob}</span>` : ''}</div>` };
     }
     if (S.pvp) {
       const p = this.p;
@@ -3098,6 +3106,7 @@ import { attackZones, OUT_GRACE, mapCams, CAM_YAW, CAM_PITCH } from '../engine/m
 import { netMixin } from './netgame.js';
 import { REQ, REQ_ORDER } from '../war/requests.js';
 import { glintPx, glintSize } from './glint.js';
+const NO_SAFE = '安全に出られる所がない'; // 出撃の画面: 敵から見えている・仕掛けや攻撃が近い（どれかは言わない）
 const REQ_TAG = { ammo: '弾薬', medic: '衛生兵', follow: '集合', guard: '守れ', thanks: '感謝' };
 netMixin(Match);
 function import_end(S) { endMission(S, S.m.softDone ? 'done' : 'abort', 'player', []); }
@@ -3108,7 +3117,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function nm(a) { return a ? (a.pid != null ? a.name : a.kind === 'sus' ? '容疑者' : a.kind === 'civ' ? '市民' : a.name) : '?'; }
 // 倒れた理由（武器・爆発・落下など）
 function killWpn(k, e) {
-  return e.kind === 'oob' ? '範囲の外' : k && k.mountW && (e.kind === 'bullet' || e.kind === 'head' || e.kind === 'blast') ? (WEAPONS[k.mountW] || {}).name || '機関銃' : e.kind === 'veh' ? 'はねた' : e.kind === 'vehboom' ? '車ごと撃破' : e.kind === 'melee' ? (k && k.inv && k.inv.mel && MELEE_W[k.inv.mel] ? MELEE_W[k.inv.mel].name : '近接') : e.kind === 'fall' ? '落下' : e.kind === 'fire' ? '火' : e.kind === 'blast' ? (k && k.inv && k.inv.long === 'rpg' && k.ws && k.ws.slot === 3 ? 'RPG-7' : '爆発') : k && curWeapon(k) ? WEAPONS[curWeapon(k).id].name : e.kind === 'bleed' ? '出血' : '';
+  return e.kind === 'oob' ? (e.part === 'base' ? '敵の本陣' : '範囲の外') : k && k.mountW && (e.kind === 'bullet' || e.kind === 'head' || e.kind === 'blast') ? (WEAPONS[k.mountW] || {}).name || '機関銃' : e.kind === 'veh' ? 'はねた' : e.kind === 'vehboom' ? '車ごと撃破' : e.kind === 'melee' ? (k && k.inv && k.inv.mel && MELEE_W[k.inv.mel] ? MELEE_W[k.inv.mel].name : '近接') : e.kind === 'fall' ? '落下' : e.kind === 'fire' ? '火' : e.kind === 'blast' ? (k && k.inv && k.inv.long === 'rpg' && k.ws && k.ws.slot === 3 ? 'RPG-7' : '爆発') : k && curWeapon(k) ? WEAPONS[curWeapon(k).id].name : e.kind === 'bleed' ? '出血' : '';
 }
 // 倒した物の名前と絵: 当たった弾・物（知らせの src）から決める。撃った後で持ち替えていても変わらない。分からなければ理由（killWpn）
 const BLAST_NAME = { rpg: 'RPG-7', bomb: '爆撃', crash: '墜落', veh: '車の爆発', carfire: '車の爆発', collapse: '倒壊', drop: '投下物資' };

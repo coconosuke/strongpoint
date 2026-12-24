@@ -6,8 +6,8 @@ import { SWIM, eyeUnder } from '../../src/engine/swim.js';
 import { VEH, FORD, vehToWorld } from '../../src/war/vehicles.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
-function game(size = 'small') {
-  const G = createGame({ map: 'riverbend', mode: 'war', size, seed: 3, bots: true, per: 2 }); step(G, {});
+function game(size = 'small', o = {}) {
+  const G = createGame({ map: 'riverbend', mode: 'war', size, seed: 3, bots: true, per: 2, ...o }); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   return G;
 }
@@ -133,7 +133,7 @@ test('泳いでいる間は倒れずに死ぬ（体力 0 のまま泳がない�
 
 // 12-11 14:45「透明壁は橋にあった」: 橋の上でも下の川の深さで測っていて、渡れる深さより深いので止まった
 test('橋: 車は橋の上を渡れる（下の川の深さで止まらない・浮かない・水が入らない）', () => {
-  const G = game('medium'), S = G.S, me = S.actors[0], w = G.w;
+  const G = game('medium', { rules: { guard: false } }), S = G.S, me = S.actors[0], w = G.w;
   const br = w.bridges[0], zc = (br.z0 + br.z1) / 2;
   for (const type of ['humvee', 'lav25', 'btr82']) {
     // だれも乗っていない車を使う（敵の車でも空なら乗れる）

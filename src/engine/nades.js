@@ -17,6 +17,7 @@ import { heightAt as warH } from '../war/world.js';
 import { rayAir, rayDrops, damageAir, damageDrop, blastAir, AIR_ROCKET, BOMB } from '../war/air.js';
 import { blastMines, MINE, TRIG } from './mines.js';
 import { rayVeh, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
+import { guarded, blockedHit, keepOut } from '../war/base.js';
 
 const _rc = { out: [], seenProp: new Set(), seenDoor: new Set() };
 
@@ -119,6 +120,8 @@ export function stepNades(S, w, dt, ev) {
       if (v) { vehToWorld(v, n.lp[0], n.lp[1], n.lp[2], _vw); n.x = _vw[0]; n.y = _vw[1]; n.z = _vw[2]; vehRot(v, n.ln[0], n.ln[1], n.ln[2], _vw); n.nx = _vw[0]; n.ny = _vw[1]; n.nz = _vw[2]; }
       else { n.onVeh = null; n.rest = false; n.stuck = false; n.vx = n.vz = 0; n.vy = 0; }
     }
+    // C4: 敵の本陣のまわり（war/base.js）では残らない。投げ込んだ物も、貼られたまま自分の本陣へ戻った車の物も消える
+    if (n.type === 'c4' && S.war && (n.rest || n.onVeh != null) && keepOut(S, n.team, n.x, n.z)) { S.nades.splice(i, 1); ev.push({ e: 'c4', id: n.by, k: 'gone', why: 'base' }); continue; }
     if (!n.rest) {
       n.vy -= 9.81 * dt;
       // 爆弾: 空気で少しだけ遅れる
@@ -139,6 +142,7 @@ export function stepNades(S, w, dt, ev) {
           n.x += dx * t; n.y += dy * t; n.z += dz * t;
           if (n.impact) { n.t = n.fuse; }
           // C4: 当たった面に貼りつく（面の向きを覚える。描く時に向きをそろえる）。車なら車の上の場所を覚えて、いっしょに動く
+          else if (n.sticky && hv && hv.v.prot && hv.v.team !== n.team) { n.vx = n.vz = 0; n.vy = Math.min(0, n.vy); n.x -= dx * 0.1; n.z -= dz * 0.1; } // 守られている敵の車（war/base.js）には貼り付かず、下へ落ちる
           else if (n.sticky) {
             n.x -= dx * 0.02; n.y -= dy * 0.02; n.z -= dz * 0.02; n.vx = n.vy = n.vz = 0; n.rest = true; n.stuck = true; n.nx = h.nx || 0; n.ny = h.ny ?? 1; n.nz = h.nz || 0;
             if (hv) { n.onVeh = hv.v.id; n.lp = toLocal(hv.v, n.x, n.y, n.z, [0, 0, 0]); n.ln = dirToLocal(hv.v, n.nx, n.ny, n.nz, [0, 0, 0]); }
@@ -293,6 +297,8 @@ export function stepBlasts(S, w, dt, ev) {
       // 車の中の人は車が守る（車が壊れれば中の人も助からない）
       if (a.veh && covered(S, a)) continue;
       const d = Math.hypot(a.x - b.x, a.y + 0.9 - b.y, a.z - b.z);
+      // 出撃した直後で守られている人には、傷も怯みも入らない（war/base.js）
+      if (guarded(S, a, by, 'blast')) { if (d < b.r) blockedHit(S, a, by, ev); continue; }
       // 爆風（大きな爆発。12-04 16:08）: 傷の届く外でも、shock までは怯んで耳が遠くなり、押さえつけられる（傷はない。見えない所は半分）
       if (d > b.r) { if (b.shock && d < b.shock && !(S.war && by && a.team === by.team && a.id !== by.id)) { const q = (1 - (d - b.r) / (b.shock - b.r)) * (los(w, b.x, b.y + 0.3, b.z, a.x, a.y + 1.4, a.z, S.doors) ? 1 : 0.5); a.stun = Math.max(a.stun, 0.6 * q); a.deaf = Math.max(a.deaf, 1 + 3 * q); a.supp = Math.max(a.supp || 0, q); ev.push({ e: 'shock', id: a.id, k: q }); } continue; }
       // クレイモア: 前の扇の中だけ

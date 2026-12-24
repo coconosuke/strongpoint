@@ -25,6 +25,7 @@ import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
 import { VEH, vehById, seatOf, toLocal, vehToWorld } from './vehicles.js';
+import { foeBase, zoneOf, held, keepOut } from './base.js';
 
 export const SQUAD = 8; // 分隊の人数
 const SCAN_EVERY = 6;             // 見回す間隔（ステップ）
@@ -114,7 +115,7 @@ export function command(S, w) {
           const mx = cx + dx * 0.55, mz = cz + dz * 0.55;
           if ((mx + px - frontC.x) ** 2 + (mz + pz - frontC.z) ** 2 < (mx - px - frontC.x) ** 2 + (mz - pz - frontC.z) ** 2) { px = -px; pz = -pz; }
           const off = Math.min(90, Math.max(40, L * 0.35)), R = m.rect;
-          const x = Math.max(R[0] + 15, Math.min(R[2] - 15, mx + px * off)), z = Math.max(R[1] + 15, Math.min(R[3] - 15, mz + pz * off));
+          const [x, z] = outOfBase(S, t, Math.max(R[0] + 15, Math.min(R[2] - 15, mx + px * off)), Math.max(R[1] + 15, Math.min(R[3] - 15, mz + pz * off)));
           m.sqGoal[key] = { id: 'wp' + key + ':' + tg.id, x, z, r: 14, via: tg.id, until: S.t + SEC(S, 90) };
           continue;
         }
@@ -124,6 +125,14 @@ export function command(S, w) {
   }
 }
 
+// 敵の本陣（base.js）の中の点を、その 25m 外へ出す。まっすぐ外が戦場の外なら、戦場の中へ向くまで回す
+export function outOfBase(S, team, x, z) {
+  if (!foeBase(S, team, x, z, 25)) return [x, z];
+  const h = S.m.hq[1 - team], own = S.m.hq[team], R = zoneOf(S).r + 25, r = S.m.rect, home = Math.atan2(own[0] - h[0], own[1] - h[1]);
+  const a0 = Math.hypot(x - h[0], z - h[1]) < 1 ? home : Math.atan2(x - h[0], z - h[1]), turn = Math.sin(home - a0) >= 0 ? 1 : -1;
+  for (let k = 0; k <= 12; k++) { const a = a0 + turn * k * Math.PI / 12, X = h[0] + Math.sin(a) * R, Z = h[1] + Math.cos(a) * R; if (X > r[0] + 10 && X < r[2] - 10 && Z > r[1] + 10 && Z < r[3] - 10) return [X, Z]; }
+  return [h[0] + Math.sin(home) * R, h[1] + Math.cos(home) * R];
+}
 // TDM: 組ごとに、いちばん近い敵のあたり（少しずらす）へ。着いたか 10 秒で選び直す
 function commandTdm(S) {
   const m = S.m, R = m.rect;
@@ -146,19 +155,14 @@ function commandTdm(S) {
 }
 
 // 出撃する場所（ボット。コンクエストだけ）: 分隊の目標に一番近い、自分の持っている拠点（敵が近くにいない）。なければ本陣
-export function botSpawnPoint(S, a) {
+export function botSpawnPoint(S, a) { const L = botSpawnList(S, a); return L.length ? { flag: L[0] } : null; }
+// 出たい順（分隊の目標に近い順。本陣より近い物だけ）。先の物が安全でなければ次へ（modes/war.js）
+export function botSpawnList(S, a) {
   const m = S.m;
-  if (m.mode !== 'conquest') return null;
-  const goal = m.sqGoal && flagById(S, m.sqGoal[a.team + ':' + a.squad]);
-  let best = null, bd = 1e9;
-  for (const f of m.flags) {
-    if (f.owner !== a.team || f.contested) continue;
-    const d = goal ? Math.hypot(f.x - goal.x, f.z - goal.z) : 0;
-    if (d < bd) { bd = d; best = f; }
-  }
-  const [hx, hz] = m.hq[a.team];
-  if (best && goal && bd < Math.hypot(hx - goal.x, hz - goal.z)) return { flag: best.id };
-  return null;
+  if (m.mode !== 'conquest') return [];
+  const goal = m.sqGoal && flagById(S, m.sqGoal[a.team + ':' + a.squad]); if (!goal) return [];
+  const [hx, hz] = m.hq[a.team], d0 = Math.hypot(hx - goal.x, hz - goal.z), dOf = (f) => Math.hypot(f.x - goal.x, f.z - goal.z);
+  return m.flags.filter(f => f.owner === a.team && !f.contested && dOf(f) < d0).sort((p, q) => dOf(p) - dOf(q)).map(f => f.id);
 }
 
 // ---- 遮蔽物の表（道の格子と同じ 2m のマス）: マスの中の一番高い物の、地面からの高さ（0.1m 単位）と、茂み
@@ -308,12 +312,15 @@ function think(S, w, a, dt, ctx) {
     }
     return inp;
   }
+  // 敵の本陣に入りかけた・入った: まっすぐ外へ走って出る（人と同じ 10 秒の決まり。base.js）
+  if (foeBase(S, a.team, a.x, a.z, 4)) { const [x, z] = outOfBase(S, a.team, a.x, a.z); moveToPoint(S, w, a, inp, [x, z, a.y], ctx, sk, dt, { sprint: true, face: true }); return inp; }
   // 地雷を置いた: 銃へ戻す
   if (ai.mineBack && S.t >= ai.mineBack) { ai.mineBack = 0; pushAct(inp, { a: 'switch', slot: 0 }); }
   // RPG を持ったまま（撃ち終えた・敵を見失った）: 銃へ戻す
   if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
-  // 見回す（交代で）
-  if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+  // 見回す（交代で）。本陣で守られている間は撃てない（base.js）ので、敵を狙わずに外へ向かう
+  if (held(S, a)) { ai.tgt = null; ai.tgtId = null; ai.tgtPos = null; ai.wantCover = false; }
+  else if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
   if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || (isBox(a.ws.gear) && !noAmmo(a, S.byId[ai.tgt]))) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
@@ -435,7 +442,8 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   }
   const cmg = !!(s.cmdr && VEH[v.type].cmg); // 戦車の車長は上の機関銃で撃つ
   if (!s.gun && !s.fire && !cmg) return inp;
-  // 撃つ: 見回して敵を見つけ、狙えたら撃つ（銃座は 350m まで）
+  // 撃つ: 見回して敵を見つけ、狙えたら撃つ（銃座は 350m まで）。本陣で守られている間は撃てない（base.js）
+  if (held(S, a)) { ai.tgt = null; inp.yaw = a.yaw; inp.pitch = a.pitch * 0.95; return inp; }
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
   if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 3))) { ai.tgt = null; tgt = null; }
@@ -797,7 +805,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       const ux = (goalF.x - a.x) / dg, uz = (goalF.z - a.z) / dg, side = r < 0.33 ? -1 : 1, off = 25 + 40 * hrand(S.seed, pair, 82);
       const t = 0.55 + 0.2 * hrand(S.seed, pair, 83);
       via = [a.x + ux * dg * t - uz * side * off, a.z + uz * dg * t + ux * side * off];
-      const R = S.m.rect; via[0] = Math.max(R[0] + 10, Math.min(R[2] - 10, via[0])); via[1] = Math.max(R[1] + 10, Math.min(R[3] - 10, via[1]));
+      const R = S.m.rect; via[0] = Math.max(R[0] + 10, Math.min(R[2] - 10, via[0])); via[1] = Math.max(R[1] + 10, Math.min(R[3] - 10, via[1])); { const q = outOfBase(S, a.team, via[0], via[1]); via[0] = q[0]; via[1] = q[1]; }
     }
     // 町の中を通る時は、ときどき途中の建物の中（2 階・屋上も）を通り抜ける（11-27 16:51「普段から自然に出入りして建物や屋上を使う」）
     if (!via && dg > 40 && hrand(S.seed + a.id, pair, 84) < 0.3) via = bldVia(S, w, a, ctx, a.x + (goalF.x - a.x) * 0.5, a.z + (goalF.z - a.z) * 0.5, pair);
@@ -829,6 +837,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
 function placeMineAt(S, a, inp, lx, lz, sk, dt) {
   const ai = a.ai, g = a.inv.gear.find(x => (x.id === 'clay' || x.id === 'apmine') && x.n > 0);
   if (!g) { ai.mineAt = ai.hold.until; return false; }
+  if (keepOut(S, a.team, a.x, a.z)) { ai.mineAt = ai.hold.until; return false; } // 敵の本陣のまわりには置けない
   const want = yawTo(lx - a.x, lz - a.z);
   inp.yaw = turnToward(a.yaw, want, sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; inp.mx = 0; inp.mz = 0; inp.stance = 1;
   if (a.ws.slot !== 2 || a.ws.gear !== g.id) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'gear', id: g.id }); } return true; }
@@ -1354,6 +1363,8 @@ function scan(S, w, a, ctx, sk) {
   for (const b of foes) {
     const d = Math.hypot(b.x - a.x, b.z - a.z);
     if (d > maxD) continue;
+    // 出撃した直後で守られている人（base.js）は狙わない。見つけている時間もためない（保護が切れる瞬間を待ち構えない）
+    if (b.spawnProt > 0 || (b.veh && (vehById(S, b.veh.id) || {}).prot)) { if (ai.seen) delete ai.seen[b.id]; if (ai.tgt === b.id) ai.tgt = null; continue; }
     cand.push([d, b]);
   }
   cand.sort((p, q) => p[0] - q[0]);

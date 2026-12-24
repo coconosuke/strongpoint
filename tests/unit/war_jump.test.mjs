@@ -57,7 +57,7 @@ test('跳ぶ: 走って跳ぶと勢いのまま前へ進み、宙では照準が
 });
 
 test('反動の押さえ: 下へ引いた分（inp.rc 度）は反動の分から引き、0 より下にはしない', () => {
-  const G = game(), a = G.S.actors[0];
+  const G = game({ rules: { guard: false } }), a = G.S.actors[0];
   for (let i = 0; i < 30; i++) step(G, inp(a, { ads: true }));
   for (let i = 0; i < 6; i++) step(G, inp(a, { ads: true, fire: true }));
   const rp = a.ws.rp;

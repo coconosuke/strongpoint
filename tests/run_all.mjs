@@ -895,6 +895,8 @@ try {
     const p0 = await page.evaluate(() => { const p = window.__app.game.p; return { x: p.x, z: p.z, sh: p.stats.sh }; });
     await page.keyboard.down('KeyW'); await page.waitForTimeout(2500); await page.keyboard.up('KeyW');
     const fb = await center('#hud .hb[data-btn="fire"]');
+    // 本陣で守られている間は撃てない（作業6.9）。一度区域を出て戻った人と同じ、保護の終わった状態で撃つ
+    await page.evaluate(() => { const p = window.__app.game.p; p.hqProt = 0; p.spawnProt = 0; });
     await touch('touchStart', [{ x: fb.x, y: fb.y, id: 7 }]); await page.waitForTimeout(800); await touch('touchEnd', []); await page.waitForTimeout(300);
     const p1 = await page.evaluate(() => { const p = window.__app.game.p; return { x: p.x, z: p.z, sh: p.stats.sh }; });
     await rec('大規模戦', '歩いて撃てる', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3 && p1.sh > p0.sh, `移動 ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)}m・射撃 ${p1.sh - p0.sh}`);
