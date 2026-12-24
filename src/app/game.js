@@ -2083,7 +2083,7 @@ export class Match {
       const sv = p.veh ? seatView(S, p) : null; this._wasVeh = !!p.veh;
       if (st.fpBody !== false && !p.down && !(p.st > 1.5 && !p.veh)) {
         this.av.hidden.delete(p.id);
-        this.av.self = sv === 'third' ? { id: p.id, hide: FB_HEAD, noGun: true } : p.veh ? { id: p.id, hide: FB_ARMS, noGun: true }
+        this.av.self = sv === 'third' ? { id: p.id, hide: FB_HEAD, noGun: true, noRadio: true } : p.veh ? { id: p.id, hide: FB_ARMS, noGun: true }
           : { id: p.id, hide: FB_UP, noGun: true, cam: [cam.x, cam.y, cam.z], back: 0.2, up: -0.3 };
       } else if (!this.av.hidden.has(p.id)) this.av.hidden.add(p.id);
     } else if (S.war && p.deployed && this.cam) { // 死んだ後（試合の始めの、まだ出撃していない間は下）

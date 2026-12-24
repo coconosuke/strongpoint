@@ -14,7 +14,7 @@ fs.mkdirSync(root, {recursive:true});
 const dir = fs.mkdtempSync(path.join(root,'engine-'));
 console.log(dir);
 const report = { VERSION, COMPAT, seed:7, damage:[], network:[], meshes:[], invalid:{}, errors:[] };
-const make = wmode => createGame({ map:wmode==='range'?'range':'riverbend', mode:'war', wmode, size:'small', seed:7, per:2 });
+const make = wmode => createGame({ map:wmode==='range'?'range':'riverbend', mode:'war', wmode, size:'small', seed:7, per:2, rules:{guard:false} }); // 本陣で守られている間は傷つかない（0.1.143から）ので、傷つき方を調べるここでは保護を切る
 const kinds = ['bullet','head','blast','drown','fall','melee','veh','crush','fire','stinger','crash'];
 for (const mode of ['conquest','domination','tdm','range']) {
   const G=make(mode), S=G.S;

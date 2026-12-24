@@ -27,7 +27,7 @@ const self = fileURLToPath(import.meta.url), SIZE = { 64: 'medium', 128: 'large'
 const q = (L, k) => { if (!L.length) return NaN; const a = Float64Array.from(L).sort(); return a[Math.min(a.length - 1, Math.floor(a.length * k))]; }, avg = (L) => L.length ? L.reduce((a, b) => a + b, 0) / L.length : NaN, n2 = (v) => Math.round(v * 100) / 100;
 
 // 参加する時の状態（120 秒の時点）を作って、ファイルに置く
-function prepare(n) {
+export function prepare(n) {
   const file = path.join(os.tmpdir(), `stage4-sync-${VERSION}-${n}.json`); if (fs.existsSync(file)) return file;
   const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: SIZE[n], seed: 7, roster: [{ pid: 0, name: 'P', team: 0, cls: 'assault' }] }), p = G.S.actors.find(a => a.pid === 0);
   while (G.S.t < JOIN) step(G, !p.alive && G.S.t === JOIN - 900 ? { [p.id]: { mx: 0, mz: 0, yaw: 0, pitch: 0, act: [{ a: 'warDeploy', at: 'hq', cls: 'assault' }] } } : {});

@@ -104,7 +104,10 @@ function observe() {
       }
       if (required.points?.textContent !== String(g._squadPoints()) || h.btn.call.textContent.trim()) fail('points');
       if (required.hp?.textContent !== String(Math.max(0, Math.round(p.hp))) || !required.ammo?.textContent.trim() ||
-          !required.mode?.textContent.trim() || !required.score?.textContent.trim()) fail('value');
+          !required.mode?.textContent.trim() || !required.score?.textContent.trim()) {
+        fail('value');
+        (r.values ??= []).length < 20 && r.values.push([p.hp, required.hp?.textContent, required.ammo?.textContent, required.mode?.textContent, p.bleed || 0, p.ws.st]);
+      }
     }
     return ret;
   };
@@ -223,6 +226,8 @@ try {
   await tapAt(await center('#hud .dps-go'), 76);
   await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready' &&
     document.querySelector('#hud [data-btn="call"]').offsetWidth > 0, null, { timeout: 90000 });
+  // 準備: 本陣で守られている間は撃てない（0.1.143から）ので、始めの1回だけ保護を切る。観測の20分のあいだに試合が終わらないよう、チケットを足す
+  await page.evaluate(() => { const { p, S } = window.__app.game; p.hqProt = 0; p.spawnProt = 0; S.m.tickets = [9000, 9000]; });
   await page.evaluate(observe);
   const checkpoint = async () => {
     const r = report.live = await page.evaluate(() => window.t26);

@@ -33,7 +33,7 @@ export class ActorView {
     this.items = [];
     this.hidden = new Set(); // 一人称で自分は描かない
     this.leads = new Set(); // 今の分隊長の番号（war/squad.js。prepare で毎こま写す）
-    // 一人称で見える自分の体（12-04 03:43「歩兵の時の自分の体がみえる仕様」）: { id, hide: 隠す骨の番号, cam: 目の位置, back, up, noGun }。
+    // 一人称で見える自分の体（12-04 03:43「歩兵の時の自分の体がみえる仕様」）: { id, hide: 隠す骨の番号, cam: 目の位置, back, up, noGun, noRadio: 分隊長の無線機を外す }。
     //  頭（と首）は目の中に入るので消す。手と銃は一人称の腕（viewmodel）が描くので、歩兵の時は腕も消す。
     //  歩兵: 下を狙うと体は前へ曲がり目が 0.5m ほど前へ出るので、見える体は上下の向きを up までにして（背すじが立つ）、
     //  腰が目の back m 後ろに来るよう前後にずらす（下を見ると、ベルト・足・つま先が見える）。胸から上は消す（目が胸の中に入るので）
@@ -52,7 +52,8 @@ export class ActorView {
   }
   look(a) {
     let L = this.looks.get(a.id);
-    const lead = a.asLead ?? this.leads.has(a.id); // asLead: 出撃の画面の見本の人（分隊に入っていない）
+    // asLead: 出撃の画面の見本の人（分隊に入っていない）。バギーを自分の目で運転する時の自分の体は、無線機を外す（前かがみで見下ろすと、アンテナが目の前を横切る）
+    const lead = a.asLead ?? (this.leads.has(a.id) && !(this.self && this.self.id === a.id && this.self.noRadio));
     if (L && L.v === a._lookV && L.cls === a.warCls && L.lead === lead) return L;
     const ar = a.armor || {};
     const kind = a.kind === 'bot' ? 'sus' : a.kind;

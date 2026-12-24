@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { INIT, ROOT, launch, openPage, waitTitle } from './lib/browser.mjs';
 import { WAR_PX } from '../src/ui/warplan.js';
+import { parkInPage } from './lib/park.mjs';
 
 const SIZES = [
   { id: 'iphone14-横', w: 844, h: 390, insets: { l: 47, r: 47, b: 21 }, orient: 90 },
@@ -35,7 +36,7 @@ function mapTest({ size, unit, variant = 'base' }) {
   window.__testOrient = size.orient;
   app.stage.layout();
   const d = g._warDeployData(), q = h.dps, c = q.cv.getContext('2d');
-  if (variant==='selected') d.sel=d.opts.find(o=>o.veh).id;
+  if (variant==='selected') d.sel=d.opts.find(o=>o.veh&&!o.gar).id; // 地図に印の出る、味方の車の空き席
   if (variant==='none') d.opts=d.opts.filter(o=>!o.veh);
   if (variant==='fromLoadout') {
     h.deploy({...d,lo:true});
@@ -90,6 +91,7 @@ try {
   // 暗転開始直後の透明なフレームで停止すると、撮影中に覆いが不透明になる。
   await page.waitForFunction(() => window.__app.game.intro <= 0 &&
     +getComputedStyle(document.querySelector('#fade')).opacity === 0, null, {timeout:180000});
+  await parkInPage(page, 'car', true); // 試合の始めに車はない（0.1.144から）ので、味方が運転する車を1台、出撃の画面と同じ仕組みで出す
   await page.evaluate(async () => { window.__app.freeze=true; await document.fonts.ready; });
   for (const size of SIZES) {
     await page.setViewportSize({ width:size.w,height:size.h });
