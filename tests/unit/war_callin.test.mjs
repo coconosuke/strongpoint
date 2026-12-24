@@ -1,6 +1,7 @@
 // 分隊長の要請
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
 import { heightAt } from '../../src/war/world.js';
 import { CALLIN, callinOK, buildSpec, blastBuilt } from '../../src/war/callin.js';
 import { spawnAir } from '../../src/war/air.js';
@@ -8,7 +9,7 @@ import { restoreWorld } from '../../src/war/destruct.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function setup(mode = 'conquest', size = 'small', o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', wmode: mode, size, seed: 3, bots: true, per: 2, ...o }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', wmode: mode, size, seed: 3, bots: true, per: 2, ...o })); step(G, {});
   const S = G.S, me = S.actors[0];
   S.actors.forEach((b, i) => { if (b !== me) { b.ai = null; b.alive = false; b.dead = true; b.x = -500; if (b.pid == null) b.pid = 100 + i; } });
   me.sqIdx = 0;

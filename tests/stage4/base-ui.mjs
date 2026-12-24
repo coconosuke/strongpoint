@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { suite } from './lib.mjs';
 import { launch, openPage, waitTitle, touchControls, INIT, ROOT } from '../lib/browser.mjs';
+import { parkInPage } from '../lib/park.mjs';
 
 const FOE = { medium: 130, large: 150 };
 
@@ -41,8 +42,8 @@ export default async function () {
       check(`${T}: 本陣で出ると体力の枠が白く光り、撃つボタンと近接が薄い。押しても撃てず、枠がまたたく。文字も大きさも変わらない`, a.on && a.sh !== 'none' && a.hq === 1 && da[0] < 0.5 && da[1] < 0.5 && da[2] === db[2] && pa.shots === 0 && pa.locked === 1 && pa.flash === 'guardPulse' && a.w === b.w && a.hh === b.hh && a.txt === b.txt, { a: [a.on, a.txt], da, pa });
       check(`${T}: 区域を出ると光が消え、ボタンが戻って撃てる。本陣へ戻っても光らず、撃てる`, !b.on && b.prot === 0 && db.every(v => v > 0.8) && pb.shots > 0 && !c.on && pc.shots > 0, { b: [b.on, b.prot], db, pb, c: c.on, pc });
 
-      // 3. 乗り物の札
-      const veh = await page.evaluate(() => { const g = window.__app.game, S = g.S, p = g.p, v = S.veh.find(q => q.team === 0 && q.type === 'humvee'); p.x = v.x + 1.9; p.z = v.z; window.__run(2); g.acts.push({ a: 'vehIn', id: v.id }); window.__run(90); const s = () => { g._hud(0); const e = document.querySelector('#hud .hud-veh'); return { on: e.classList.contains('on'), gd: e.classList.contains('guard'), sh: getComputedStyle(e.querySelector('.bar')).boxShadow, txt: e.innerText.replace(/\s+/g, ' ') }; }; const A = s(); return { in: !!p.veh, A, id: v.id }; });
+      // 3. 乗り物の札（車は、出撃の画面と同じ仕組みで出しておく）
+      await parkInPage(page, 'car'); const veh = await page.evaluate(() => { const g = window.__app.game, S = g.S, p = g.p, v = S.veh.find(q => q.team === 0 && q.type === 'humvee'); p.x = v.x + 1.9; p.z = v.z; window.__run(2); g.acts.push({ a: 'vehIn', id: v.id }); window.__run(90); const s = () => { g._hud(0); const e = document.querySelector('#hud .hud-veh'); return { on: e.classList.contains('on'), gd: e.classList.contains('guard'), sh: getComputedStyle(e.querySelector('.bar')).boxShadow, txt: e.innerText.replace(/\s+/g, ' ') }; }; const A = s(); return { in: !!p.veh, A, id: v.id }; });
       await shot('3-守られた車'); const veh2 = await page.evaluate((id) => { const g = window.__app.game, S = g.S, v = S.veh.find(q => q.id === id); v.prot = 0; window.__run(40); g._hud(0); const e = document.querySelector('#hud .hud-veh'), o = { gd: e.classList.contains('guard'), txt: e.innerText.replace(/\s+/g, ' ') }; g.acts.push({ a: 'vehOut' }); window.__run(60); return o; }, veh.id);
       check(`${T}: 守られている車では、車の体力の枠が光り、終わると消える`, veh.in && veh.A.on && veh.A.gd && veh.A.sh !== 'none' && !veh2.gd && veh.A.txt === veh2.txt, { veh, veh2 });
 

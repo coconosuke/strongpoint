@@ -4,6 +4,7 @@ import path from 'node:path';
 import { INIT, ROOT, launch, openPage, touchControls, waitTitle } from './lib/browser.mjs';
 import { environment } from './lib/report.mjs';
 import { ICONS } from '../src/ui/hudlayout.js';
+import { parkInPage } from './lib/park.mjs';
 
 const sizes = [
   [844, 390, { l: 47, r: 47, b: 21 }, 90], [390, 844, { t: 47, b: 34 }, 0],
@@ -206,6 +207,7 @@ try {
   await tapAt(await center('#hud .dps-go'), 76);
   await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready' &&
     document.querySelector('#hud [data-btn="call"]').offsetWidth > 0, null, { timeout: 90000 });
+  await parkInPage(page, 'car'); await parkInPage(page, 'quad'); // 修理の対象を 2 台使う
   // 状態の注入とHUD更新の間に通常の試合のステップを入れない。
   await page.evaluate(() => { window.__app.game.frame = () => {}; return document.fonts.ready.then(() => true); });
   for (const size of sizes) {

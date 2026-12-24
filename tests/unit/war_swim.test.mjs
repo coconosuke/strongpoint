@@ -1,13 +1,14 @@
 // 泳ぐ・潜る・酸素・車と水（12-11 05:19・05:22）
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
 import { heightAt } from '../../src/war/world.js';
 import { SWIM, eyeUnder } from '../../src/engine/swim.js';
 import { VEH, FORD, vehToWorld } from '../../src/war/vehicles.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function game(size = 'small', o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', size, seed: 3, bots: true, per: 2, ...o }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size, seed: 3, bots: true, per: 2, ...o })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   return G;
 }
@@ -114,9 +115,14 @@ test('濡れ: 川を歩くと足もとから濡れ、泳ぐと全身が濡れる
   run(G, 20, () => ({}));
   ok(v.wetH > 0.3 && v.wetK === 1, `車が濡れる（${(v.wetH || 0).toFixed(2)}m）`);
   Object.assign(v, { x: w.riverX(zf) + 40, z: zf }); v.y = heightAt(w, v.x, v.z);
+  // 空の車は 90 秒で消えるので、25m 離れた所に人を立たせておく（車には触れない）
+  Object.assign(me, { x: v.x + 25, z: v.z, y: heightAt(w, v.x + 25, v.z), vx: 0, vz: 0, vy: 0 });
+  const gap = () => Math.hypot(me.x - v.x, me.z - v.z);
+  ok(gap() > 20 && !me.veh, `人は車に触れていない（${gap().toFixed(1)}m）`);
   run(G, 60 * 50, () => ({}));
   ok(v.wetK > 0 && v.wetK < 0.6, `乾いていく ${v.wetK.toFixed(2)}`);
   run(G, 60 * 45, () => ({}));
+  ok(gap() > 20 && !me.veh && v.seats.every(q => q == null), `最後まで触れていない（${gap().toFixed(1)}m）`);
   eq(v.wetK, 0, '乾いた');
 });
 

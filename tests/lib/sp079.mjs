@@ -1,3 +1,4 @@
+import { parkInPage } from './park.mjs';
 // SP-079 は実時間の描画速度に依存させず、物理の 2.2 秒以内の変位を測る。
 // 低速描画時は1フレームに最大4ステップ進む。期限をまたいだ場合は直前の計測を使う。
 // 期限を越えたフレームの値は、どちらの期限にも遡って使わない。
@@ -48,6 +49,7 @@ async function drive(page, near, timing) {
 
 export async function runSP079({ page, center, tapAt, shot, rec }) {
   const timing = {};
+  await parkInPage(page, 'car'); // 試合の始めに車はないので、出撃の画面と同じ仕組みで出す（第4段階 作業6.10）
   const name = '乗り物: 車のそばで「乗る」→ 運転席・乗り物の HUD（降りるの場所が歩兵と別・撃つボタンを隠す・車の様子・席の一覧）→ W で進む → 席の一覧で助手席へ → 降りる';
   try {
     const near = await page.evaluate(() => { const g = window.__app.game, p = g.p, v = g.S.veh.find(q => q.team === p.team && q.type !== 'quad'); p.x = v.x + Math.cos(v.yaw) * 2; p.z = v.z - Math.sin(v.yaw) * 2; p.y = v.y + 0.1; return { id: v.id, x: v.x, z: v.z }; });

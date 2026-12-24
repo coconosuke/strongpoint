@@ -2,11 +2,13 @@
 //  置き場・乗る・運転（加速・曲がる・ブレーキ・壁）・席・降りる・弾と爆発・壊れて出直し・はねる・座った体
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
+import { kindView, slotState } from '../../src/war/garage.js';
 import { vehSpawnOK, canSpawnOn } from '../../src/engine/modes/war.js';
 import { placeAmmo } from '../../src/engine/ammobox.js';
 import { throwNade } from '../../src/engine/nades.js';
 import { M } from '../../src/engine/data/materials.js';
-import { VEH, VDMG, MOUNTS, SHELL, MAIN, ARMOR, vehFits, vehById, rayVeh, bulletVeh, covered, seatView, ABANDON_T, GLASS, vehToWorld, armorK, glassHit, BAR, wheelOf, WHEEL_TURN, crash, vehExit, glassDmgOf, winUV, RIDER } from '../../src/war/vehicles.js';
+import { VEH, VDMG, MOUNTS, SHELL, MAIN, ARMOR, vehFits, vehById, rayVeh, bulletVeh, covered, seatView, ABANDON_T, GLASS, BASE_IDLE, takeVeh, vehToWorld, armorK, glassHit, BAR, wheelOf, WHEEL_TURN, crash, vehExit, glassDmgOf, winUV, RIDER } from '../../src/war/vehicles.js';
 import { warGun } from '../../src/war/guns.js';
 import { heightAt } from '../../src/war/world.js';
 import { restoreWorld } from '../../src/war/destruct.js';
@@ -17,7 +19,7 @@ import { poseInput, eyeOf } from '../../src/engine/combat.js';
 const DEG = 180 / Math.PI;
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function game(o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3, ...o }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3, ...o })); step(G, {});
   // ボットも入力で動かす（ai を外し、人として入力を渡す）
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   return G;
@@ -26,10 +28,13 @@ const side = (v, d) => [v.x + Math.cos(v.yaw) * d, v.z - Math.sin(v.yaw) * d]; /
 function putBy(G, a, v, d = 1.9) { const [x, z] = side(v, d); a.x = x; a.z = z; a.y = heightAt(G.w, x, z); a.vx = a.vz = 0; }
 const run = (G, n, inp) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...step(G, inp())); return ev; };
 
-test('置き場: コンクエストの本陣の後ろ。車は道の上（小 1・中 2（機関銃 1）・大 3（機関銃 1））、バギーは路肩（小 1・中 2・大 2）。戦場の向き・平ら・めり込まない。ドミネーション・TDM はなし', () => {
+test('置き場（12-24 から枠）: 始まった時は 0 台で、枠の数が 小 2・中 6・大 7。全部の枠を出すと、コンクエストの本陣の後ろ。車は道の上（小 1・中 2（機関銃 1）・大 3（機関銃 1））、バギーは路肩（小 1・中 2・大 2）。戦場の向き・平ら・めり込まない。ドミネーション・TDM はなし', () => {
   const want = { small: { car: 1, armed: 0, apc: 0, tank: 0, quad: 1 }, medium: { car: 1, armed: 1, apc: 1, tank: 1, quad: 2 }, large: { car: 2, armed: 1, apc: 1, tank: 1, quad: 2 } };
   for (const size of ['small', 'medium', 'large']) {
     const G = createGame({ map: 'riverbend', mode: 'war', size, seed: 3, bots: false }); const S = G.S;
+    eq(S.veh.length, 0, `${size}: 始まった時は 0 台`);
+    for (let t = 0; t < 2; t++) for (const [k, n] of Object.entries(want[size])) eq(S.m.gar[t].filter(g => g.k === k).length, n, `${size} チーム${t} の枠 ${k}`);
+    park(G);
     for (let t = 0; t < 2; t++) {
       const L = S.veh.filter(v => v.team === t);
       const car = t === 0 ? 'humvee' : 'tigr', armed = t === 0 ? 'humvee_m2' : 'tigr_mg';
@@ -172,7 +177,7 @@ test('弾: 車の中の人は車体と防弾ガラスで守られる（車が少
   ok(rayVeh(S, foe.x, foe.y + 1.55, foe.z, 0, -1, 0, 3) == null, '（下向きの線は当たらない）');
 });
 
-test('爆発: RPG（車体の真上で 620）2 発で壊れる。中の人も助からない（車ごと撃破）。残骸は燃えて 25 秒で消え、3 分後に本陣で出直す', () => {
+test('爆発: RPG（車体の真上で 620）2 発で壊れる。中の人も助からない（車ごと撃破）。残骸は燃えて 25 秒で消える。待ち時間の間は選べず、過ぎると選べる。だれも選ばなければ現れず、選んで出撃すると本陣の置き場に新しい車で出る', () => {
   const G = game({ rules: { guard: false } }), S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team), v = S.veh.find(q => q.team === me.team);
   putBy(G, me, v); step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn' }] }) });
   const home = { ...v.home }, id = v.id;
@@ -188,10 +193,15 @@ test('爆発: RPG（車体の真上で 620）2 発で壊れる。中の人も助
   ok(!me.veh, '席から外れる');
   run(G, Math.round(26 / S.dt), () => ({}));
   ok(!vehById(S, id), '残骸は消えた');
-  ok(!S.veh.some(q => q.team === me.team && q.type === v.type), 'まだ出直していない');
+  const there = () => S.veh.some(q => q.team === me.team && q.type === v.type), view = () => kindView(S, me.team, 'car'), go = () => ({ [me.id]: idle(me, { act: [{ a: 'warDeploy', at: 'gar:car' }] }) });
+  ok(!there() && view().n === 0 && Math.abs(view().wait - (VEH[v.type].respawn - 26)) <= 1, `待っている間は選べない（あと ${view().wait} 秒）`);
+  { const e2 = step(G, go()); step(G, {}); ok(e2.concat(step(G, {})).some(e => e.e === 'deployCancel' && e.why === 'veh') || !me.deployAt, '待っている枠では出撃できない'); ok(!me.alive && !there(), '出ていない'); }
   run(G, Math.round((VEH[v.type].respawn - 26 + 1) / S.dt), () => ({}));
+  ok(!there() && view().n === 1, 'だれも選ばなければ、待ち時間が過ぎても現れない（選べるだけ）');
+  step(G, go()); run(G, 10, () => ({}));
   const nv = S.veh.find(q => q.team === me.team && q.type === v.type);
-  ok(nv && Math.hypot(nv.x - home.x, nv.z - home.z) < 0.5 && nv.hp === nv.hp0, '3 分後に本陣で新しい車');
+  ok(me.alive && me.veh && nv && me.veh.id === nv.id && me.veh.seat === 0, '選んで出撃すると、運転席に乗って出る');
+  ok(Math.hypot(nv.x - home.x, nv.z - home.z) < 0.5 && nv.hp === nv.hp0, '本陣の置き場に、傷のない新しい車');
   ok(VDMG.rpg * 2 >= VEH.humvee.hp && VDMG.rpg < VEH.humvee.hp, 'RPG 2 発（1 発では壊れない）');
 });
 
@@ -266,7 +276,7 @@ test('運転する体（12-04 03:43）: 手はハンドルの縁・バギーの�
 });
 
 test('機関銃の車（第 2 段）: 5 席（銃座 1）。銃座は撃つ人の向きへ回り（速さに上限）、550 発/分で撃つ。撃ち続けると 9 秒ほどで焼けて止まり、冷めると撃てる', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], v = S.veh.find(q => q.type === (me.team === 0 ? 'humvee_m2' : 'tigr_mg'));
   eq(VEH[v.type].seats.length, 5, '5 席');
@@ -295,7 +305,7 @@ test('12.7mm: 人は 2 発で倒れ（60）、車は 5.56mm の 3 倍傷む（�
   const G = game({ rules: { guard: false } }), S = G.S, v = S.veh.find(q => q.type === 'quad');
   const h0 = v.hp; bulletVeh(S, v, 30, -1, [], '556'); const d556 = h0 - v.hp; bulletVeh(S, v, 30, -1, [], '50bmg'); const d50 = h0 - d556 - v.hp;
   ok(Math.abs(d50 / d556 - 3) < 0.01, `3 倍 ${d556.toFixed(2)} / ${d50.toFixed(2)}`);
-  const G2 = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false, rules: { guard: false } }); step(G2, {});
+  const G2 = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false, rules: { guard: false } })); step(G2, {});
   const m = G2.S.veh.find(q => q.type === 'humvee_m2'), T = VEH.humvee_m2.turret;
   m.tYaw = 0; m.tPitch = 0;
   // 車の前 20m から、盾の真ん中へ
@@ -320,7 +330,7 @@ test('四輪バギー（第 2 段）: 2 席（運転・後ろ）どちらも外�
 });
 
 test('ボットの同乗（第 2 段）: 味方が運転して止まっている車へ、近くのボットが乗る（空いた席の数まで・銃座が先）。止まったまま 15 秒・目標の近くで止まると降りる', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true })); step(G, {});
   const S = G.S, me = S.actors[0], v = S.veh.find(q => q.type === (me.team === 0 ? 'humvee_m2' : 'tigr_mg'));
   putBy(G, me, v); step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn' }] }) });
   eq(me.veh && me.veh.seat, 0, '運転');
@@ -338,7 +348,7 @@ test('ボットの同乗（第 2 段）: 味方が運転して止まっている
 
 
 test('装甲車（第 3 段）: LAV-25A1（US）・BTR-82（RU）は 9 席。運転する人が上の機関砲を撃つ（榴弾: 当たると小さく爆発）。中の 8 席は守られる', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team), mate = S.actors.find(b => b !== me && b.team === me.team);
   const v = S.veh.find(q => q.type === (me.team === 0 ? 'lav25' : 'btr82'));
@@ -373,7 +383,7 @@ test('装甲車（第 3 段）: LAV-25A1（US）・BTR-82（RU）は 9 席。運
 });
 
 test('戦車（第 3 段）: M1（US）・T-90A（RU）は 3 席（運転・砲手・車長。車長は上の機関銃）。履帯でその場で回る。徹甲は車を大きく傷め、込め直しは 5 秒。榴弾は爆発。弾は 徹甲 → 榴弾 → 機関銃', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team), mate = S.actors.find(b => b !== me && b.team === me.team);
   const v = S.veh.find(q => q.type === (me.team === 0 ? 'm1' : 't90')), D = VEH[v.type];
@@ -449,7 +459,7 @@ test('戦車（第 3 段）: M1（US）・T-90A（RU）は 3 席（運転・砲�
 
 test('車どうし（12-04 03:06 のバグ）: 止まった車の前・後ろ・横へ当てても、正面衝突でも、勢いは増えない（最高の速さを超えない）。押された車は当たった向きへ動く。重い戦車はほとんど動かない', () => {
   const setup = (ta, tb, ang, both) => {
-    const G = createGame({ map: 'riverbend', mode: 'war', size: 'large', seed: 3, bots: true, per: 3 }); step(G, {});
+    const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'large', seed: 3, bots: true, per: 3 })); step(G, {});
     G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
     const S = G.S, me = S.actors[0], other = S.actors.find(b => b !== me && b.team === me.team);
     const A = S.veh.find(v => v.type === ta), B = S.veh.find(v => v.type === tb && v !== A);
@@ -484,7 +494,7 @@ test('車どうし（12-04 03:06 のバグ）: 止まった車の前・後ろ・
 });
 
 test('乗り物に乗って出撃（12-04 03:05）: 本陣の乗り物を選ぶと、運転席（空いていなければ銃座・砲手、次に空いた席）に乗って出る。待つ間に乗り物が範囲を出る・満席になると予約がやめになる', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], mate = S.actors.find(b => b !== me && b.team === me.team);
   const tank = S.veh.find(v => v.type === (me.team === 0 ? 'm1' : 't90')), car = S.veh.find(v => v.type === (me.team === 0 ? 'humvee' : 'tigr'));
@@ -513,7 +523,7 @@ test('乗り物に乗って出撃（12-04 03:05）: 本陣の乗り物を選ぶ�
 });
 
 test('乗っている間は弾薬箱から補給しない。降りて補給すれば戻る', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0];
   for (const b of S.actors) if (b !== me) { b.alive = false; b.dead = true; }
@@ -534,7 +544,7 @@ test('乗っている間は弾薬箱から補給しない。降りて補給す�
 });
 
 test('車に乗っている分隊の仲間の上に出る: 空いた席に乗って出る（03:48。前は走る車の横の道に出ていた）。満席の車の仲間には出られない', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], mate = S.actors.find(b => b !== me && b.team === me.team && b.squad === me.squad);
   ok(mate, '同じ分隊の仲間');
@@ -555,8 +565,8 @@ test('車に乗っている分隊の仲間の上に出る: 空いた席に乗っ
   for (let i = 0; i < v.seats.length; i++) if (v.seats[i] === -5) v.seats[i] = null;
 });
 
-test('奪う・置き去り（03:50）: だれも乗っていない敵の車には乗れて、こちらの物になる。壊れると元の側の本陣で出直す。置き去りの車は 3 分で消えて出直す', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+test('奪う・置き去り（03:50・12-24）: だれも乗っていない敵の車には乗れて、こちらの物になる。奪われた時に元の側の枠が待ち時間に入る。空の車は、本陣の外では 90 秒・本陣の中では 30 秒で消えて枠へ戻る', () => {
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0];
   for (const b of S.actors) if (b !== me) { b.alive = false; b.dead = true; }
@@ -565,29 +575,33 @@ test('奪う・置き去り（03:50）: だれも乗っていない敵の車に�
   const ev = step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn', id: v.id }] }) });
   ok(me.veh && me.veh.id === v.id, '空の敵の車に乗れる');
   eq(v.team, me.team, 'こちらの物'); ok(ev.some(e => e.e === 'vehCapture'), '奪った出来事');
-  // 壊れる: 元の側で出直す
+  // 元の側の枠は、奪われた時から待ち時間に入る。奪った車は、こちらの同じ種類の枠を使う（ここでは、こちらの車が出ていて空きがない）
+  const slot = (t, k = 'car') => S.m.gar[t].find(g => g.k === k);
+  ok(slot(home).v == null && Math.abs((slot(home).at - S.t) * S.dt - VEH[v.type].respawn) < 0.1, '元の側の枠は、奪われた時から待ち時間');
+  eq(slot(home).owe, v.id, 'こちらの枠に空きがないので、元の側は待ちが過ぎても、奪われた車が消えるまで次を出せない');
   step(G, { [me.id]: idle(me, { act: [{ a: 'vehOut' }] }) });
-  v.hp = 1; const e2 = []; e2.push(...step(G, {}));
-  const q0 = (S.vehQ || []).length;
-  for (const q of S.veh) if (q === v) { q.last = -1; }
-  // 爆破
-  const { blastVeh } = { blastVeh: null };
   v.hp = 0.5; S.blasts.push({ x: v.x, y: v.y + 1, z: v.z, r: 3, dmg: 100, fall: 1, kind: 'c4', by: -1, t: 0 });
-  run(G, 5, () => ({}));
+  const at0 = slot(home).at; run(G, 5, () => ({}));
   ok(v.dead, '壊れた');
-  const q = (S.vehQ || []).find(x => x.type === v.type);
-  ok(q && q.team === home, '元の側の本陣で出直す ' + (q && q.team));
-  // 置き去り
-  const car = S.veh.find(x => !x.dead && x.team === me.team && x.type === (me.team === 0 ? 'humvee' : 'tigr'));
-  car.x += 80; car.y = heightAt(G.w, car.x, car.z);
-  me.x = car.x + 200; me.z = car.z; me.y = heightAt(G.w, me.x, me.z);
-  run(G, Math.round((ABANDON_T + 2) * 60), () => ({ [me.id]: idle(me) }));
+  ok(slot(home).owe == null && slot(home).at === at0, '元の側の待ちは、奪われた時から数えたまま（壊れても延びない）');
+  // 置き去り（本陣の外）
+  const car = S.veh.find(x => !x.dead && x.team === me.team && x.type === (me.team === 0 ? 'humvee' : 'tigr')), s1 = slot(me.team);
+  const far = me.team === 0 ? 150 : -150; car.x += far; car.y = heightAt(G.w, car.x, car.z); car.idleT = 0;
+  me.x = car.x + far; me.z = car.z; me.y = heightAt(G.w, me.x, me.z);
+  run(G, Math.round((ABANDON_T - 2) * 60), () => ({ [me.id]: idle(me) }));
+  ok(S.veh.includes(car), '90 秒まではその場に残る');
+  run(G, 4 * 60, () => ({ [me.id]: idle(me) }));
   ok(!S.veh.includes(car), '置き去りの車は消える');
-  ok((S.vehQ || []).some(x => x.type === car.type && x.team === car.homeTeam), '出直しの列に入る');
+  ok(s1.v == null && Math.abs((s1.at - S.t) * S.dt - VEH[car.type].respawn) < 4, '枠は、消えた時から待ち時間');
+  // 本陣の中: 30 秒で枠へ戻る。傷がなければすぐ選べる
+  ok(!S.veh.some(x => x.team === me.team && x.type === 'quad'), '本陣に置いた車は、上の 94 秒のうちに枠へ戻っている'); takeVeh(S, G.w, me.team, 'quad', null);
+  const q = S.veh.find(x => !x.dead && x.team === me.team && x.type === 'quad'); run(G, Math.round((BASE_IDLE - 2) * 60), () => ({ [me.id]: idle(me) }));
+  ok(S.veh.includes(q), '30 秒まではその場に残る'); run(G, 4 * 60, () => ({ [me.id]: idle(me) }));
+  ok(!S.veh.includes(q) && slotState(S, S.m.gar[me.team].find(g => g.k === 'quad' && g.p === 0)) === 'ok', '本陣では 30 秒で枠へ戻り、すぐ選べる');
 });
 
 test('C4 を乗り物に貼る（03:40）: 投げた C4 は車体に貼りつき、車が走るといっしょに動く。起爆すると車が大きく傷む（C4 1 個 760）。手榴弾は車をすり抜けず跳ね返る', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team);
   for (const b of S.actors) if (b !== me && b !== foe) { b.alive = false; b.dead = true; }
@@ -620,7 +634,7 @@ test('C4 を乗り物に貼る（03:40）: 投げた C4 は車体に貼りつき
 });
 
 test('車の上に乗る（03:40）: 乗り越えのボタンでボンネットへ、跳んでから乗り越えで屋根へ。上に立つと車といっしょに動き、押し出されない。装甲車の後ろの上（2m）は地面からは届かず、跳んでからなら届く', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], mate = S.actors.find(b => b !== me && b.team === me.team);
   for (const b of S.actors) if (b !== me && b !== mate) { b.alive = false; b.dead = true; }
@@ -663,7 +677,7 @@ test('車の上に乗る（03:40）: 乗り越えのボタンでボンネット�
 });
 
 test('窓（03:41）: 防弾ガラスは小銃の弾を止めてひびが入り、5 発で割れる。割れた窓からは中の人に当たる。12.7mm は 1 発で 3 発分。爆発が近いと割れる。戦車は後ろ 3 倍・前 半分', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team);
   for (const b of S.actors) if (b !== me && b !== foe) { b.alive = false; b.dead = true; }
@@ -719,7 +733,7 @@ test('窓（03:41）: 防弾ガラスは小銃の弾を止めてひびが入り�
 
 // 12-04 15:11: 戦車は運転手が撃てない 3 人乗りのまま。止まった戦車の空いた砲手・車長の席へ、近くのボットが乗る（目標が近くても）
 test('戦車の乗員: 人が運転して止まっている戦車に、近くのボットが砲手・車長として乗る。運転する人がいる間は降りない', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   const S = G.S, me = S.actors[0];
   const v = S.veh.find(q => q.team === me.team && VEH[q.type].tank);
   ok(v, '味方の戦車');
@@ -737,7 +751,7 @@ test('戦車の乗員: 人が運転して止まっている戦車に、近くの
 
 // 12-04 12:10・12:30: ぶつかった時の傷みは車の体力に合わせる（どの車も 22m/s の正面衝突で 4 割ほど）。外の席の人は体も打つ。走っている車から降りると体を打つ
 test('ぶつかった時: バギーも 22m/s で 4 割ほど（壊れない）・乗っている人は 50 ほど（12-10 18:53 極端にしない）・28m/s なら助からない。装甲の厚い車ほど傷まない。走っている車から降りると速さで傷む', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false })); step(G, {});
   const S = G.S, me = S.actors[0];
   const q = S.veh.find(v => v.type === 'quad');
   putBy(G, me, q); step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn' }] }) });
@@ -771,7 +785,7 @@ test('ぶつかった時: バギーも 22m/s で 4 割ほど（壊れない）�
 test('車の上に置いた弾薬箱・クレイモアは車といっしょに動き、車が消えると地面へ落ちる', async () => {
   const { placeAmmo } = await import('../../src/engine/ammobox.js');
   const { placeMine } = await import('../../src/engine/mines.js');
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false })); step(G, {});
   const S = G.S, me = S.actors[0];
   const v = S.veh.find(q => q.type === (me.team === 0 ? 'humvee' : 'tigr'));
   // 屋根の後ろの方に立って前を向く（前 0.75m に置く）
@@ -796,7 +810,7 @@ test('木: 戦車はふつうの木を倒して進み、倒れた幹が残る。
     v.x = x; v.z = z; v.y = heightAt(G.w, x, z); v.yaw = yaw; v.spd = 0; v.lat = 0; v.spin = 0;
     for (let i = 0; i < steps; i++) step(G, { [me.id]: idle(me, { mz: 1 }) });
   };
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: false })); step(G, {});
   const S = G.S, w = G.w, me = S.actors[0];
   const clear = (x, z, r) => !w.boxes.some(b => b.alive && b.x1 > x - r && b.x0 < x + r && b.z1 > z - r && b.z0 < z + r && b.y1 > heightAt(w, x, z) + 0.3) && w.cyls.filter(c => c.alive && Math.hypot(c.x - x, c.z - z) < r).length <= 1;
   // 平らな所の 1 本だけの木（まわり 9m に物がない）
@@ -830,7 +844,7 @@ test('木: 戦車はふつうの木を倒して進み、倒れた幹が残る。
 
 // 12-04 16:10「戦車運転席普通に銃で倒される。装甲どうなってるの？…基本爆破物しか効かない仕様じゃないの？」
 test('戦車・装甲車の中の人（運転・砲手・車長・後ろの席）には、どの向きから撃っても小銃の弾も 12.7mm も当たらない（車体が止める）', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3 })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team);
   for (const b of S.actors) if (b !== me && b !== foe) { b.alive = false; b.dead = true; }
@@ -887,7 +901,7 @@ test('戦車の榴弾: 5m までなら倒れ、12m まで傷つき、26m まで�
 
 // 12-04 16:18「戦車に対して普通の銃でゴリゴリ耐久削れたらかえってリアリティない…銃のパワー、口径などによって変わるように」
 test('装甲と弾の強さ: 小銃の弾は戦車・装甲車を傷めず、LUV は半分、バギーはそのまま。12.7mm は戦車を傷めず装甲車は半分。手榴弾は戦車を傷めず、RPG・戦車の砲弾は傷める', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, rules: { guard: false } })); step(G, {});
   const S = G.S, foe = S.actors[0];
   const of = (t) => S.veh.find(v => v.type === t && v.team !== foe.team) || S.veh.find(v => v.type === t);
   const shot = (v, cal, dmg) => { v.hp = v.hp0; bulletVeh(S, v, dmg, foe.id, [], cal); return v.hp0 - v.hp; };

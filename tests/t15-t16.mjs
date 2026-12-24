@@ -6,6 +6,7 @@ import { VERSION, COMPAT } from '../src/engine/data/version.js';
 import { eyeUnder } from '../src/engine/swim.js';
 import { heightAt, groundAt } from '../src/war/world.js';
 import { VEH, vehToWorld } from '../src/war/vehicles.js';
+import { park } from './lib/park.mjs';
 
 const parent = path.resolve(import.meta.dirname, '../test-results/T15-T16');
 fs.mkdirSync(parent, { recursive: true });
@@ -238,6 +239,7 @@ trial('屋根', { building: 4, ridgeZ: 687 }, 3, ({ a, w, put, tick, check, row 
 });
 
 for (const turn of [-1, 1]) trial('車上', { turn }, 3, ({ a, S, w, put, run, tick, check, row }) => {
+  park({ S, w });
   const v = S.veh.find(q => q.team === a.team && q.type === 'humvee');
   const mate = S.actors.find(p => p !== a && p.team === a.team);
   const d = VEH[v.type].L / 2 + 0.6;

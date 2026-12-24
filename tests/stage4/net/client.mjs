@@ -1,9 +1,11 @@
 // 相手（ゲスト）の側: 別のスレッドで、途中参加の保存から自分の世界を作る。自分は手元で先に動かし、ほかの人は少し前の時刻で間を埋めて見せる
 import { parentPort, workerData as D } from 'node:worker_threads';
 import fs from 'node:fs';
-import { BW, writeInput, unq, WID } from './wire.mjs';
+import { BW, writeInput, unq, WID, PS, YS, YO } from './wire.mjs';
 import { Recv, TICK } from './recv.mjs';
 import { load } from '../../../src/engine/engine.js';
+import { VEH, makeVehicle, vehGrid } from '../../../src/war/vehicles.js';
+import { pushOut } from '../../../src/war/world.js';
 import { moveActor, tryVault, tryJump } from '../../../src/engine/move.js';
 import { stepWeapon } from '../../../src/engine/weapon.js';
 import { startUse, supplyNear, kitNear } from '../../../src/engine/usebox.js';
@@ -23,6 +25,7 @@ const stat = { corr: [], jump: [], replay: 0, self: 0, ms: 0, frames: 0, loadMs,
 const rcv = new Recv({ rel(m, t, n) {
   if (m.k === 'row') { const R = rows[m.l] || (rows[m.l] = {}); for (const r of m.s || []) R[r[0]] = r; for (const k of m.d || []) R[k] = null; }
   if (m.k === 'row' && m.l === 'box') { for (const r of m.s || []) { const b = boxes.find(q => q.id === r[0]) || (boxes.push({ id: r[0], t: t, hp: 100 }), boxes[boxes.length - 1]); Object.assign(b, { team: r[1], left: r[2], kit: !!r[3], big: !!r[4], x: r[5], y: r[6], z: r[7], aid: r[8], thr: r[9], gad: r[10], by: r[11], drop: !!r[12] }); } for (const k of m.d || []) boxes = boxes.filter(b => b.id !== +k); }
+  else if (m.k === 'row' && m.l === 'veh') { for (const [id, type, team] of m.s || []) { let v = S.veh.find(q => q.id === id); if (!v) { v = makeVehicle(S, type, team, 0, 0, 0, w); v.id = id; v.y = -99; } v.team = team; } for (const id of m.d || []) { S.veh = S.veh.filter(v => v.id !== +id); rcv.V.delete(+id); } }
   else if (m.k === 'row' && m.l === 'lead') { for (const [k, id, gen] of m.s || []) { const was = S.m.lead[k]; S.m.lead[k] = { id, gen }; if (k === me.team + ':' + me.squad) log.push(['lead', D.now, id, gen, was && was.gen]); } }
   else if (m.k === 'row' && m.l === 'flag') { for (const [id, o] of m.s || []) { const f = S.m.flags.find(q => q.id === id); if (f) f.owner = o; } }
   else if (m.k === 'row' && m.l === 'tk') { for (const [, a, b] of m.s || []) S.m.tickets = [a, b]; }
@@ -32,11 +35,27 @@ const rcv = new Recv({ rel(m, t, n) {
   if (n !== (D.relN = (D.relN || 0) + 1)) stat.badBase++;
 } });
 
-// 自分の 1 こま（箱を使う・移動・銃）。ホストの engine.js の step と同じ順で、同じ関数を通す
+// 乗り物: いちばん新しい値と、その前の値の速さから、こま t の位置を見積もる（0.4 秒先まで）。自分の体が当たる相手としてだけ使う
+const vpos = (q) => [q[0] / PS, q[1] / YS - YO, q[2] / PS, q[3] / 1024 * Math.PI * 2];
+function vehAt(t) {
+  for (const v of S.veh) { const h = rcv.V.get(v.id); if (!h || !h.length) continue; const n = h[h.length - 1], A = vpos(n.q), p = h.length > 1 ? h[h.length - 2] : null, k = Math.max(0, Math.min(24, t - n.t)); let dx = 0, dz = 0; if (p && t - n.t < 40 && n.t > p.t) { const B = vpos(p.q), g = Math.max(1, Math.min(n.t - p.t, n.w || 1e9)); dx = (A[0] - B[0]) / g; dz = (A[2] - B[2]) / g; } v.x = A[0] + dx * k; v.y = A[1]; v.z = A[2] + dz * k; v.yaw = A[3]; v.spd = Math.hypot(dx, dz) * 60 * Math.sign(dx * Math.sin(A[3]) + dz * Math.cos(A[3]) || 1); v.dead = (n.q[6] >> 7) === 1; }
+  if (S.veh.length) vehGrid(S);
+}
+// 乗り物に押しのけられる（vehicles.js の pushPeople と同じ形で、自分だけ）
+const _pp = [0, 0, 0];
+function shove() {
+  for (const v of S.veh) {
+    if (me.veh || !me.alive || me.onVeh === v.id || me.vault) continue; const D0 = VEH[v.type], fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), hw = D0.W / 2 + 0.32, hl = D0.L / 2 + 0.32, dx = me.x - v.x, dz = me.z - v.z, ax = dx * fz - dz * fx, az = dx * fx + dz * fz; if (me.y > v.y + D0.H - 0.1 || me.y + 1.6 < v.y + 0.25 || Math.abs(ax) >= hw || Math.abs(az) >= hl) continue;
+    let top = -1; for (const b of D0.hull) if (ax >= b[0] - 0.32 && ax <= b[3] + 0.32 && az >= b[2] - 0.32 && az <= b[5] + 0.32) top = Math.max(top, b[4]); if (top > 0 && me.y >= v.y + top - 0.3) continue;
+    const ex = hw - Math.abs(ax), ez = hl - Math.abs(az); if (ex < ez) { const k = Math.sign(ax || 1) * ex; me.x += fz * k; me.z -= fx * k; } else { const k = Math.sign(az || 1) * ez, sp = Math.abs(v.spd || 0); me.x += fx * k; me.z += fz * k; if (sp > 0.5 && az * v.spd > 0) { const q = Math.min(ex + 0.02, (1 + sp * 0.5) * dt) * (Math.abs(ax) > 0.05 ? Math.sign(ax) : me.id % 2 ? 1 : -1); me.x += fz * q; me.z -= fx * q; } }
+    pushOut(w, me.x, me.z, me.y + 0.36, me.y + 1.7, 0.3, _pp); if (_pp[2]) { me.x += _pp[0]; me.z += _pp[1]; }
+  }
+}
+// 自分の 1 こま（箱を使う・移動・銃・乗り物に押される）。ホストの engine.js の step と同じ順で、同じ関数を通す
 function mine(inp, acts, t) {
-  S.t = S1.t = t; const ev = []; me._inp = { ...inp, act: acts && acts.length ? acts : null };
+  S.t = S1.t = t; vehAt(t - 1); const ev = []; me._inp = { ...inp, act: acts && acts.length ? acts : null };
   for (const ac of acts || []) { if (ac.a === 'usebox') startUse(S, w, me, ac, ev); else if (ac.a === 'cancel' || ac.a === 'gear' || ac.a === 'sprint' || ac.a === 'switch') doAction(S, w, me, ac, ev); else if (ac.a === 'vault' && !tryVault(S, w, me, ev) && ac.jump) tryJump(S, w, me, ev); }
-  if (me.alive && !me.down && !me.veh) { moveActor(S, w, me, me._inp, dt, ev); stepWeapon(S, w, me, me._inp, dt, ev); if (me.act && me.act.kind !== 'box') me.act.t += dt; else stepActs(S1, w, dt, ev); if (S.bullets) S.bullets.length = 0; }
+  if (me.alive && !me.down && !me.veh) { moveActor(S, w, me, me._inp, dt, ev); stepWeapon(S, w, me, me._inp, dt, ev); if (me.act && me.act.kind !== 'box') me.act.t += dt; else stepActs(S1, w, dt, ev); if (S.bullets) S.bullets.length = 0; vehAt(t); shove(); }
 }
 const sum = () => [me.act ? me.act.k : '', me.ws.st, me.ws.rk || '', me.inv.w[0].mags ? me.inv.w[0].mags.length : 0].join('/');
 function onFrame(b, now) {

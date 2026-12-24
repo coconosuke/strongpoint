@@ -2,6 +2,7 @@
 //  12-10 12:12「戦車で同時に複数のオブジェクトにぶつかった時に一つしか壊れない」）と、テイクダウンできる相手の表示（12-07 15:16）
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
 import { heightAt, addBox, reindexBox, probeHits } from '../../src/war/world.js';
 import { meleeTakeable } from '../../src/engine/combat.js';
 
@@ -12,7 +13,7 @@ const ADDED = [];
 const VEHB = new Set(['m1', 't90', 'lav25', 'btr82', 'quad']);
 // 戦車を開けた平らな所（前 30m に物がない）へ。運転席に自分
 function tankSetup() {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 2 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 2 })); step(G, {});
   for (const b of ADDED.splice(0)) b.alive = false;
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, w = G.w, me = S.actors[0];

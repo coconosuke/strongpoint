@@ -768,11 +768,21 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .dps-vehs .g { font: 700 11px var(--f-body); color: #9fb0bd; text-align: center; margin-top: 2px; border-top: 1px solid rgba(255,255,255,.14); padding-top: 3px; }
 .dps-v b small { font: 800 9px var(--f-head); margin-left: 2px; opacity: .85; }
 .dps-v.full { opacity: .5; }
+/* 枠の乗り物（12-24）: 待っている種類は暗い札に残り時間・全部出ている種類はもっと暗く */
+.dps-v.wait, .dps-v.used { background: rgba(20,26,31,.9); border-color: rgba(255,255,255,.22); color: #aab6bf; }
+.dps-v.wait span { font-weight: 800; color: #fff; opacity: 1; }
+.dps-v.used { opacity: .55; }
+.dps-v span i { font-style: normal; opacity: .75; }
 .dps-v { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 4px 2px 3px; border-radius: 6px; background: color-mix(in srgb, var(--ally) 48%, rgba(8,20,28,.9)); border: 1.5px solid color-mix(in srgb, var(--ally) 35%, #fff); color: #fff; }
 .dps-v svg { width: 24px; height: 17px; }
 .dps-v b { font: 900 11px var(--f-head); letter-spacing: .02em; white-space: nowrap; max-width: 54px; overflow: hidden; text-overflow: clip; }
 .dps-v span { font: 700 11px var(--f-body); opacity: .9; white-space: nowrap; }
 .dps-v.on { background: var(--accent); color: var(--on-accent); border-color: #fff; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .35); }
+/* 枠の札は低くして、横向きのスマホで 5 種類が送らずに見えるように */
+.dps-v.gar { padding: 1px 2px 2px; gap: 0; }
+.dps-v.gar + .dps-v.gar { margin-top: -1px; }
+.dps-v.gar svg { height: 13px; }
+.dps-v.gar b, .dps-v.gar span { line-height: 11px; }
 .dps-p.vm { width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; z-index: 2; }
 .dps-p.vm i { width: 10px; height: 10px; background: var(--accent); border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .35); }
 .dps-p.on b { background: var(--accent); color: var(--on-accent); border-color: #fff; box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .35), 0 1px 4px rgba(0,0,0,.6); }

@@ -53,6 +53,7 @@ import { leadIcon, srcIcon } from '../ui/icons.js';
 import { warPrefs, gunRow, attRows, melRow, gadRow, gunStats } from '../ui/lodata.js';
 import { MELEE_W, MELEE_SLOT, MELEE_IDS } from '../engine/data/melee.js';
 import { VEH, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
+import { kindView } from '../war/garage.js';
 import { TK } from '../engine/takedown.js';
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 import { profOf } from '../ui/hudlayout.js';
@@ -2932,7 +2933,7 @@ export class Match {
   _dpickMsg() {
     if (this._dpick.why === 'unsafe') return NO_SAFE;
     const d = this._dpick, b = typeof d.at === 'string' && d.at.startsWith('sq:') ? this.S.byId[+d.at.slice(3)] : null, nm = (b && b.name) || '仲間';
-    const why = d.why === 'rally' ? 'ビーコンが壊された' : d.why === 'rallyBusy' ? 'ビーコンのそばに敵' : d.why === 'dead' ? `${nm} が死んだ` : d.why === 'down' ? `${nm} が倒れた` : d.why === 'busy' ? `${nm} が撃ち合いを始めた` : d.why === 'flag' ? `拠点 ${d.at} が使えない` : '出撃の場所が使えない';
+    const why = d.why === 'rally' ? 'ビーコンが壊された' : d.why === 'rallyBusy' ? 'ビーコンのそばに敵' : d.why === 'dead' ? `${nm} が死んだ` : d.why === 'down' ? `${nm} が倒れた` : d.why === 'busy' ? `${nm} が撃ち合いを始めた` : d.why === 'flag' ? `拠点 ${d.at} が使えない` : d.why === 'veh' ? '乗り物が使えない' : '出撃の場所が使えない';
     return why + ' ― 場所を選び直す';
   }
   _warDeployData() {
@@ -2953,6 +2954,14 @@ export class Match {
         const kind = D.tank ? 'tank' : D.apc ? 'apc' : D.small ? 'quad' : D.armed ? 'armed' : 'car';
         vl.push({ id: 'veh:' + v.id, vid: v.id, type: v.type, label: D.short || D.name, at: f ? f.id : 'HQ', free: v.seats.filter(q => q == null).length, n: v.seats.length, x: v.x, z: v.z, veh: true, kind });
       }
+      // 枠の乗り物（war/garage.js）: 種類ごとに 1 枚。使える台数と、いちばん短い待ち。全部出ている種類も暗い札で出す
+      const gar = [], seen = new Set();
+      for (const g of (m.gar && m.gar[p.team]) || []) {
+        if (seen.has(g.k)) continue; seen.add(g.k);
+        const D = VEH[g.type], q = kindView(S, p.team, g.k, p.id), h = m.hq[p.team];
+        gar.push({ id: 'gar:' + g.k, type: g.type, label: D.short || D.name, at: 'HQ', gar: true, free: q.n, n: q.all, wait: q.wait, x: h[0], z: h[1], veh: true, kind: g.k });
+      }
+      gar.sort((a, b) => ORD[a.kind] - ORD[b.kind]); opts.push(...gar);
       vl.sort((a, b) => (a.at === 'HQ' ? -1 : 0) - (b.at === 'HQ' ? -1 : 0) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || ORD[a.kind] - ORD[b.kind] || a.type.localeCompare(b.type) || a.vid - b.vid);
       const cnt = new Map(); for (const o of vl) { const k = o.at + '|' + o.type; cnt.set(k, (cnt.get(k) || 0) + 1); }
       const no = new Map(); for (const o of vl) { const k = o.at + '|' + o.type; if (cnt.get(k) > 1) { const i = (no.get(k) || 0) + 1; no.set(k, i); o.num = i; } opts.push(o); }
@@ -2974,7 +2983,7 @@ export class Match {
     //  予約をやめられたあと（_dpick）は、選び直すまで何も選ばない（場所を選ばせる）。選べる所が無ければ（自陣の側から出るだけ）やめる
     this._dpOpts = opts.length;
     if (!opts.length) this._dpick = null;
-    if (opts.length && !opts.some(o => o.id === this.dsel)) this.dsel = this._dpick ? null : 'hq';
+    if (opts.length && !opts.some(o => o.id === this.dsel && (!o.gar || o.free))) this.dsel = this._dpick ? null : 'hq';
     const ng = opts.some(o => o.id === this.dsel && o.ng) && !p.deployAt; // 選んでいる場所に、今は安全に出られる所がない
     const W = this._warPrefs(), cls = this.dcls || 'assault', C = CLASSES[cls];
     const CAT = { rifle: 'RIFLE', sniper: 'SNIPER', smg: 'SMG', shotgun: 'SHOTGUN', pistol: 'PISTOL' };
@@ -3001,7 +3010,7 @@ export class Match {
       cls, classes: CLASS_LIST.map(id => ({ id, en: CLASSES[id].en, short: CLASSES[id].short, name: CLASSES[id].name, hp: CLASSES[id].hp, desc: CLASSES[id].desc, tools: CLASSES[id].tools.join('・'), long: toolTxt(CLASSES[id], id), ok: canPick(p, id) })),
       lo: !!this.dlo, loTab: this._loTab(), attF: this.dattF || null, guns, secs, gun, sec, gunRow: gunRow(guns.map(g => g.id), gun, 'dgunr'), secRow: gunRow(secs.map(g => g.id), sec, 'dsecr'), att: this._attRows(gun, W.att[gun] || {}), stats: this.dlo && this._loTab() === 'pri' ? this._gunStats(gun, W.att[gun] || {}) : this.dlo && this._loTab() === 'sec' ? this._gunStats(sec, W.att[sec] || {}, true) : null, att2: this._attRows(sec, W.att[sec] || {}, true), gad: this._gadRow(cls, (W.gad || {})[cls]), mel: this._melRow(W.mel), gunName: WEAPONS[gun].name, secName: WEAPONS[sec].name, gear: C.gear.filter(([id]) => isThrow(id)).map(([id, n]) => `${GN[id] || id}×${n}`).join('・'),
       left, queued: !!p.deployAt, canGo: !(m.mode === 'conquest' && m.tickets[p.team] <= 0) && !(this._dpick && this.dsel == null) && !ng,
-      msg: this._dpick && this.dsel == null ? this._dpickMsg() : ng ? NO_SAFE : p.deployAt && left > 0 ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
+      msg: this._dpick && this.dsel == null ? this._dpickMsg() : ng ? NO_SAFE : p.deployAt && left > 0 ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('gar:') ? `${(opts.find(o => o.id === this.dsel) || {}).label || '乗り物'} に乗って` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
     };
   }
   _visCache(a) {

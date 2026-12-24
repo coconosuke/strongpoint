@@ -20,6 +20,8 @@ const near = (S, t, x, z, r) => { const h = S.m.hq[t], dx = x - h[0], dz = z - h
 export function foeBase(S, team, x, z, gap = 0) { const B = team === 0 || team === 1 ? zoneOf(S) : null; return !!B && near(S, 1 - team, x, z, B.r + gap); }
 // 自分の本陣の、守られる区域の中か
 export function ownBase(S, team, x, z) { const B = team === 0 || team === 1 ? zoneOf(S) : null; return !!B && near(S, team, x, z, B.r); }
+// 自分の本陣の円の中か（保護を切った試合でも同じ。空の車を枠へ戻すのに使う）
+export function homeArea(S, team, x, z) { const B = S.m && S.m.mode === 'conquest' && (team === 0 || team === 1) ? BASE[S.m.size] : null; return !!B && near(S, team, x, z, B.r); }
 // チーム team が、仕掛け（地雷・C4・ビーコン・建てる物）を置けず、爆撃も狙えない所か: 敵の本陣と、その外 keep m まで
 export const keepOut = (S, team, x, z) => { const B = zoneOf(S); return !!B && foeBase(S, team, x, z, B.keep); };
 

@@ -24,8 +24,10 @@ import { needsCare, medReach } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
-import { VEH, vehById, seatOf, toLocal, vehToWorld } from './vehicles.js';
+import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf } from './vehicles.js';
 import { foeBase, zoneOf, held, keepOut } from './base.js';
+import { vehGround, stepPaths } from './drive.js';
+import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
 
 export const SQUAD = 8; // 分隊の人数
 const SCAN_EVERY = 6;             // 見回す間隔（ステップ）
@@ -220,6 +222,7 @@ function bushAt(nav, cv, k) { return cv.bush[k] / 10; }
 export function warPrep(S, w) {
   const nav = buildWarNav(w, S.m.rect); coverOf(w, nav);
   treeGrid(w); bushGrid(w);
+  if (S.m.mode === 'conquest') vehGround(S, w); // 乗り物の道の地図
 }
 // ---- 1ステップ: 全部のボットの入力
 export function warThink(S, w, dt) {
@@ -243,6 +246,8 @@ export function warThink(S, w, dt) {
   const focus = [new Map(), new Map()];
   for (let t = 0; t < 2; t++) for (const b of live[t]) if (b.ai && b.ai.tgt != null) focus[t].set(b.ai.tgt, (focus[t].get(b.ai.tgt) || 0) + 1);
   const ctx = { nav, cv, live, near, focus, paths: 4, pathBudget: 16000, covers: 6, inavN: 12, M: matchMem(S) };
+  // 乗り物の道を探し進める（1 こまに決まったマス数まで）
+  if (m.vq && m.vq.length) { const r = stepPaths(S, w, ctx.M); if (r) givePath(S, r[0], r[1]); }
   // 考える順番は毎ステップずらす（第4段階）: 道探しと遮蔽物探しの予算は、先に考えた人から使う。前はいつもチーム 0 の人からで、
   //  128 人では、予算が尽きた後に考える回数がチーム 1 で約 3 倍だった
   const L = S.actors, nL = L.length, off = (S.t * 37) % nL;
@@ -266,7 +271,7 @@ function leaderCalls(S, w, a, inp, ctx) {
   if (callinOK(S, 'bomb') && P >= CALLIN.bomb.cost && !((m.bombCd || [0, 0])[a.team] > S.t) && g && g.owner === 1 - a.team) {
     const dG = Math.hypot(g.x - a.x, g.z - a.z);
     const nE = foes.filter(b => Math.hypot(b.x - g.x, b.z - g.z) < 30).length, nF = mates.some(b => Math.hypot(b.x - g.x, b.z - g.z) < 70);
-    if (dG > 90 && dG < 250 && nE >= 3 && !nF) { pushAct(inp, { a: 'callin', k: 'bomb', tgt: [g.x, g.y || 0, g.z] }); return; }
+    if (dG > 90 && dG < 250 && nE >= 3 && !nF && !held(S, a)) { pushAct(inp, { a: 'callin', k: 'bomb', tgt: [g.x, g.y || 0, g.z] }); return; }
   }
   if (callinOK(S, 'supply') && P >= 600 && S.t > (ai.supT || 0) && !(((m.sqCd || {})[a.team + ':' + a.squad + 'supply'] || 0) > S.t)) {
     const low = mates.filter(b => b.squad === a.squad && Math.hypot(b.x - a.x, b.z - a.z) < 40 && (() => { const wi = curWeapon(b); if (!wi) return false; const [inMag, res] = ammoCount(wi); const cap = wi.cap || (curW(b) || {}).mag || 30; return inMag + res < cap * 3 * 0.3; })()).length;
@@ -389,31 +394,44 @@ function think(S, w, a, dt, ctx) {
 // ---- 乗り物
 // 乗る: 味方が運転席にいて、ゆっくり（2m/s まで）、空いた席がある車が 30m 以内。目標の拠点が車から 90m より遠い。
 //  銃座が空いていれば銃座、なければ運転席のほかの空いた席。降りてから 20 秒は乗らない
+//  ボットが運転する車: 人を待っている間（drivers.js の load）と、撃つ人のいない戦う車だけ（行き先が同じ向きの時）
+//  だれも乗っていない車（第4段階 作業6.10）: 25m 以内にあり、目標が遠ければ（戦う車なら近くても）運転する。敵の車でもよい。人が乗っていた車は 60 秒は取らない
 function boardThink(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai;
   if (!S.veh || !S.veh.length || S.t - (ai.vehOutT ?? -1e9) < SEC(S, 20)) return false;
   if (ai.board == null || (S.t + a.id) % 30 === 0) {
-    ai.board = null;
+    ai.board = null; ai.wheel = false;
     const g = goalOf(S, a);
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, wheel = false;
     for (const v of S.veh) {
-      if (v.dead || v.team !== a.team || v.seats[0] == null || Math.abs(v.spd) > 2) continue;
+      if (v.dead || Math.abs(v.spd) > 2) continue;
+      const far = Math.hypot(v.x - a.x, v.z - a.z); if (far > 45) continue;
+      if (v.seats[0] == null) {
+        const d = far + 5; if (far < 25 && d < bd && canTake(S, a, v, g)) { bd = d; best = v; wheel = true; }
+        continue;
+      }
+      if (v.team !== a.team) continue;
+      const dr = S.byId[v.seats[0]], bot = !!(dr && dr.ai);
       // 戦車の乗員（12-04 15:11: 運転手は撃てない 3 人乗りのまま。代わりに、止まった戦車の空いた砲手・車長の席へ 45m 以内のボットが乗る。
       //  目標の遠さは見ない。運転する人の分隊の仲間を先に（近さを 0.6 倍で見る））
       const crew = crewFree(v);
       // 空いた席の数より多くは向かわない（みんなで 1 台へ走らない）
       const free = crew || v.seats.filter((q, i) => i > 0 && q == null).length;
       if (free <= 0 || S.actors.filter(b => b.ai && b.ai.board === v.id).length >= free) continue;
+      if (bot) {
+        const dg = goalOf(S, dr), load = dr.ai.drv && dr.ai.drv.ph === 'load', same = dr.squad === a.squad || (g && dg && Math.hypot(g.x - dg.x, g.z - dg.z) < 150);
+        if (!same || !(load || (FIGHTER.has(kindOf(v)) && needGunner(v)))) continue;
+      }
       if (!crew && g && Math.hypot(g.x - v.x, g.z - v.z) < 90) continue;
-      const dr = S.byId[v.seats[0]], sq = dr && dr.squad != null && dr.squad === a.squad ? 0.6 : 1;
-      const d = Math.hypot(v.x - a.x, v.z - a.z) * sq; if (d < (crew ? 45 : 30) && d < bd) { bd = d; best = v; }
+      const sq = dr && dr.squad != null && dr.squad === a.squad ? 0.6 : 1;
+      const d = far * sq; if (d < (crew ? 45 : 30) && d < bd) { bd = d; best = v; wheel = false; }
     }
-    if (best) ai.board = best.id;
+    if (best) { ai.board = best.id; ai.wheel = wheel; }
   }
   const v = ai.board != null ? vehById(S, ai.board) : null;
-  if (!v || v.dead || v.seats[0] == null || Math.abs(v.spd) > 2) { ai.board = null; return false; }
+  if (!v || v.dead || (v.seats[0] == null) !== !!ai.wheel || Math.abs(v.spd) > 2) { ai.board = null; return false; }
   const D = VEH[v.type];
-  let seat = D.seats.findIndex((s, i) => s.gun && v.seats[i] == null);
+  let seat = ai.wheel ? 0 : D.seats.findIndex((s, i) => s.gun && v.seats[i] == null);
   if (seat < 0) seat = D.seats.findIndex((s, i) => i > 0 && v.seats[i] == null);
   if (seat < 0) { ai.board = null; return false; }
   const s = D.seats[seat], dx = s.door[0], dz = s.door[1];
@@ -422,23 +440,54 @@ function boardThink(S, w, a, inp, ctx, sk, dt) {
   moveToPoint(S, w, a, inp, [px, pz, v.y], ctx, sk, dt, { sprint: Math.hypot(px - a.x, pz - a.z) > 8, face: true });
   return true;
 }
+// 空の車を運転してよいか: 守られている敵の車・ひどく傷んだ車・足回りの壊れた車・道のなかった車は取らない。人が乗っていた車は 60 秒おく。1 分隊に 1 台・1 台に 1 人
+function canTake(S, a, v, g) {
+  if (!v.seats.every(q => q == null) || !g || v.prot && v.team !== a.team || v.hp < v.hp0 * 0.4 || (v.trk != null && v.trk > S.t) || (v.noB || 0) > S.t || S.t - (v.hdr ?? -1e9) < SEC(S, 60) || Math.abs(v.spd) > 1) return false;
+  if (Math.hypot(g.x - v.x, g.z - v.z) < (FIGHTER.has(kindOf(v)) ? 60 : 160)) return false;
+  if (S.actors.some(b => b.ai && b !== a && b.ai.board === v.id && b.ai.wheel)) return false;
+  return !S.veh.some(u => !u.dead && u.team === a.team && u.seats.some(q => q != null && S.byId[q] && S.byId[q].squad === a.squad));
+}
 // 戦車の空いた乗員の席（砲手・車長）の数
 function crewFree(v) {
   const D = VEH[v.type]; if (!D.tank) return 0;
   let n = 0; for (let i = 1; i < D.seats.length; i++) if ((D.seats[i].gun || D.seats[i].cmdr) && v.seats[i] == null) n++;
   return n;
 }
-// 乗っている間: 降りる（車がひどく傷んだ・運転する人がいない・止まったまま・目標の拠点の近くで止まった）。銃座と荷台は敵を撃つ。
-//  戦車の乗員（砲手・車長）は、運転する人がいる間は降りない
+// 乗っている人が見ている敵のうち、いちばん近い人までの距離。撃つ人が人（プレイヤー）なら、味方が 3 秒以内に見た敵
+function crewFoe(S, v) {
+  let b = null;
+  for (const q of v.seats) { const c = q != null ? S.byId[q] : null; if (!c || !c.ai || c.ai.tgt == null || S.t - (c.ai.seenT ?? -1e9) > SEC(S, 1.5)) continue; const e = S.byId[c.ai.tgt]; if (!e || !e.alive || e.down) continue; const d = Math.hypot(e.x - v.x, e.z - v.z); if (!b || d < b.d) b = { d }; }
+  if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
+  return b;
+}
+// 乗っている間: 降りる（車がひどく傷んだ・運転する人がいない・止まったまま・目標の拠点の近くで止まった・運転するボットが降ろした）。銃座と荷台は敵を撃つ。
+//  戦車の乗員（砲手・車長）は、運転する人がいる間は降りない。運転する人がいなくなったら、ボットが運転席へ移る（人が降りた車は 60 秒おく）
 function rideThink(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, v = vehById(S, a.veh.id), s = seatOf(S, a);
   inp.mx = 0; inp.mz = 0; inp.stance = 0;
   if (!v || !s) return inp;
+  const V = VEH[v.type], drv = v.seats[0] != null ? S.byId[v.seats[0]] : null, bot = !!(drv && drv.ai), fgt = FIGHTER.has(kindOf(v));
+  if (drv && drv.pid != null) v.hdr = S.t;
   ai.vehStill = Math.abs(v.spd) < 1 ? (ai.vehStill || 0) + dt : 0;
-  const g = goalOf(S, a), dGoal = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9;
-  const crewS = VEH[v.type].tank && (s.gun || s.cmdr);
-  if (v.hp < v.hp0 * 0.25 || (v.seats[0] == null && ai.vehStill > 1.5) || (!crewS && ((ai.vehStill > 1.2 && dGoal < 70) || ai.vehStill > 15))) {
-    pushAct(inp, { a: 'vehOut' }); ai.vehOutT = S.t; return inp;
+  const out = () => { pushAct(inp, { a: 'vehOut' }); ai.vehOutT = S.t; ai.drv = null; return inp; };
+  const g = goalOf(S, a), dGoal = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, gunS = VEH[v.type].seats.findIndex(q => q.gun);
+  const crewS = (V.tank && (s.gun || s.cmdr)) || (bot && fgt && (s.gun || s.drive));
+  if (v.hp < v.hp0 * 0.25) return out();
+  if (!drv && ai.vehStill > 1.5) {
+    // 運転する人がいない: いちばん前の席のボットが運転席へ（撃つ人は、敵が見えている間は撃つ）
+    const seen = ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 4), first = v.seats.find(q => q != null && S.byId[q] && S.byId[q].ai) === a.id;
+    const drive = S.t - (v.hdr ?? -1e9) > SEC(S, 60) && v.hp > v.hp0 * 0.35 && !((v.noB || 0) > S.t) && !(v.trk != null && v.trk > S.t) && g && (fgt || dGoal > 120);
+    if (!drive) return out();
+    // 砲手の席へ移ってからの 4 秒は、敵をさがす。運転席へ戻ったら、5 秒は進む（行ったり来たりしない）
+    if (first && !(s.gun && (seen || S.t - (ai.gunT ?? -1e9) < SEC(S, 4)))) { if ((S.t + a.id) % 30 === 0) { pushAct(inp, { a: 'vehSeat', seat: 0 }); const D = ai.drv; if (D && D.ph === 'hold') { D.ph = 'go'; D.t = D.goT = S.t; } } return inp; }
+  } else if (drv && !s.drive && !crewS && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
+  // 運転席のボット（drivers.js）
+  if (s.drive) {
+    if (!held(S, a) && !v.seats.some((q, i) => i > 0 && q != null && S.byId[q].ai && (V.seats[i].gun || V.seats[i].fire || V.seats[i].cmdr)) && (S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+    const r = driverThink(S, w, a, v, inp, dt, g, crewFoe(S, v));
+    if (r === 'exit') return out();
+    // 撃つ人がいない戦う車: 止まって撃つ間は、自分が砲手の席へ
+    if (fgt && gunS > 0 && ai.drv && ai.drv.ph === 'hold' && v.seats[gunS] == null && Math.abs(v.spd) < 0.5 && !held(S, a)) { ai.gunT = S.t; pushAct(inp, { a: 'vehSeat', seat: gunS }); return inp; }
   }
   const cmg = !!(s.cmdr && VEH[v.type].cmg); // 戦車の車長は上の機関銃で撃つ
   if (!s.gun && !s.fire && !cmg) return inp;
@@ -609,8 +658,8 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
   }
   // 工兵の RPG
   if (rpgAt(S, a, inp, tgt, d, visible && ready, sk, dt)) return true;
-  // 撃つ・のぞく
-  let canShoot = visible && ready;
+  // 撃つ・のぞく（戦車・装甲車の中の人へは、銃では撃たない）
+  let canShoot = visible && ready && !(tgt.veh && hardVeh(S, tgt));
   if (inCover) {
     const kind = cvNow || covKind(ctx, ai.cov, tgt.x, tgt.z);
     // のぞく（撃つ）と隠れるをくり返す。撃たれている（制圧）と隠れる時間が長い
@@ -655,6 +704,7 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
   return true;
 }
 
+const hardVeh = (S, b) => { const v = vehById(S, b.veh.id), s = v && seatOf(S, b); return !!s && !s.open && (!!VEH[v.type].tank || !!VEH[v.type].apc); };
 // ---- 工兵の RPG（11-20）: 15〜150m の見えている敵が、しゃがむ・伏せる・身を出している（物陰）か、5m 以内に2人以上固まっている、
 //  または 3 割の運で、構えて撃つ（考えるのは 4 秒ごと、撃ったら 20〜35 秒は使わない）。味方が敵の 7m 以内にいれば撃たない。
 //  ロケットは遅く落ちるので、体のまん中を狙い、落ちる分だけ上へ。撃ったら銃へ戻す。true: この入力で決まり
@@ -662,25 +712,26 @@ function rpgAt(S, a, inp, tgt, d, canShoot, sk, dt) {
   const ai = a.ai, rp = a.inv && a.inv.rpg;
   if (!rp) return false;
   if (!(ai.rpgUntil && S.t < ai.rpgUntil)) {
-    if (S.t < (ai.rpgT || 0) || rp.in + rp.n <= 0 || !canShoot || d < 15 || d > 150) return false;
-    ai.rpgT = S.t + SEC(S, 4);
+    if (S.t < (ai.rpgT || 0) || rp.in + rp.n <= 0 || !canShoot || d < 15 || d > (tgt.veh ? 200 : 150)) return false;
+    ai.rpgT = S.t + SEC(S, tgt.veh ? 1 : 4);
     let crowd = 0, ally = false;
     for (const b of S.actors) {
       if (!b.alive || b.down || b === a || Math.hypot(b.x - tgt.x, b.z - tgt.z) > 7) continue;
       if (b.team === a.team) ally = true; else if (Math.hypot(b.x - tgt.x, b.z - tgt.z) < 5) crowd++;
     }
     const covered = tgt.st > 0.5 || Math.abs(tgt.lean || 0) > 0.3;
-    if (ally || !(crowd >= 2 || covered || hrand(a.id, S.t, 61) < 0.3)) return false;
+    if (ally || !(tgt.veh || crowd >= 2 || covered || hrand(a.id, S.t, 61) < 0.3)) return false;
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
   const err = aimAtTgt(S, a, inp, tgt, sk, dt, true);
   if (a.ws.slot !== 3) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'long' }); } return true; }
   // 撃った（空になった）: 銃へ
-  if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + SEC(S, 20 + 15 * hrand(a.id, S.t, 62)); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
+  if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
   // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）
   const tofR = d / 170, tofB = d / 800;
   inp.pitch += Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
+  if (tgt.veh) inp.yaw += Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d); // 走る車の先を狙う（弾の分は aimAtTgt が足している）
   inp.ads = true;
   if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) { inp.fire = !ai.rpgPress; ai.rpgPress = !ai.rpgPress; if (inp.fire) ai.rpgShot = true; }
   else ai.rpgPress = false;
@@ -1354,6 +1405,15 @@ function moveToPoint(S, w, a, inp, to, ctx, sk, dt, o = {}) {
   else if (S.t - ai.mv.t > SEC(S, 4)) { ai.mv = null; ai.repath = true; const e = escapeDir(w, a); if (e) ai.esc = { x: e[0], z: e[1], until: S.t + SEC(S, 2.5) }; }
 }
 
+// 乗り物の中の敵を狙う意味があるか: 外に出ている席は撃てる。中の席は、その車を傷められる物を持つ時だけ（RPG・銃座・砲。12.7mm と 25mm は戦車に効かない）。
+//  LUV と AMV は、60m までなら小銃でも窓が割れる
+function worth(S, a, b, d) {
+  const v = vehById(S, b.veh.id), s = v && seatOf(S, b); if (!v || !s || s.open) return true;
+  const D = VEH[v.type], me = a.veh ? seatOf(S, a) : null;
+  if (me && (me.gun || me.cmdr)) { const M = VEH[vehById(S, a.veh.id).type]; return (M.tank && me.gun) || !D.tank || (!!me.gun && M.turret.gun === 'kpb30'); }
+  if (!a.veh && a.inv.rpg && a.inv.rpg.in + a.inv.rpg.n > 0 && d < 250) return true;
+  return !D.tank && !D.apc && d < 60;
+}
 // 見回す: 近い敵から順に、視野・音・見通しで探す。見つけたら反応の遅れを置いて狙う。茂みの向こう・麦畑の伏せは見つけにくい
 function scan(S, w, a, ctx, sk) {
   const ai = a.ai, foes = ctx.live[1 - a.team];
@@ -1365,6 +1425,7 @@ function scan(S, w, a, ctx, sk) {
     if (d > maxD) continue;
     // 出撃した直後で守られている人（base.js）は狙わない。見つけている時間もためない（保護が切れる瞬間を待ち構えない）
     if (b.spawnProt > 0 || (b.veh && (vehById(S, b.veh.id) || {}).prot)) { if (ai.seen) delete ai.seen[b.id]; if (ai.tgt === b.id) ai.tgt = null; continue; }
+    if (b.veh && !worth(S, a, b, d)) { if (ai.tgt === b.id) ai.tgt = null; continue; }
     cand.push([d, b]);
   }
   cand.sort((p, q) => p[0] - q[0]);

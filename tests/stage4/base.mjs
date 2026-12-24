@@ -7,7 +7,8 @@ import { pvpDamage } from '../../src/engine/combat.js';
 import { makeInventory } from '../../src/engine/actor.js';
 import { classLoadout } from '../../src/war/classes.js';
 import { heightAt, los as warLos } from '../../src/war/world.js';
-import { VEH, vehEnter, vehExit, vehFits } from '../../src/war/vehicles.js';
+import { VEH, vehEnter, vehExit, vehFits, takeVeh } from '../../src/war/vehicles.js';
+import { park } from '../lib/park.mjs';
 import { rallyBusy } from '../../src/engine/modes/war.js';
 import { callIn } from '../../src/war/callin.js';
 import { command, outOfBase } from '../../src/war/ai.js';
@@ -18,10 +19,11 @@ const D = (p, q) => Math.hypot(p.x - q[0], p.z - q[1]);
 
 // 試合を 1 つ作り、全員を操作できるようにする（ボットの考えは止める）
 function arena(size, o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 7, roster: [], per: 4, ...o }), { S, w } = G; step(G, {});
+  const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 7, roster: [], per: 4, ...o }), { S, w } = G; park(G); step(G, {});
   S.actors.forEach((a, i) => { a.ai = null; a.pid = 100 + i; });
   const put = (a, x, z, yaw) => { Object.assign(a, { x, z, y: heightAt(w, x, z), vx: 0, vz: 0, vy: 0, air: false }); if (yaw != null) a.yaw = yaw; };
-  const go = (n, inp = {}, each) => { const L = []; for (let i = 0; i < n; i++) { if (each) each(i); const I = {}; for (const a of S.actors) if (a.alive) { const q = inp[a.id]; I[a.id] = idle(a, (typeof q === 'function' ? q(i) : q) || {}); } L.push(...step(G, I)); } return L; };
+  const go = (n, inp = {}, each) => { const L = []; for (let i = 0; i < n; i++) { if (each) each(i); const I = {}; for (const a of S.actors) if (a.alive) { const q = inp[a.id]; I[a.id] = idle(a, (typeof q === 'function' ? q(i) : q) || {}); } for (const v of S.veh) v.idleT = 0; L.push(...step(G, I)); } return L; }; // 空の車が消える決まり（作業6.10）は、ここでは止める
+
   // 敵の本陣から r m（戦場の側へ、ang だけ回した向き）
   const from = (t, r, ang = 0) => { const h = S.m.hq[t], e = S.m.hq[1 - t], b = Math.atan2(e[0] - h[0], e[1] - h[1]) + ang; return [h[0] + Math.sin(b) * r, h[1] + Math.cos(b) * r]; };
   const cls = (a, c) => { a.warCls = c; a.warLo = classLoadout(c); a.inv = makeInventory(a.warLo); a.ws.slot = 0; a.ws.st = 'ready'; a.ws.gear = null; };
@@ -210,8 +212,8 @@ export default async function () {
       for (let i = 0; i < 60 * 75; i++) { const sw = Math.floor(i / 60) % 4 < 2 ? 0 : 4; Object.assign(u, { x: x0 + sw * Math.sin(u.yaw), z: z0 + sw * Math.cos(u.yaw), spd: 0 }); const g = Math.floor(i / 60 / 20) * 14; Object.assign(c, { x: cx + g * Math.sin(c.yaw), z: cz + g * Math.cos(c.yaw), y: heightAt(Y.w, cx + g * Math.sin(c.yaw), cz + g * Math.cos(c.yaw)), spd: 0 }); Y.go(1); if (t == null && !u.prot) t = (i + 1) / 60; if (!c.prot) moved = 0; }
       const h = u.hp; s2.blasts.push({ x: u.x + 1.4, y: u.y + 0.5, z: u.z, fall: 1, by: foe2.id, t: 0, kind: 'c4', r: 7, dmg: 500 }); Y.go(3); const fired = Y.go(60, { [p.id]: { fire: true, yaw: u.yaw } }).some(e => e.e === 'shot' && e.id === p.id);
       check(`乗ったまま ${STILL} 秒動かない車は、本陣の中でも保護が終わる（4m 揺らしても数え直さない。人も終わり、撃てるようになる）。20 秒ごとに 14m 動く車と、空の車は続く`, Math.abs(t - STILL) < 0.2 && u.hp < h && p.hqProt === 0 && fired && moved === 1 && k.prot === 1, `終わった ${t && t.toFixed(1)}秒・動く車 ${moved}・空の車 ${k.prot}`); }
-    // 壊れて本陣に置き直された車は、また守られる（新しい車）
-    v.last = foe.id; const n0 = S.vehN; { v.prot = 0; S.blasts.push({ x: v.x, y: v.y + 0.5, z: v.z, fall: 0.1, by: foe.id, t: 0, kind: 'bomb', r: 16, dmg: 9999, vr: 14 }); go(5); } let nv = null; for (let i = 0; i < 60 * 200 && !nv; i++) { go(1); nv = S.veh.find(q => q.type === 'humvee' && q !== v && q.team === 0 && !q.dead && q.id !== v.id); } check('壊された車の代わりに本陣に出た新しい車は、守られている', !!nv && nv.prot === 1, nv ? '番号 ' + v.id + ' → ' + nv.id : '出てこない');
+    // 壊れた枠から次に出した車は、また守られる（新しい車。出撃の画面と同じ仕組みで出す）
+    v.last = foe.id; const n0 = S.vehN; { v.prot = 0; S.blasts.push({ x: v.x, y: v.y + 0.5, z: v.z, fall: 0.1, by: foe.id, t: 0, kind: 'bomb', r: 16, dmg: 9999, vr: 14 }); go(5); } let nv = null; go(60 * 61); void n0; takeVeh(S, w, 0, 'car', null); go(1); nv = S.veh.find(q => q.type === 'humvee' && q !== v && q.team === 0 && !q.dead && q.id !== v.id); check('壊された枠から、待ち時間の後に出した新しい車は、守られている', !!nv && nv.prot === 1, nv ? '番号 ' + v.id + ' → ' + nv.id : '出てこない');
   });
 
   await attempt('湧いた直後', () => {

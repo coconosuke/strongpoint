@@ -9,7 +9,8 @@ import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } fr
 import { M } from '../engine/data/materials.js';
 import { hrand } from '../engine/rng.js';
 import { AMMO } from '../engine/data/weapons.js';
-import { ownBase, foeBase, guarded, blockedHit, stillProt } from './base.js';
+import { ownBase, foeBase, guarded, blockedHit, stillProt, homeArea } from './base.js';
+import { newSlot, freeSlot, slotLeave, slotMove } from './garage.js';
 // 倒す・傷つける関数は combat.js が入れる（combat.js がこのファイルを読むので、ここからは読まない）
 export const VH = { kill: null, dmg: null };
 const killActor = (...a) => VH.kill(...a), pvpDamage = (...a) => VH.dmg(...a);
@@ -304,10 +305,16 @@ export function vehFits(S, w, type, x, z, yaw, o = {}) {
   return true;
 }
 // 本陣の車の置き場（k 番目）: 本陣のそばの道の路肩（道に沿って、戦場の向き）。道がなければ本陣のまわり
+const inField = (S, x, z) => { const R = S.m.rect; return !R || (x > R[0] + 6 && x < R[2] - 6 && z > R[1] + 6 && z < R[3] - 6); };
+// 地図に決めてある置き場（戦場の外の物は使わない。64 人は 4 つ・128 人は 5 つ）。地図に置き場がなければ、道の路肩から探す
+function motorAt(S, w, t, k, type) {
+  const [hx, hz] = S.m.hq[t], mp = (w.motor || []).find(q => Math.hypot(q.hq[0] - hx, q.hq[1] - hz) < 1);
+  if (!mp) return vehHome(S, w, t, k, type);
+  const p = (VEH[type].small ? mp.small : mp.spots)[k]; return p && inField(S, p.x, p.z) ? p : null;
+}
 export function vehHome(S, w, t, k, type) {
   const [hx, hz] = S.m.hq[t], [ex, ez] = S.m.hq[1 - t];
-  const R = S.m.rect;
-  const inRect = (x, z) => !R || (x > R[0] + 6 && x < R[2] - 6 && z > R[1] + 6 && z < R[3] - 6);
+  const inRect = (x, z) => inField(S, x, z);
   // 本陣に近い道の区間
   let best = null;
   for (const L of w.roads || []) for (let i = 0; i + 1 < L.length; i++) {
@@ -318,7 +325,7 @@ export function vehHome(S, w, t, k, type) {
   // マップに車の置き場があれば、そこ（本陣の後ろの道の上）
   const mp = (w.motor || []).find(q => Math.hypot(q.hq[0] - hx, q.hq[1] - hz) < 1);
   const L = mp && (VEH[type].small ? mp.small : mp.spots);
-  if (L && L[k] && vehFits(S, w, type, L[k].x, L[k].z, L[k].yaw, { people: false })) return L[k];
+  if (L && L[k] && inRect(L[k].x, L[k].z) && vehFits(S, w, type, L[k].x, L[k].z, L[k].yaw, { people: false })) return L[k];
   const found = [];
   const tryAt = (x, z, yaw) => { if (!inRect(x, z) || !vehFits(S, w, type, x, z, yaw)) return false; for (const f of found) if (Math.hypot(f.x - x, f.z - z) < 6.5) return false; found.push({ x, z, yaw }); return true; };
   if (best) {
@@ -351,17 +358,28 @@ const OWN_HIT = new Set(['crash', 'land', 'drown']);
 const guardVeh = (S, v) => { v.prot = ownBase(S, v.team, v.x, v.z) ? 1 : 0; return v; };
 const shielded = (S, v, by, ev) => { if (!v.prot) return false; const k = S.byId[by]; if (ev && k && k.team !== v.team && !(S.t - (v._protT ?? -99) < 6)) { v._protT = S.t; ev.push({ e: 'prot', v: v.id, by }); } return true; };
 export const VEH_LIST = { small: [['car', 1], ['quad', 1]], medium: [['car', 1], ['armed', 1], ['apc', 1], ['tank', 1], ['quad', 2]], large: [['car', 2], ['armed', 1], ['apc', 1], ['tank', 1], ['quad', 2]] };
+const TYPE_OF = { car: (t) => VEH_OF_TEAM[t], armed: (t) => ARMED_OF_TEAM[t], apc: (t) => APC_OF_TEAM[t], tank: (t) => TANK_OF_TEAM[t], quad: () => 'quad' };
+export const kindOf = (v) => { const D = VEH[v.type]; return D.tank ? 'tank' : D.apc ? 'apc' : D.small ? 'quad' : D.armed ? 'armed' : 'car'; };
+// 試合の始め: 乗り物はまだどこにもない。大きさと側ごとの枠だけを作る（garage.js）
 export function spawnVehicles(S, w) {
-  S.veh = []; S.vehQ = []; S.vehN = 0;
+  S.veh = []; S.vehN = 0;
   const list = VEH_LIST[S.m.size] || VEH_LIST.small;
-  for (let t = 0; t < 2; t++) {
-    let kc = 0, kq = 0;
-    for (const [kind, n] of list) for (let i = 0; i < n; i++) {
-      const type = kind === 'car' ? VEH_OF_TEAM[t] : kind === 'armed' ? ARMED_OF_TEAM[t] : kind === 'apc' ? APC_OF_TEAM[t] : kind === 'tank' ? TANK_OF_TEAM[t] : 'quad';
-      const h = vehHome(S, w, t, kind === 'quad' ? kq++ : kc++, type);
-      if (h) guardVeh(S, makeVehicle(S, type, t, h.x, h.z, h.yaw, w));
-    }
-  }
+  S.m.gar = [0, 1].map(t => { let kc = 0, kq = 0; const L = []; for (const [k, n] of list) for (let i = 0; i < n; i++) L.push(newSlot(S, k, TYPE_OF[k](t), k === 'quad' ? kq++ : kc++)); return L; });
+}
+// 枠 g の車を出す所: その枠の置き場、ふさがっていれば同じ大きさのほかの置き場。人の立っていない所が先
+const HOMES = { quad: 2, car: 5 };
+export function slotSpot(S, w, t, g) {
+  const n = g.k === 'quad' ? HOMES.quad : HOMES.car, L = [g.p]; for (let k = 0; k < n; k++) if (k !== g.p) L.push(k);
+  for (const people of [true, false]) for (const k of L) { const h = motorAt(S, w, t, k, g.type); if (h && vehFits(S, w, g.type, h.x, h.z, h.yaw, { people })) return h; }
+  return null;
+}
+// 種類 k の車を、本陣の置き場に出す（id: 出る人。押さえている枠が先）。枠がない・置き場が全部ふさがっている時は null
+export function takeVeh(S, w, t, k, ev, id = null) {
+  const g = freeSlot(S, t, k, id), h = g && slotSpot(S, w, t, g); if (!h) return null;
+  const v = guardVeh(S, makeVehicle(S, g.type, t, h.x, h.z, h.yaw, w));
+  g.v = v.id; g.by = null; g.owe = null;
+  if (ev) ev.push({ e: 'vehSpawn', v: v.id, k, team: t, by: id, x: v.x, y: v.y, z: v.z });
+  return v;
 }
 
 // ---- 車の上に立つ（12-04 03:40「乗り物にも乗り越えボタンやジャンプボタンで乗れるように」）
@@ -464,8 +482,8 @@ export function vehNear(S, a, maxD = 2.2) {
 export function vehEnter(S, w, a, ev, o = {}) {
   const v = o.id != null ? vehById(S, o.id) : vehNear(S, a);
   if (!v || v.dead || !canBoard(v, a) || a.veh || !a.alive || a.down || a.drag != null) return false;
-  // 空の敵の車に乗った: その車はこちらの物（壊れたら元の側の本陣で出直す）
-  if (v.team !== a.team) { v.team = a.team; ev.push({ e: 'vehCapture', v: v.id, id: a.id, team: a.team, x: v.x, y: v.y, z: v.z }); }
+  // 空の敵の車に乗った: その車はこちらの物。元の側の枠は、奪われた時から待ち時間に入る（garage.js）
+  if (v.team !== a.team) { v.team = a.team; slotMove(S, v, a.team, VEH[v.type].respawn, kindOf); ev.push({ e: 'vehCapture', v: v.id, id: a.id, team: a.team, x: v.x, y: v.y, z: v.z }); }
   const D = VEH[v.type];
   // 車を名指しした時も、近く（車体から 2.6m）・ゆっくり（4m/s まで）でなければ乗れない（出撃の画面から乗って出る時は別）
   if (o.id != null && !o.spawn) { toLocal(v, a.x, v.y, a.z, _l0); const ex = Math.max(0, Math.abs(_l0[0]) - D.W / 2), ez = Math.max(0, Math.abs(_l0[2]) - D.L / 2); if (Math.hypot(ex, ez) > 2.6 || Math.abs(v.spd) > 4 || Math.abs(a.y - v.y) > 2.2) return false; }
@@ -569,7 +587,9 @@ export function hitsVeh(S, x, z, r) {
 }
 
 // ---- 毎ステップ
-export const ABANDON_T = 180;
+// 放置: だれも乗っていない車。本陣の円の中では BASE_IDLE 秒で消えて枠へ戻る（待ち時間は、傷んだ分だけ。傷がなければすぐ選べる）。
+//  外では ABANDON_T 秒で消え、枠はそこから待ち時間（近く 60m にだれかいる間は残るが、IDLE_MAX 秒まで）。工兵が直している間は数えない
+export const ABANDON_T = 90, BASE_IDLE = 30, IDLE_MAX = 180;
 export function stepVehicles(S, w, dt, ev) {
   if (!S.veh) return;
   // 乗っている人の確かめ: 倒れた・死んだ・いなくなった人は降ろす（倒れた人は車の横に）
@@ -596,27 +616,19 @@ export function stepVehicles(S, w, dt, ev) {
   for (const v of S.veh) pushPeople(S, w, v, dt, ev);
   // 乗っている人を席へ
   for (const v of S.veh) for (let i = 0; i < v.seats.length; i++) { const a = v.seats[i] != null ? S.byId[v.seats[i]] : null; if (a) placeSeat(S, v, i, a, a._inp, dt); }
-  // 置き去りの車: だれも乗らず、本陣の置き場から 40m より離れて 3 分。近く 60m にだれもいなければ消え、
-  //  元の側の本陣で、その車の出直しの時間のあとに出直す（奪われた車も同じ）
   for (let i = S.veh.length - 1; i >= 0; i--) {
     const v = S.veh[i]; if (v.dead) continue;
-    const away = Math.hypot(v.x - v.home.x, v.z - v.home.z) > 40 || v.team !== (v.homeTeam ?? v.team);
-    v.idleT = v.seats.every(q => q == null) && away ? (v.idleT || 0) + dt : 0;
-    if (v.idleT < ABANDON_T) continue;
-    if (S.actors.some(a => a.alive && Math.hypot(a.x - v.x, a.z - v.z) < 60)) continue;
+    if (!v.seats.every(q => q == null)) { v.idleT = 0; continue; }
+    if (!((S.t - (v.repT ?? -1e9)) * S.dt < 1)) v.idleT = (v.idleT || 0) + dt;
+    const home = homeArea(S, v.team, v.x, v.z);
+    if (v.idleT < (home ? BASE_IDLE : ABANDON_T)) continue;
+    if (!home && v.idleT < IDLE_MAX && S.actors.some(a => a.alive && Math.hypot(a.x - v.x, a.z - v.z) < 60)) continue;
     S.veh.splice(i, 1);
-    ev.push({ e: 'vehGone', v: v.id });
-    (S.vehQ || (S.vehQ = [])).push({ type: v.type, team: v.homeTeam ?? v.team, home: v.home, at: S.t + Math.round(VEH[v.type].respawn / S.dt) });
+    ev.push({ e: 'vehGone', v: v.id, k: home ? 'base' : 'left', x: v.x, y: v.y, z: v.z });
+    slotLeave(S, v, VEH[v.type].respawn * (home ? 1 - v.hp / v.hp0 : 1), kindOf);
   }
-  // 壊れた車の残骸は 25 秒で消える。本陣で出直し
+  // 壊れた車の残骸は 25 秒で消える
   for (let i = S.veh.length - 1; i >= 0; i--) { const v = S.veh[i]; if (v.dead && v.deadT > 25) S.veh.splice(i, 1); }
-  if (S.vehQ) for (let i = S.vehQ.length - 1; i >= 0; i--) {
-    const q = S.vehQ[i]; if (S.t < q.at) continue;
-    if (!vehFits(S, w, q.type, q.home.x, q.home.z, q.home.yaw)) { q.at = S.t + Math.round(2 / S.dt); continue; }
-    S.vehQ.splice(i, 1);
-    const v = guardVeh(S, makeVehicle(S, q.type, q.team, q.home.x, q.home.z, q.home.yaw, w));
-    ev.push({ e: 'vehSpawn', v: v.id, team: v.team, x: v.x, y: v.y, z: v.z });
-  }
 }
 function stepOne(S, w, v, dt, ev) {
   const D = VEH[v.type];
@@ -849,21 +861,34 @@ const BOUNCE = 0.15;
 const LIGHT_K = new Set(['fence', 'rail', 'hedge', 'crate', 'furn', 'vine']);
 const SOFT_M = new Set([M.WOOD, M.FABRIC, M.DRYWALL, M.FENCE, M.FURN]);
 const lostOf = (need, P) => Math.max(0.02, Math.min(0.6, need / Math.max(P, 1e-3) * 0.6));
+// 物 b を倒す・踏みつぶすのに要る勢い P（倒れない物は Infinity）。ボットの運転の道探し（drive.js）も、この表で通れる物を決める
+export function breakNeed(b, mass = 0) {
+  const m = b.mat, hard = m === M.CONCRETE || m === M.REINF || m === M.BRICK, metal = m === M.METAL;
+  switch (b.kind) {
+    case 'glass': return 4;
+    case 'fence': case 'rail': case 'hedge': case 'crate': case 'furn': case 'vine': return hard ? 250 : metal && b.kind === 'rail' ? 25 : 10;
+    case 'cover': case 'barrier': return hard ? 300 : metal ? 60 : 10;
+    case 'sandbag': return 220;
+    case 'pole': return metal ? 60 : 40;
+    case 'pillar': return hard ? Infinity : 60;
+    case 'pump': return 30;
+    case 'car': return m === M.WOOD ? 20 : mass >= 40 ? 120 : Infinity;
+  }
+  return Infinity;
+}
+const cylTree = (c) => !c.col;
+export const breakNeedCyl = (c) => cylTree(c) ? 2600 * c.r * c.r : c.kind === 'barrel' ? 3 : c.kind === 'hay' ? 30 : c.kind === 'pole' ? 40 : c.kind === 'cover' && c.mat !== M.CONCRETE ? 30 : Infinity;
+export const vehMass = (type) => MASS[type] || 5;
 function breakByVeh(S, w, v, b, P, ev, x, y, z) {
   if (!b || !b.alive) return 0;
-  const m = b.mat, soft = SOFT_M.has(m), hard = m === M.CONCRETE || m === M.REINF || m === M.BRICK, metal = m === M.METAL;
+  const m = b.mat, soft = SOFT_M.has(m), metal = m === M.METAL;
   const knock = (need) => P >= need && knockDown(S, w, b, ev, x, y, z) ? lostOf(need, P) : 0;
   switch (b.kind) {
     case 'glass': return P >= 4 && shatter(S, w, b, ev, x, y, z) ? 0.02 : 0;
-    case 'fence': case 'rail': case 'hedge': case 'crate': case 'furn': case 'vine':
-      return knock(hard ? 250 : metal && b.kind === 'rail' ? 25 : 10);
-    case 'cover': case 'barrier': return knock(hard ? 300 : metal ? 60 : 10);
-    case 'sandbag': return knock(220);
     // 要請の物資の箱（war/air.js）: 戦車・装甲車、速く走る車がぶつかるとつぶれる（運動量 30 から。LUV なら時速 25km ほど）
     case 'supply': if (P >= 30) v._crush = b.id; return P >= 30 ? 0.1 : 0;
-    case 'pole': return knock(metal ? 60 : 40);
-    case 'pillar': return hard ? 0 : knock(60);
-    case 'pump': return knock(30);
+    case 'fence': case 'rail': case 'hedge': case 'crate': case 'furn': case 'vine': case 'cover': case 'barrier': case 'sandbag': case 'pole': case 'pillar': case 'pump':
+      return knock(breakNeed(b));
     case 'car': {
       if (m === M.WOOD) return knock(20); // 荷車
       if (massOf(v) < 40 || P < 120) return 0;
@@ -887,8 +912,8 @@ function breakByVeh(S, w, v, b, P, ev, x, y, z) {
 // 円柱（木・ドラム缶・干し草・柱）を倒す。木は進む向きへ倒れ、横たわった幹が残る
 function breakCylByVeh(S, w, v, c, P, ev, dx, dz) {
   if (!c || !c.alive) return 0;
-  const tree = !c.col, need = tree ? 2600 * c.r * c.r : c.kind === 'barrel' ? 3 : c.kind === 'hay' ? 30 : c.kind === 'pole' ? 40 : c.kind === 'cover' && c.mat !== M.CONCRETE ? 30 : 0;
-  if (!need || P < need) return 0;
+  const need = breakNeedCyl(c);
+  if (P < need) return 0;
   if (!breakCyl(w, c, dx, dz, ev, 0.3 + Math.min(1.2, (P - need) / (need * 6)))) return 0;
   return lostOf(need, P);
 }
@@ -959,11 +984,11 @@ function pushPeople(S, w, v, dt, ev) {
         else pvpDamage(S, a, d, drv, 'chest', fx * v.spd, fz * v.spd, ev, 'veh', 'veh:' + v.type);
       }
     }
-    // 押しのける（近い辺の外へ）
+    // 押しのける（近い辺の外へ）。走っている車の前にいる人は、前へ運ばれ続けないように、横へも流す（作業6.10: ボットの車が、立っている味方を 100m 以上押していった）
     const ex = hw - Math.abs(ax), ez = hl - Math.abs(az);
     let mx = 0, mz = 0;
     if (ex < ez) { const k = Math.sign(ax || 1) * ex; mx = lx * k; mz = lz * k; }
-    else { const k = Math.sign(az || 1) * ez; mx = fx * k; mz = fz * k; }
+    else { const k = Math.sign(az || 1) * ez; mx = fx * k; mz = fz * k; if (sp > 0.5 && az * v.spd > 0) { const q = Math.min(ex + 0.02, (1 + sp * 0.5) * dt) * (Math.abs(ax) > 0.05 ? Math.sign(ax) : a.id % 2 ? 1 : -1); mx += lx * q; mz += lz * q; } }
     a.x += mx; a.z += mz;
     pushOut(w, a.x, a.z, a.y + 0.36, a.y + 1.7, 0.3, _po);
     if (_po[2]) { a.x += _po[0]; a.z += _po[1]; }
@@ -982,7 +1007,7 @@ export function damageVeh(S, v, d, by, ev, why, hx, hz) {
   if (v.dead || !(d > 0) || (!OWN_HIT.has(why) && shielded(S, v, by, ev))) return;
   if (hx != null && why !== 'crash' && why !== 'land' && why !== 'atmine') d *= armorK(v, hx, hz); // 地雷は下から（前後の装甲の差はない）
   v.hp -= d;
-  if (by >= 0) { v.last = by; v.lastT = S.t; }
+  if (by >= 0) { v.last = by; v.lastT = S.t; if (v.hitT == null || (S.t - v.hitT) * S.dt > 1) v.hitD = 0; v.hitD += d; v.hitT = S.t; } // hitD: 1 秒ほどの間に受けた傷（ボットの運転手が下がるか決める）
   ev.push({ e: 'vehDmg', v: v.id, d: Math.round(d), by, why, hp: Math.max(0, Math.round(v.hp)) });
   if (v.hp > 0) return;
   v.hp = 0; v.dead = true; v.deadT = 0;
@@ -1002,8 +1027,7 @@ export function damageVeh(S, v, d, by, ev, why, hx, hz) {
   }
   // 車の爆発（まわりの人へ。壊した人の手柄）
   S.blasts.push({ x: v.x, y: v.y + 0.9, z: v.z, r: 7, dmg: 110, fall: 1.4, kind: 'veh', by: killer ? killer.id : -1, t: 0, vskip: v.id });
-  // 本陣で出直し
-  (S.vehQ || (S.vehQ = [])).push({ type: v.type, team: v.homeTeam ?? v.team, home: v.home, at: S.t + Math.round(D.respawn / S.dt) });
+  slotLeave(S, v, D.respawn, kindOf); // 枠は、種類ごとの待ち時間のあとにまた選べる
 }
 // 弾が車に当たるか: いちばん近い当たり { v, t, nx, ny, nz }（なければ null）
 const _ro = [0, 0, 0], _rd = [0, 0, 0];
@@ -1187,6 +1211,7 @@ export function repairVeh(S, v, a, rate, dt, ev) {
   let fixing = false;
   if (v.trk != null && v.trk > S.t) { fixing = true; v.trkFix = (v.trkFix || 0) + dt; if (v.trkFix >= TRK_FIX) { v.trk = S.t; v.trkFix = 0; } }
   if (add > 0 && v.team === a.team) { a._repGot = (a._repGot || 0) + add; if (a._repGot >= 100) { a._repGot -= 100; ev.push({ e: 'repairPts', id: a.id, v: v.id }); } }
+  if (add > 0 || fixing) v.repT = S.t; // 直している間は、放置に数えない
   return add > 0 || fixing;
 }
 // 弾が車に当たった

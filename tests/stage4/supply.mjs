@@ -13,6 +13,7 @@ import { makeInventory, magCap, ammoCount } from '../../src/engine/actor.js';
 import { heightAt, touch } from '../../src/war/world.js';
 import { DROP } from '../../src/war/air.js';
 import { WEAPONS } from '../../src/engine/data/weapons.js';
+import { park } from '../lib/park.mjs';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 const EVERY = 48; // 0.8 秒
@@ -107,7 +108,7 @@ export default async function () {
     check('投下された補給物資は、どの向きからでも使える（自分の箱に遮られない）', rows.length > 30 && rows.every(q => q[2]), `${rows.filter(q => q[2]).length}/${rows.length}`);
     { crate(); put(me, 1.9, 0); empty(me, 'half', magCap); addBuilt(w, { x0: cx + 1.25, x1: cx + 1.4, z0: cz - 2, z1: cz + 2, y0: g, y1: g + 2.4, mat: 1, kind: 'wall', built: 'test', opaque: true }); tick(use(me, S.ammo[0])); check('投下物資も、間に壁があれば使えない', !me.act && !supplyNear(S, w, me)); }
     // 車の荷台の箱: 横から使える・車が走り去ればやめる
-    { const Y = field(1, 'assault', { size: 'medium', keepVeh: true }), { S, w, T: [me], tick } = Y, v = S.veh.find(q => q.type === 'humvee' && q.team === 0) || S.veh.find(q => q.team === 0 && !q.dead); const { vehToWorld, VEH } = await import('../../src/war/vehicles.js'); const D = VEH[v.type], o = [0, 0, 0]; vehToWorld(v, 0, 0, -D.L * 0.25, o); const b = placeAmmo(S, { x: o[0] - Math.sin(v.yaw) * 0.75, y: heightAt(w, o[0], o[2]) + D.H + 0.5, z: o[2] - Math.cos(v.yaw) * 0.75, yaw: v.yaw, team: 0, id: -5 }, 'ammobig', []); const c = Math.cos(v.yaw), s = Math.sin(v.yaw); Object.assign(me, { x: b.x + c * (D.W / 2 + 0.5), z: b.z - s * (D.W / 2 + 0.5) }); me.y = heightAt(w, me.x, me.z); empty(me, 'all', magCap); tick(); tick(use(me, b)); const on = !!me.act, dy = b.y - me.y; for (let i = 0; i < 60; i++) tick(); const got = me.inv.w[0].mags.length; for (let i = 0; i < 30; i++) { v.x += Math.sin(v.yaw) * 0.12; v.z += Math.cos(v.yaw) * 0.12; tick(); } check('車の上の箱も横から使え、車が走り去るとやめる', on ? got === 1 && !me.act : dy > 1.6, { 車: v.type, 高さ: +dy.toFixed(2), 使えた: on, 本数: got }); }
+    { const Y = field(1, 'assault', { size: 'medium', keepVeh: true }), { S, w, T: [me], tick } = Y; park(Y); const v = S.veh.find(q => q.type === 'humvee' && q.team === 0) || S.veh.find(q => q.team === 0 && !q.dead); const { vehToWorld, VEH } = await import('../../src/war/vehicles.js'); const D = VEH[v.type], o = [0, 0, 0]; vehToWorld(v, 0, 0, -D.L * 0.25, o); const b = placeAmmo(S, { x: o[0] - Math.sin(v.yaw) * 0.75, y: heightAt(w, o[0], o[2]) + D.H + 0.5, z: o[2] - Math.cos(v.yaw) * 0.75, yaw: v.yaw, team: 0, id: -5 }, 'ammobig', []); const c = Math.cos(v.yaw), s = Math.sin(v.yaw); Object.assign(me, { x: b.x + c * (D.W / 2 + 0.5), z: b.z - s * (D.W / 2 + 0.5) }); me.y = heightAt(w, me.x, me.z); empty(me, 'all', magCap); tick(); tick(use(me, b)); const on = !!me.act, dy = b.y - me.y; for (let i = 0; i < 60; i++) tick(); const got = me.inv.w[0].mags.length; for (let i = 0; i < 30; i++) { v.x += Math.sin(v.yaw) * 0.12; v.z += Math.cos(v.yaw) * 0.12; tick(); } check('車の上の箱も横から使え、車が走り去るとやめる', on ? got === 1 && !me.act : dy > 1.6, { 車: v.type, 高さ: +dy.toFixed(2), 使えた: on, 本数: got }); }
   });
 
   await attempt('ボット', async () => {

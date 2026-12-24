@@ -678,11 +678,14 @@ export function buildRiverbend(seed = 7) {
   // ---- 橋（C）: 両岸の検問（ずらした防護柵・土のう・焼けた車・対戦車の障害物）・川床の岩
   {
     const xa = riverX(700) - 26, xb = riverX(700) + 26;
-    P.jerseyRun(ww, xa - 8, 694, xa - 8, 700); P.jerseyRun(ww, xa - 15, 700.5, xa - 15, 706.5);
-    P.jerseyRun(ww, xb + 8, 700.5, xb + 8, 706.5); P.jerseyRun(ww, xb + 15, 694, xb + 15, 700);
+    // 12-24: 4 つとも外側へ 3m ずらし、真ん中に幅 6.5m のまっすぐな通り道を作った。前は 7m おきに互い違いで車線をふさいでいて、
+    //  長さ 7.65m の装甲車と幅 3.8m の戦車は、ハンドルをどう切っても通れなかった（ボットも人も、柵に当たるか、よけて川岸へ下りた）
+    P.jerseyRun(ww, xa - 8, 691, xa - 8, 697); P.jerseyRun(ww, xa - 15, 703.5, xa - 15, 709.5);
+    P.jerseyRun(ww, xb + 8, 703.5, xb + 8, 709.5); P.jerseyRun(ww, xb + 15, 691, xb + 15, 697);
     sandbags(ww, xa - 18, 712.5, xa - 11, 712.5, gy(xa - 14, 712.5)); sandbags(ww, xb + 11, 687.5, xb + 18, 687.5, gy(xb + 14, 687.5));
     sandbags(ww, xa - 4, 686, xa - 4, 691, gy(xa - 4, 688)); sandbags(ww, xb + 4, 709, xb + 4, 714, gy(xb + 4, 712));
-    P.wreck(ww, xa - 24, 703, 0, { rnd }); P.wreck(ww, xb + 26, 697, 2, { rnd });
+    // 12-24: 東の焼けた車は、向かいに止めてある車との間が 4.1m しかなかったので、歩道へ寄せた（間は 6.1m）
+    P.wreck(ww, xa - 24, 703, 0, { rnd }); P.wreck(ww, xb + 30, 695, 2, { rnd });
     for (const [x, z] of [[xa - 6, 719], [xb + 7, 681], [xa - 9, 681], [xb + 9, 719], [xa - 20, 690], [xb + 21, 710]]) P.tankTrap(ww, x, z);
     // 川の中の岩（水面から頭を出す大きな岩だけ。沈んだ見えない岩に足をとられないように）
     for (let k = 0; k < 34; k++) { const z = 540 + rnd() * 360, x = riverX(z) + (rnd() - 0.5) * 14 * riverS(z), s = 0.9 + rnd() * 1.7; if (Math.abs(z - 700) < 12) continue; if (gy(x, z) + 0.8 * s < ww.waterLevel(z) + 0.3) continue; rock(ww, x, z, s, rnd); }

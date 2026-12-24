@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ROOT, INIT, launch, openPage, touchControls, waitTitle } from './lib/browser.mjs';
 import { observe } from './lib/t07.mjs';
 import { environment } from './lib/report.mjs';
+import { parkInPage } from './lib/park.mjs';
 
 const size = { w: 844, h: 390 }, seeds = { browser: 7 };
 const machine = { ...environment(ROOT, [size], seeds), command: 'node tests/t09-touch.mjs' };
@@ -27,6 +28,7 @@ try {
   await tapAt(await center('#hud .dps-p[data-sub="hq"]'), 75);
   await tapAt(await center('#hud .dps-go'), 76);
   await page.waitForFunction(() => window.__app.game.p.alive);
+  await parkInPage(page, 'car');
   const id = await page.evaluate(() => {
     const { S, p } = window.__app.game, v = S.veh.find(q => q.team === p.team && q.type !== 'quad');
     p.x = v.x + Math.cos(v.yaw) * 2;

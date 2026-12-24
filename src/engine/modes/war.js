@@ -14,6 +14,7 @@ import { smokeBetween } from '../nades.js';
 import { groundAt, pushOut } from '../world.js';
 import { heightAt, groundAt as wGround, ceilAt as wCeil } from '../../war/world.js';
 import { warThink, warPrep, botSpawnList, goalOf, SQUAD } from '../../war/ai.js';
+import { pickRide } from '../../war/drivers.js';
 import { CLASSES, classLoadout, classGuns } from '../../war/classes.js';
 import { setLead, isLead, leadAct, leadLo } from '../../war/squad.js';
 import { hrand } from '../rng.js';
@@ -25,7 +26,8 @@ import { startProt, endProt, attackerOf, foeBase, ownBase, keepOut } from '../..
 import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
-import { spawnVehicles, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps } from '../../war/vehicles.js';
+import { spawnVehicles, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps, slotSpot, takeVeh } from '../../war/vehicles.js';
+import { freeSlot, holdSlot, dropHold } from '../../war/garage.js';
 
 export const OUT_LIMIT = 10;
 // 落ちた弾倉の落ちる先（11-20）: 前は落とした人の足の高さに置いていて、坂や段の上では地面に埋まった。
@@ -235,6 +237,8 @@ function botPlaces(S, a) {
     const f0 = L.length ? S.m.flags.find(q => q.id === L[0]) : null, hq = S.m.hq[a.team], dr = Math.hypot(rl.x - g.x, rl.z - g.z), dh = Math.hypot(hq[0] - g.x, hq[1] - g.z);
     if (dr < (f0 ? Math.hypot(f0.x - g.x, f0.z - g.z) : dh) - 20) L.unshift('rally'); else if (dr < dh - 20) L.push('rally');
   }
+  // 乗り物（war/drivers.js）: 選べる枠か、分隊の車の空き席があれば先に
+  if (S.m.gar) { const gl = goalOf(S, a), f0 = L.length && L[0] !== 'rally' ? S.m.flags.find(q => q.id === L[0]) : null, r = gl && pickRide(S, a, gl, L[0] === 'rally' ? 0 : f0 ? Math.hypot(f0.x - gl.x, f0.z - gl.z) : Infinity, (v) => vehSpawnOK(S, a.team, v)); if (r) L.unshift(r); }
   L.push('hq'); return L;
 }
 // 出撃の画面の人がいる間: 選べる場所を 6 こまに 1 つずつ調べ、安全な所がない場所を覚える（m.unsafe[場所] = 調べた時刻）。画面と予約が見る
@@ -283,6 +287,7 @@ export function deployLost(S, a, at) {
   if (!at || at === 'hq' || at === 'auto') return null;
   if (at === 'rally') { const r = rallyOf(S, a.team, a.squad); return !r ? 'rally' : rallyBusy(S, r) ? 'rallyBusy' : null; }
   if (typeof at === 'string' && at.startsWith('veh:')) return vehSpawnOK(S, a.team, vehById(S, +at.slice(4))) ? null : 'veh';
+  if (typeof at === 'string' && at.startsWith('gar:')) return freeSlot(S, a.team, at.slice(4), a.id) ? null : 'veh';
   if (typeof at === 'string' && at.startsWith('sq:')) {
     const b = S.byId[+at.slice(3)];
     if (!b || !b.alive) return 'dead';
@@ -310,7 +315,7 @@ function redeploy(S, w, a, at, ev, p0 = null) {
   let p = p0;
   if (p) { /* 決まった */ }
   else if (a.dummy) p = { x: a.dummy.x, z: a.dummy.z, y: groundAt(w, a.dummy.x, a.dummy.z, heightAt(w, a.dummy.x, a.dummy.z) + 0.3), yaw: a.dummy.yaw };
-  else if (m.mode === 'conquest') { at = typeof at === 'string' && at.startsWith('veh:') ? at : 'hq'; p = hqSpot(S, w, a.team, k); }
+  else if (m.mode === 'conquest') { at = typeof at === 'string' && (at.startsWith('veh:') || at.startsWith('gar:')) ? at : 'hq'; p = hqSpot(S, w, a.team, k); }
   else p = (at === 'rally' && placeOf(S, w, a, at, k)) || zoneSpot(S, w, a, k);
   const onMate = typeof at === 'string' && at.startsWith('sq:') && p && canSpawnOn(S, a, S.byId[+at.slice(3)]);
   const C = CLASSES[a.warCls] || CLASSES.assault;
@@ -330,6 +335,9 @@ function redeploy(S, w, a, at, ev, p0 = null) {
   if (m.mode === 'conquest') m.tickets[a.team] = Math.max(0, m.tickets[a.team] - 1);
   // 乗り物に乗って出る（出る時にもう一度確かめ、だめなら本陣に立つ）
   if (typeof at === 'string' && at.startsWith('veh:') && ev) { const v = vehById(S, +at.slice(4)); if (vehSpawnOK(S, a.team, v)) vehEnter(S, w, a, ev, { id: v.id, spawn: true }); }
+  // 枠の乗り物を選んだ: 本陣の置き場に、その乗り物といっしょに出る（war/garage.js）
+  if (typeof at === 'string' && at.startsWith('gar:') && ev) { const v = takeVeh(S, w, a.team, at.slice(4), ev, a.id); if (v) vehEnter(S, w, a, ev, { id: v.id, spawn: true }); }
+  if (m.gar) dropHold(S, a.id);
   // 車に乗っている仲間の上に出る: その車の空いた席へ
   if (onMate && ev) { const b = S.byId[+at.slice(3)]; if (b && b.veh) { const v = vehById(S, b.veh.id); if (v && !v.dead && v.seats.some(q => q == null)) vehEnter(S, w, a, ev, { id: v.id, spawn: true }); } }
   startProt(S, a); // 立つ所・乗る席が決まってから（war/base.js）
@@ -583,9 +591,11 @@ export default {
     if (ac.a !== 'warDeploy') return false;
     if (a.alive) return true;
     // 出撃の予約をやめる（11-27。待ちの間にもう一度押した）
-    if (ac.cancel) { a.deployAt = null; return true; }
+    if (ac.cancel) { a.deployAt = null; if (S.m.gar) dropHold(S, a.id); return true; }
     if (ac.cls) setClass(S, a, ac.cls, ac.gun, ac.sec, ac.att, ac.gad, ac.mel);
     a.deployAt = ac.at || 'hq';
+    // 枠の乗り物: 出るまで 1 枠を押さえる（ほかの所を選び直したら放す）。同じ時なら、先に押した人
+    if (S.m.gar) { if (typeof a.deployAt === 'string' && a.deployAt.startsWith('gar:')) holdSlot(S, a.team, a.deployAt.slice(4), a.id); else dropHold(S, a.id); }
     { const r = S.m.respawn.find(q => q.id === a.id); if (r) r.no = undefined; }
     return true;
   },
@@ -620,7 +630,7 @@ export default {
       const why = deployLost(S, a, a.deployAt);
       if (!why) continue;
       ev.push({ e: 'deployCancel', id: a.id, why, at: a.deployAt });
-      a.deployAt = null;
+      a.deployAt = null; if (m.gar) dropHold(S, a.id);
     }
     // 出撃し直す: ボットは時間が来たら、人は場所を選んでから
     for (let i = m.respawn.length - 1; i >= 0; i--) {
@@ -631,10 +641,15 @@ export default {
       // 出る所: 人は選んだ場所。ボットは出たい順に、安全な所がある最初の場所（なければ本陣）
       const L = a.pid != null ? [a.deployAt] : botPlaces(S, a), k = (m.spawnN || 0) + 1;
       let at = null, p = null;
+      let full = false;
       for (const q of L) {
+        // 枠の乗り物: 置き場が全部ふさがっていたら、人は空くまで待つ。ボットは次の場所へ
+        if (typeof q === 'string' && q.startsWith('gar:')) { const g = freeSlot(S, a.team, q.slice(4), a.id); if (g && slotSpot(S, w, a.team, g)) { at = q; break; } if (a.pid != null) { full = true; break; } continue; }
+        if (a.pid == null && typeof q === 'string' && q.startsWith('veh:') && !vehSpawnOK(S, a.team, vehById(S, +q.slice(4)))) continue;
         if (typeof q !== 'string' || !(q === 'rally' || q.startsWith('sq:') || (m.mode === 'conquest' && m.flags.some(f => f.id === q)))) { at = q; break; } // 本陣・乗り物・狭いモードの自陣
         p = placeOf(S, w, a, q, k); if (p) { at = q; break; }
       }
+      if (full) { r.at = S.t + 6; continue; }
       if (at == null) { // 人の選んだ場所に、安全な所がない: 1 秒は待ち、だめなら予約をやめて選び直してもらう
         r.no = r.no ?? S.t; (m.unsafe || (m.unsafe = {}))[placeKey(a, a.deployAt)] = S.t;
         if ((S.t - r.no) * S.dt < 1) { r.at = S.t + 6; continue; }

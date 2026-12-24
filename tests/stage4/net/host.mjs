@@ -22,6 +22,7 @@ export class Shared {
     this.Q.clear(); for (const a of S.actors) this.Q.set(a.id, quant(S, a, this.WID)); this.VQ = (S.veh || []).map(v => [v.id, vq(v)]);
     this.first = !this.rows.size;
     this.list('box', (S.ammo || []).map(b => [b.id, b.team, Math.round(b.left * 10) / 10, b.kit ? 1 : 0, b.big ? 1 : 0, c2(b.x), c2(b.y), c2(b.z), b.aid, b.thr, b.gad, b.by, b.drop ? 1 : 0]), out);
+    this.list('veh', (S.veh || []).map(v => [v.id, v.type, v.team]), out); // 出た・消えた・持ち主が変わった乗り物（作業6.10から、試合の途中で出入りする）
     this.list('lead', Object.entries(m.lead || {}).map(([k, L]) => [k, L.id, L.gen]), out);
     this.list('mine', (S.mines || []).map(q => [q.id, q.team ?? -1, q.kind || q.k || '', c2(q.x), c2(q.y), c2(q.z)]), out);
     this.list('rally', (S.rallies || []).map(q => [q.id, q.team, q.sq, c2(q.x), c2(q.y), c2(q.z), Math.round(q.hp)]), out);
@@ -66,7 +67,7 @@ export class Peer {
     // 撃った知らせ: 近い順に 40 まで、300m まで（届かなくても送り直さない）
     const sx = []; for (const s of sh.shots) { if (s[0] === p.id) continue; const d = Math.hypot(s[4] - p.x, s[5] - p.z); if (d < 300) sx.push([d, s]); } sx.sort((a, b) => a[0] - b[0]); const sn = Math.min(40, sx.length); w.u(sn, 6); for (let i = 0; i < sn; i++) { const s = sx[i][1]; w.u(s[0], 8); w.u(Math.min(3, S.t - s[1]), 2); w.u(s[2], 12); w.u(s[3], 11); } cut('shot');
     // 乗り物: 変わった物だけ
-    const vs = []; for (const [id, q] of sh.VQ) { const a = this.vack.get(id); if (a && q.every((x, i) => x === a.q[i])) this.vEq.set(id, S.t); else vs.push([id, q, a]); } w.u(vs.length, 6); const vsent = []; for (const [id, q, a] of vs) { const g = a ? (F - a.f) & 65535 : 99, d = g < 32 ? g : 0; w.u(id, 6); w.u(d, 5); w.u(Math.min(31, Math.ceil((S.t - (this.vEq.get(id) ?? S.t - 93)) / RATE)), 5); q.forEach((x, i) => { const ch = !d || x !== a.q[i]; w.u(ch ? 1 : 0, 1); if (ch) w.u(x, VB[i]); }); vsent.push([id, q]); } cut('veh');
+    const vs = []; for (const [id, q] of sh.VQ) { const a = this.vack.get(id); if (a && q.every((x, i) => x === a.q[i])) this.vEq.set(id, S.t); else vs.push([id, q, a]); } w.u(vs.length, 6); const vsent = []; for (const [id, q, a] of vs) { const g = a ? (F - a.f) & 65535 : 99, d = g < 32 ? g : 0; w.u(id, 10); w.u(d, 5); w.u(Math.min(31, Math.ceil((S.t - (this.vEq.get(id) ?? S.t - 93)) / RATE)), 5); q.forEach((x, i) => { const ch = !d || x !== a.q[i]; w.u(ch ? 1 : 0, 1); if (ch) w.u(x, VB[i]); }); vsent.push([id, q]); } cut('veh');
     // 人: 相手が持っている値と違う人だけ。優先の点を足していき、大きい順に
     const C = [], out = []; for (const a of S.actors) {
       if (a === p) continue; const q = sh.Q.get(a.id), k = this.ack.get(a.id), g = k ? (F - k.f) & 65535 : 99, base = k && g > 0 && g < 32 ? k.q : null, l = this.last.get(a.id);

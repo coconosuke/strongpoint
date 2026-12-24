@@ -12,6 +12,7 @@ import { warGun, warFall } from '../../src/war/guns.js';
 import { WEAPONS } from '../../src/engine/data/weapons.js';
 import { CLASS_LIST, CLASSES } from '../../src/war/classes.js';
 import { heightAt } from '../../src/war/world.js';
+import { park } from '../lib/park.mjs';
 
 const OLD = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../baselines/S4-0.1.134/guns.json'), 'utf8')).guns;
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
@@ -125,7 +126,7 @@ export default async function () {
   });
 
   await attempt('乗り物の中', async () => {
-    const { G, S, m, p } = game({ size: 'medium', bots: true }), v = S.veh.find(q => q.team === 0 && q.type === 'humvee');
+    const { G, S, m, p } = game({ size: 'medium', bots: true }); park(G); const v = S.veh.find(q => q.team === 0 && q.type === 'humvee');
     const put = () => { const s = Math.sin(v.yaw), c = Math.cos(v.yaw); p.x = v.x + c * 2.2; p.z = v.z - s * 2.2; p.y = heightAt(G.w, p.x, p.z); };
     fresh(p); put(); step(G, { [p.id]: idle(p, { act: [{ a: 'vehIn' }] }) }); const inV = !!p.veh;
     p.hp = 0.5; p.bleed = 1; const ev = []; for (let i = 0; i < 60; i++) ev.push(...step(G, { [p.id]: idle(p) }));

@@ -2,6 +2,7 @@
 //  長押ししたら…近接武器に切り替わる」。
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
 import { heightAt } from '../../src/war/world.js';
 import { MELEE_W, MELEE_SLOT } from '../../src/engine/data/melee.js';
 import { maxSpeed } from '../../src/engine/move.js';
@@ -9,7 +10,7 @@ import { GEAR } from '../../src/engine/data/equipment.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function setup(mel = 'knife', o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3, ...o }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'small', seed: 3, bots: true, per: 3, ...o })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   const S = G.S, me = S.actors[0], foe = S.actors.find(b => b.team !== me.team), mate = S.actors.find(b => b !== me && b.team === me.team);
   for (const b of S.actors) if (b !== me && b !== foe && b !== mate) { b.alive = false; b.dead = true; }

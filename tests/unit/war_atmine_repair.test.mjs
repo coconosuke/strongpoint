@@ -1,6 +1,7 @@
 // 対戦車地雷と修理ツール（12-11 03:30「対乗り物ようのアイテム（対戦車地雷など）とリペアツールの実装を」）
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
+import { park } from '../lib/park.mjs';
 import { VEH, VDMG, vehToWorld, ATMINE_TRK } from '../../src/war/vehicles.js';
 import { shootMine } from '../../src/engine/mines.js';
 import { GEAR } from '../../src/engine/data/equipment.js';
@@ -9,7 +10,7 @@ import { heightAt } from '../../src/war/world.js';
 
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 function game(o = {}) {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, ...o }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 3, ...o })); step(G, {});
   G.S.actors.forEach((b, i) => { b.ai = null; if (b.pid == null) b.pid = 100 + i; });
   return G;
 }
@@ -99,7 +100,7 @@ test('対戦車地雷: 戦車は 4 割ほど傷んで足回りが壊れ、動け
 });
 
 test('工兵のボット: 近くの止まっている味方の車が傷んでいると、そばへ行って修理ツールで直す', () => {
-  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 4 }); step(G, {});
+  const G = park(createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 3, bots: true, per: 4 })); step(G, {});
   const S = G.S;
   const v = S.veh.find(q => q.team === 0 && q.type === 'humvee');
   const b = S.actors.find(a => a.ai && a.team === 0 && a.alive);
