@@ -23,7 +23,7 @@ import { dumpWar, loadWar } from '../war/state.js';
 import { stepAir } from '../war/air.js';
 import { stepDrag } from './drag.js';
 import { stepVehicles, vehBlocks, seatOf, stepMount, stepCmg, vehById } from '../war/vehicles.js';
-import { foeBase, lockInput, holdFire, openFire } from '../war/base.js';
+import { foeBase, lockInput, openFire } from '../war/base.js';
 
 const worldCache = new Map();
 // マップの組み立ては重いので1回だけ。試合ごとに壊れる物（ブロック）だけ写す
@@ -113,8 +113,8 @@ export function step(G, inputs = {}) {
     if (a.cuffBy != null) { const c = S.byId[a.cuffBy]; if (!c || !c.act || c.act.k !== 'restrain' || c.act.id !== a.id) { a.cuffBy = null; a.cuffYaw = null; } else inp = heldInput(a, inp, dt); }
     // AI が手元の動作をしている: その場で、手元（目標）を見続ける
     else if (a.pid == null && a.act && !a.act.quick && a.act.kind !== 'self' && a.act.k !== 'report') inp = actingInput(a, inp, dt);
-    // 敵の本陣と、本陣で守られている間は攻撃できない。出た直後の 3 秒は、攻撃しようとした所で終わる（war/base.js）
-    if (S.war && a.alive) { if (foeBase(S, a.team, a.x, a.z)) inp = lockInput(S, a, inp); else { inp = holdFire(S, a, inp, ev); openFire(S, a, inp); } }
+    // 敵の本陣では攻撃できない。出撃した後の保護（本陣・3 秒）は、攻撃しようとした所で終わる（war/base.js）
+    if (S.war && a.alive) { if (foeBase(S, a.team, a.x, a.z)) inp = lockInput(S, a, inp); else openFire(S, a, inp, a.veh ? seatOf(S, a) : null); }
     a._inp = inp;
     if (inp.act) for (const ac of inp.act) {
       // 車に乗っている間: 乗り越え・近接・調べるなどはできない（降りる・席を替える・リロード・印などだけ）
@@ -140,9 +140,10 @@ export function step(G, inputs = {}) {
     //  銃座・戦車の車長（上の機関銃）: 自分の銃はしまったまま、車の銃を撃つ
     if (a.veh) {
       const s = seatOf(S, a);
-      if (s && s.gun) { stepWeapon(S, w, a, { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false }, dt, ev); stepMount(S, w, a, vehById(S, a.veh.id), inp, dt, ev); }
-      else if (s && s.cmdr) { stepWeapon(S, w, a, { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false }, dt, ev); stepCmg(S, w, a, vehById(S, a.veh.id), inp, dt, ev); }
-      else stepWeapon(S, w, a, s && s.fire ? { ...inp, mx: 0, mz: 0, sprint: false, lean: 0 } : { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false }, dt, ev);
+      // busy: 手がふさがっている席（運転・銃座・砲・車長）。弾倉をまとめられない（weapon.js）
+      if (s && s.gun) { stepWeapon(S, w, a, { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false, busy: true }, dt, ev); stepMount(S, w, a, vehById(S, a.veh.id), inp, dt, ev); }
+      else if (s && s.cmdr) { stepWeapon(S, w, a, { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false, busy: true }, dt, ev); stepCmg(S, w, a, vehById(S, a.veh.id), inp, dt, ev); }
+      else stepWeapon(S, w, a, s && s.fire ? { ...inp, mx: 0, mz: 0, sprint: false, lean: 0 } : { ...inp, mx: 0, mz: 0, sprint: false, lean: 0, fire: false, ads: false, busy: !!(s && s.drive) }, dt, ev);
       continue;
     }
     // テイクダウンの間: 体は takedown.js が置く（歩かない・撃たない）

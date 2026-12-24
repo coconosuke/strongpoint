@@ -38,13 +38,12 @@ const DRAG_MENU = new Set(['nade', 'gad', 'gear', 'comm', 'call']); // ずらす
 const SLIDE_KEEP = new Set(['fire', 'fireL', ...DRAG_MENU]);
 const SLIDE_TO = new Set(['vL', 'vR', 'vF', 'vB']);
 const SLIDE_M = 14; // ボタンの外へ出たとみなす余白（画面の点）
-const AMMO_M = 7; // 弾の欄の上から、これより動かしたら見回し（画面の点）
 // 下投げにする、射撃の指をずらす距離（画面の基準 844×390 の点。射撃のボタンの半径 43 の少し外）
 const UNDER_D = 52;
 const LONG = 360; // 長押し（ms）。11-20: 420 → 360（伏せ・投げ物を選ぶ・弾倉をまとめる の長押しが遅く感じる）
 // ダッシュの固定を続けるボタン（11-12）: 撃つ・構える・リーン・リロードの間は走らず、終わるとまた走る（押したままのダッシュと同じ）。
 // 持ち替え・乗り越えも走ったまま。ほかのボタン（調べる・命令・装備・しゃがむなど）は、今までどおり固定をやめる
-const KEEP_LOCK = new Set(['map', 'pause', 'fire', 'fireL', 'ads', 'leanL', 'leanR', 'reload', 'fmode', 'zoom', 'light', 'nvg', 'team', 'board', 'wpn1', 'wpn2', 'vault', 'ammo']);
+const KEEP_LOCK = new Set(['map', 'pause', 'fire', 'fireL', 'ads', 'leanL', 'leanR', 'reload', 'fmode', 'zoom', 'light', 'nvg', 'team', 'board', 'wpn1', 'wpn2', 'vault']);
 // 出来事の時刻（performance.now と同じ基準）。古いブラウザで 0 や Date 基準なら今の時刻
 const evT = (e) => { const t = e && e.timeStamp; const n = performance.now(); return t > 0 && t <= n + 50 && t > n - 60000 ? t : n; };
 
@@ -207,11 +206,6 @@ export class Input {
       }
       else if (p.kind === 'btn') {
         p.moved = Math.max(p.moved, Math.hypot(sx - p.x0, sy - p.y0));
-        // 弾の欄: 指を動かしたら見回し（欄の上から視点を動かし始めても、引っかからない。動いた分は初めから足す）
-        if (p.btn === 'ammo' && p.moved > AMMO_M && p.pt === 'touch') {
-          this._releaseHold(p); this.edges.push({ b: p.btn, k: 'cancel', sub: null, slid: true }); if (this.onBtn) this.onBtn(p.btn, 'cancel', p);
-          Object.assign(p, { kind: 'look', btn: null, el: null, x: p.x0, y: p.y0, lookMoved: false }); this._lookAdd(e, p, sx, sy); return;
-        }
         // 投げ物・道具のボタン: 指をずらした時点で選ぶ円を出す（長押しを待たない。11-20 の要望）。円はその場ですぐ開き、続く動きで選ぶ
         if (!this.radial && !p.dragged && p.moved > 16 && this.onDragMenu && DRAG_MENU.has(p.btn)) { p.dragged = true; this.onDragMenu(p.btn, e.pointerId, p.x0, p.y0); }
         if (this.radial && this.radial.pid === e.pointerId) { this._radialMove(sx, sy); }
@@ -351,8 +345,7 @@ export class Input {
       const [x, y] = this.stage.toStage(touch.clientX, touch.clientY);
       let found;
       for (const p of this.ptr.values()) {
-        // 弾の欄を押した指は、動かすと見回しになるので、はじめから小数の位置を覚える
-        if (!this._isLookTouch(p) && !(start && p.kind === 'btn' && p.btn === 'ammo' && p.pt === 'touch')) continue;
+        if (!this._isLookTouch(p)) continue;
         if (start) {
           if (p.lookMoved || p.touchId != null || p.t0 !== e.timeStamp) continue;
         } else if (p.touchId !== touch.identifier || p.rawT !== e.timeStamp) continue;
@@ -370,7 +363,6 @@ export class Input {
       const dy = Number.isInteger(p.y) && !Number.isInteger(y) ? y - p.y : 0;
       if (!start && (dx || dy)) this._lookDelta(p, dx, dy, evT(e));
       p.x += dx; p.y += dy;
-      if (start && p.btn === 'ammo') { p.x0 = p.x; p.y0 = p.y; }
     }
   }
   // 見回しの指の動きを足す（11-26）: 重いこまで間の動きがまとめて届いたときは、まとめられた一つ一つ（時刻つき）を足す

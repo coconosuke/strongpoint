@@ -46,6 +46,8 @@ export function poseInput(a, o = {}) {
   o.actT = x ? Math.min(1, x.t / Math.max(0.05, x.dur)) : a.peek ? 1 : a.dragPt ? 0.5 : 0;
   o.actP = toLocal(a, x ? x.tgt : a.peek ? [a.peek.x, a.peek.y, a.peek.z] : a.dragPt || null, o.actP);
   if (o.act === 'drag') o.low = 1;
+  // 弾倉をまとめている（weapon.js）: 両手を胸の前に。銃は吊る。actS: 始めてからの秒（1 発ごとに右手が動く）
+  if (!o.act && a.ws && a.ws.st === 'consol' && a.ws.rd > 0 && !a.veh) { o.act = 'mag'; o.actT = 1 - a.ws.t / a.ws.rd; o.actS = a.ws.rd - a.ws.t; }
   // 泳ぐ（12-11）: 平泳ぎの腕と足（pose.js の 'swim'）。銃は背中へ回す（手に持たない）。actT はひとかきの進み
   if (a.swim && !a.down) { o.act = 'swim'; o.actT = ((a.swimPh || 0) / (2 * Math.PI)) % 1; o.hold = 'none'; o.swim = a.swim; }
   else o.swim = 0;

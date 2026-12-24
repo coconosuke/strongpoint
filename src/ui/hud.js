@@ -159,8 +159,7 @@ export class Hud {
   setMode(m) {
     this.mode = m;
     // 対戦: 画面上部のスコア（目的の欄）をタップするとスコア表（専用のボタンはない）
-    // 大規模戦: 弾の欄を押すと弾倉の残り（指を受けるのは数字と弾倉の絵だけ。style.css）
-    if (this.info.ammo) { if (m && m.war && !m.edit) { this.info.ammo.dataset.btn = 'ammo'; this.info.ammo.setAttribute('role', 'button'); this.info.ammo.setAttribute('aria-label', '弾倉の残り'); } else { delete this.info.ammo.dataset.btn; this.info.ammo.removeAttribute('role'); } }
+    // 弾の欄は見るだけ（弾数と、予備の弾倉ごとの残り）。指は通して、上から動かし始めても見回せる
     if (this.info.obj) { if (m && (m.pvp || (m.war && !m.range))) { this.info.obj.dataset.btn = 'board'; this.info.obj.setAttribute('role', 'button'); this.info.obj.setAttribute('aria-label', 'スコア表を開く'); } else { delete this.info.obj.dataset.btn; this.info.obj.removeAttribute('role'); } }
     this.layout();
   }
@@ -476,7 +475,7 @@ export class Hud {
         if (this.btn.fire) { this.btn.fire.classList.toggle('c4', !!v.c4); this.btn.fire.classList.toggle('nade', !!v.nadeHeld); this.btn.fire.classList.toggle('under', !!(v.nadeHeld && v.underArm)); }
         if (this.btn.ads) this.btn.ads.classList.toggle('c4', !!v.c4);
       } }
-    // 撃てない間（本陣で守られている・敵の本陣の中。war/base.js）は、撃つボタンと近接を薄くする
+    // 撃てない間（敵の本陣の中。war/base.js）は、撃つボタンと近接を薄くする
     if (this.cache.noFire !== !!v.noFire && !this.editing) { this.cache.noFire = !!v.noFire; for (const id of ['fire', 'fireL', 'melee']) if (this.btn[id]) this.btn[id].classList.toggle('nof', !!v.noFire); }
     // 息止め: ボタンは構えている間だけ出す。息の残りの棒は、止めている間と戻るまで
     {
@@ -815,8 +814,6 @@ export class Hud {
     setTimeout(() => { e.classList.add('old'); setTimeout(() => e.remove(), 500); }, 3600);
   }
   // 当たりの印: 照準の真ん中は空けた4本の斜めの線。倒した印（赤）は大きく長く。続けて当たると出し直す
-  // 守られていて撃てない時に押した: 光っている枠を 1 度強くまたたかせる
-  guardPulse() { for (const e of [this.info.vitals, this.vehEl]) if (e) { e.classList.remove('gp'); void e.offsetWidth; e.classList.add('gp'); } }
   hit(kind) {
     if (this._hitKind === 'kill' && kind !== 'kill' && this.hitm.classList.contains('on')) return;
     this._hitKind = kind || '';

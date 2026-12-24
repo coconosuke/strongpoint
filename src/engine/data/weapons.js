@@ -243,7 +243,7 @@ export const WEAPONS = {
     desc: 'AKの銃身を長く重くした分隊支援火器。75発のドラム弾倉で撃ち続ける。重く、振り向くのが遅い。' }),
   // M249（11-27。
   //  走る速さ 0.93（10% 遅い）・縦の反動より横の反動が大きい・予備の弾倉は少ない。反動の数字はこのゲームの尺度に直した推測）
-  m249: W({ name: 'M249', cat: 'rifle', side: 'swat', cal: '556', ammo: ['ap', 'jhp'], mag: 100, spare: 2, chamber: false, modes: ['auto', 'semi'], rpm: 700, vel: 690, kg: 7.5, len: 1.04,
+  m249: W({ name: 'M249', cat: 'rifle', side: 'swat', cal: '556', ammo: ['ap', 'jhp'], mag: 100, spare: 2, chamber: false, belt: true, modes: ['auto', 'semi'], rpm: 700, vel: 690, kg: 7.5, len: 1.04,
     ads: 0.3, draw: 1.0, move: 0.9, rc: { v: 0.9, h: 0.78, bias: 0.12, first: 1.0, ctrl: 7, kick: 1.1 }, sp: { hip: 3.3, ads: 0.12, move: 2.5 }, rl: { tac: 6.67, fast: 6.0, empty: 0.6 },
     pvp: { dmg: 41, fall: [26, 42, 0.72] }, model: 'm249', mdl: { lmg: true }, snd: 'r556',
     desc: '援護の軽機関銃。100 発の箱で長く撃ち続けられるが、リロードが遅く、予備の箱は少ない。重く、走るのが遅い。縦より横に暴れる。' }),

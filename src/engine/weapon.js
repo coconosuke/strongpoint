@@ -97,7 +97,7 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
   a.fireK = Math.max(0, a.fireK - dt * 9);
   a.throwT = Math.max(0, a.throwT - dt * 1.8);
   // ADS とローレディ（構えるのはダッシュより先: 構えたい間は走らない。move.js）
-  const busy = ws.st === 'draw' || ws.st === 'holster' || a.sprint || a.vault || a.swim || (a.act && a.act.noAds);
+  const busy = ws.st === 'draw' || ws.st === 'holster' || ws.st === 'consol' || a.sprint || a.vault || a.swim || (a.act && a.act.noAds);
   a.adsOn = !!inp.ads && !busy && canAim(a);
   a.lowOn = !!inp.low && !a.adsOn;
   // 突撃は近い照準器（2 倍まで）で構えるのが 20% 速い
@@ -159,11 +159,12 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
   if (ws.so > 0) ws.so = Math.max(0, ws.so - dt);
   // 状態の時間
   if (ws.t > 0) ws.t -= dt;
+  if (ws.cs) stepConsol(S, a, inp, ev);
   if (ws.t <= 0) finishState(S, a, ev);
   // 操作
   for (const ac of (inp.act || [])) {
     if (ac.a === 'reload') startReload(S, a, !!ac.fast, ev);
-    else if (ac.a === 'consol') startConsol(S, a, ev, !!ac.hold);
+    else if (ac.a === 'consol' && !inp.busy) startConsol(S, a, ev, !!ac.hold);
     else if (ac.a === 'switch') switchTo(S, a, ac.slot, ev);
     else if (ac.a === 'mode' && ws.slot === 3) m320Next(a, ev);
     // C4 を持っている: 構えのボタン（右クリック）で、貼った C4 をまとめて起爆
@@ -216,10 +217,11 @@ export function canAim(a) {
 export function sprintOutT(W) { return W ? Math.min(0.25, 0.08 + 0.025 * (W.kg || 3)) : 0.1; }
 
 // リロードをやめる（ダッシュを入れ直したとき）。弾倉を替えるのは終わったときなので、替えていない。
-// 1発ずつ込める銃は込めた分が残る。薬室が空で弾があれば、送り込んでから（ポンプ）
+// 1発ずつ込める銃は込めた分が残る。薬室が空で弾があれば、送り込んでから（ポンプ）。弾倉をまとめていた時は、移した分が残り、銃を上げる間は撃てない
 export function cancelReload(a, ev) {
   const ws = a.ws, W = curW(a), wi = curWeapon(a);
   if (!ws || (ws.st !== 'reload' && ws.st !== 'shell' && ws.st !== 'consol')) return false;
+  if (ws.st === 'consol') { endConsol(a); ws.so = Math.max(ws.so || 0, Math.min(CONSOL.stop, ws.t, ws.rd - ws.t)); ws.st = 'ready'; ws.t = 0; if (ev) ev.push({ e: 'reloadx', id: a.id, c: 1 }); return true; }
   if (ws.st === 'shell' && W && wi && W.chamber && !wi.ch && wi.mag > 0) { ws.st = 'pump'; ws.t = W.pump || 0.35; }
   else { ws.st = 'ready'; ws.t = 0; }
   ws.rk = null; ws.stopShell = false;
@@ -270,35 +272,73 @@ function finishState(S, a, ev) {
     if (!wi.ch && wi.mag > 0) { wi.mag--; wi.ch = 1; }
     ws.st = 'ready'; ws.t = 0;
     if (ev) ev.push({ e: 'pumped', id: a.id });
-  } else if (st === 'consol' && wi && W && wi.mags) {
-    // 弾倉をまとめた
-    const cap = magCap(wi);
-    const part = wi.mags.map((n, i) => [n, i]).filter(q => q[0] > 0 && q[0] < cap).sort((a, b) => b[0] - a[0]);
-    if (part.length >= 2) {
-      const tgt = part[0];
-      for (let k = part.length - 1; k >= 1 && tgt[0] < cap; k--) { const take = Math.min(cap - tgt[0], part[k][0]); tgt[0] += take; part[k][0] -= take; }
-      for (const q of part) wi.mags[q[1]] = q[0];
-      wi.mags = wi.mags.filter(n => n > 0);
-    }
-    ws.st = 'ready'; ws.t = 0;
-    if (ev) ev.push({ e: 'consoled', id: a.id, n: wi.mags.length });
+  } else if (st === 'consol') {
+    // 弾倉をまとめ終えた（弾は stepConsol が 1 発ずつ移してある）
+    endConsol(a); ws.st = 'ready'; ws.t = 0;
+    if (ev && wi && wi.mags) ev.push({ e: 'consoled', id: a.id, n: wi.mags.length });
   } else if (st === 'gear') { /* 投げ物を持っている */ }
 }
 
-// 弾倉をまとめる: 満タンでない弾倉が2本以上ある時。1回で1本を満タンに（足りなければできるだけ）。0.6秒 + 使う弾倉1本 0.35秒（時間は推測）。撃てない。ダッシュを入れ直すとやめる
+// ---- 弾倉をまとめる: 満タンでない予備の弾倉が 2 本以上ある時（12-25 に、1 発ずつ移す形へ。数字の理由は STAGE4-RESEARCH-9.md）
+//  ベストから 2 本を出し、いちばん多い弾倉へ、少ない弾倉から 1 発ずつ移して、しまう。1 回で 1 本が満タンになるまで（足りなければできるだけ）。
+//  銃に入っている弾倉は使わない: やめて銃を上げれば、いつでも撃てる
+//  時間（秒）: 出す out ＋ 移す弾 × round ＋ 空いた弾倉を次と替える next ×（使う弾倉の数 − 1）＋ しまう in。ベルトの銃は belt 発ずつつなぐ
+//  弾は 1 発ごとに本当に移る（1 発の round のうち PRESS の所で押し込む）。途中でやめたら、そこまでに移した分だけが残る
+//  やめる: 撃つ（始めの grace 秒は受けない。押し続けていれば、そこで止まる）・構える・走り直す・リロード・持ち替え・近接・乗り越え・泳ぐ・人を引きずる・手当てなどの動作・運転や銃座。
+//  やめた後は、銃を上げる stop 秒は撃てない。引き金を引いたままなら、上がってから撃つ。終わる時は、しまう in の間に銃が上がる
+export const CONSOL = { out: 0.9, round: 0.3, next: 0.5, in: 0.6, stop: 0.35, grace: 0.25, belt: 5 };
+const PRESS = 0.75;
 //  hold: リロードのボタンを押し続けた。押した時に始まった普通のリロードをやめてまとめる（弾倉はまだ替えていない）。まとめられなければリロードを続け、知らせも出さない
-export const CONSOL = { base: 0.6, per: 0.35 };
+//  ws.cs: まとめている弾倉。slot 銃の枠・tg 移す先・src [移す元, 移す回数] の並び（wi.mags の番号。途中で弾倉が増えても後ろに足されるだけ）・d 移し終えた回数・u 1 回に移す弾・ads 構えるボタン
 export function startConsol(S, a, ev, hold = false) {
   const ws = a.ws, wi = curWeapon(a), W = curW(a), tac = hold && ws.st === 'reload' && ws.rk === 'tac' && ws.rd - ws.t < 1.5;
-  if (!wi || !W || !wi.mags || (ws.st !== 'ready' && !tac) || a.vault) return false;
-  const cap = magCap(wi), P = wi.mags.filter(n => n > 0 && n < cap).sort((x, y) => y - x);
+  if (!wi || !W || !wi.mags || (ws.st !== 'ready' && !tac) || !handsFor(a)) return false;
+  const cap = magCap(wi), P = wi.mags.map((n, i) => [n, i]).filter(q => q[0] > 0 && q[0] < cap).sort((x, y) => y[0] - x[0]);
   if (P.length < 2) { if (ev && !hold) ev.push({ e: 'consoled', id: a.id, none: true }); return false; }
   if (tac) cancelReload(a, ev);
-  // 使う弾倉の数（少ない方から、いちばん多い弾倉が満タンになるまで）
-  let need = cap - P[0], used = 0; for (let k = P.length - 1; k >= 1 && need > 0; k--) { need -= P[k]; used++; }
-  ws.st = 'consol'; ws.t = CONSOL.base + CONSOL.per * used; ws.rd = ws.t; if (a.sprint) a.sprint = false;
-  if (ev) ev.push({ e: 'consol', id: a.id, dur: ws.t, n: used });
+  // 使う弾倉: 少ない方から、いちばん多い弾倉が満タンになるまで
+  const u = W.belt ? CONSOL.belt : 1, src = []; let need = cap - P[0][0];
+  for (let k = P.length - 1; k >= 1 && need > 0; k--) { const n = Math.min(need, P[k][0]); need -= n; src.push([P[k][1], Math.ceil(n / u)]); }
+  ws.cs = { slot: ws.slot, tg: P[0][1], src, d: 0, u, ads: true };
+  ws.st = 'consol'; ws.rd = ws.t = consolTime(ws.cs); a.sprint = false;
+  // nx: 空いた弾倉を替え始める時（秒。音に使う）
+  if (ev) { let t = CONSOL.out; ev.push({ e: 'consol', id: a.id, dur: ws.t, n: src.length, nx: src.slice(0, -1).map(q => { const at = t += q[1] * CONSOL.round; t += CONSOL.next; return at; }) }); }
   return true;
+}
+// 両手が空いているか（乗り物の運転・銃座・砲・車長の席は inp.busy。engine.js）
+const handsFor = (a) => !a.down && !a.vault && !a.swim && !a.melee && !a.tk && a.drag == null && !a.act;
+const consolTime = (cs) => CONSOL.out + CONSOL.in + (cs.src.length - 1) * CONSOL.next + cs.src.reduce((s, q) => s + q[1], 0) * CONSOL.round;
+// まとめ始めてから e 秒の様子（見た目も使う）: ph 'out' 出す・'move' 移す・'next' 空いた弾倉を替える・'in' しまう、u その中の進み（0〜1。move は 1 発の中の進み）、
+//  k 何本目の移す元か、n その弾倉から移し終えた回数、d 全部で移し終えた回数
+export function consolAt(cs, e, out = {}) {
+  let t = CONSOL.out, d = 0; out.k = 0; out.n = 0; out.d = 0;
+  if (e < t) { out.ph = 'out'; out.u = Math.max(0, e / t); return out; }
+  for (let k = 0; k < cs.src.length; k++) {
+    const n = cs.src[k][1], q = (e - t) / CONSOL.round; out.k = k;
+    if (q < n) { const i = Math.floor(q); out.ph = 'move'; out.u = q - i; out.n = i + (out.u >= PRESS ? 1 : 0); out.d = d + out.n; return out; }
+    t += n * CONSOL.round; d += n; out.n = n; out.d = d;
+    if (k < cs.src.length - 1) { if (e < t + CONSOL.next) { out.ph = 'next'; out.u = (e - t) / CONSOL.next; return out; } t += CONSOL.next; }
+  }
+  out.ph = 'in'; out.u = Math.min(1, (e - t) / CONSOL.in); return out;
+}
+const _at = {};
+function stepConsol(S, a, inp, ev) {
+  const ws = a.ws, cs = ws.cs, wi = a.inv.w[cs.slot];
+  if (ws.st !== 'consol' || !wi || !wi.mags) return endConsol(a); // 持ち替え・倒れたなど、ほかの所で止まった
+  const e = ws.rd - ws.t, cap = magCap(wi), D = consolAt(cs, e, _at).d;
+  while (cs.d < D) {
+    let k = 0, i = cs.d; while (i >= cs.src[k][1]) { i -= cs.src[k][1]; k++; }
+    const s = cs.src[k][0], n = Math.min(cs.u, wi.mags[s], cap - wi.mags[cs.tg]);
+    cs.d++; if (n > 0) { wi.mags[s] -= n; wi.mags[cs.tg] += n; }
+    if (ev) ev.push({ e: 'magRd', id: a.id, n: cs.d, b: cs.u > 1 ? 1 : 0 });
+  }
+  if (!handsFor(a) || inp.busy || (inp.ads && !cs.ads) || (inp.fire && e > CONSOL.grace)) { cancelReload(a, ev); if (inp.fire) ws.useHold = ws.trigWas = true; } // 引き金はここで引き直したことにしない（離したら撃たない）
+  else cs.ads = !!inp.ads;
+}
+// まとめる動作が終わった（終わりまで・途中で）: 空になった弾倉を片づける
+function endConsol(a) {
+  const cs = a.ws.cs, wi = cs && a.inv.w[cs.slot]; a.ws.cs = null;
+  if (wi && wi.mags) wi.mags = wi.mags.filter(n => n > 0);
 }
 // 落ちた弾倉（大規模戦）: S.mdrops。手の高さから足もとの少し前へ落ちる（見下ろすと見える）。弾の残った弾倉は 60 秒、空の弾倉は 20 秒で消える。
 // 同じ銃を持つ人が上（0.9m）を歩くと拾う（弾倉の数が初めの数より少ない時。空の弾倉は拾わない）。
@@ -407,6 +447,7 @@ export function startReload(S, a, fast, ev) {
     if (ev) ev.push({ e: 'reload', id: a.id, k: 'fast', dur: ws.t, empty, up: 1 });
     return true;
   }
+  if (ws.st === 'consol' && ws.cs && ws.rd - ws.t > CONSOL.grace) cancelReload(a, ev); // まとめている途中: やめてリロードする
   if (!wi || !W || (ws.st !== 'ready' && ws.st !== 'pump')) return false;
   if (a.vault || a.swim) return false;
   // 走っていても、リロードが先（走るのをやめる。リロードの間は走らない。ダッシュを入れ直すとやめる。move.js）

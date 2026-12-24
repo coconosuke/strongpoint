@@ -178,6 +178,8 @@ export class ActorView {
       else if (!(me && me.noGun) && a.inv && a.inv.mel && a.ws && (a.ws.slot === MELEE_SLOT || (a.melee && a.melee.k) || (a.tk && a.tk.r === 'a')) && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'mel:' + a.inv.mel, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw, m: res.mel || null }; }
       // 包帯を巻いている間: 右手に包帯の巻き（12-11 09:26）
       if (!(me && me.noGun) && !held && a.act && a.act.k === 'bandage' && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'bandRoll', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
+      // 弾倉をまとめている間: 左手に弾倉
+      if (!(me && me.noGun) && !held && pin.act === 'mag' && a.alive && !a.down) { const b = this.bones, q = 7 * 12; held = { id: 'magBox', x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
       // 濡れ（12-11 05:22）: 水から出て 8 秒は濡れたまま、そこから 60 秒で乾く（uWet: 濡れた高さの世界の y・強さ）
       let wet = null;
       if (a.wetT != null && a.wetH) { const k = Math.min(1, 1 - ((S.t - a.wetT) * S.dt - 8) / 60); if (k > 0) wet = [a.y + a.wetH, k]; }
@@ -197,6 +199,7 @@ export class ActorView {
     else if (id === 'aidkit') { box(-0.16, -0.2, -0.1, 0.16, 0.0, 0.1, '#4a5038'); box(-0.03, 0, -0.01, 0.03, 0.03, 0.01, '#1e2118'); box(-0.06, -0.16, 0.1, 0.06, -0.04, 0.102, '#d9d4c8', LAYER.paint); box(-0.012, -0.15, 0.102, 0.012, -0.05, 0.104, '#a3241c', LAYER.paint); box(-0.042, -0.112, 0.102, 0.042, -0.088, 0.104, '#a3241c', LAYER.paint); }
     else if (id === 'medkit') { box(-0.1, -0.13, -0.06, 0.1, 0, 0.06, '#3a3d2e', LAYER.cloth); box(-0.035, -0.1, 0.061, 0.035, -0.03, 0.064, '#d9d4c8'); }
     // 修理ツール（12-11 03:30。この作品の形）: 握りが原点、前へ胴と先の金具、握りの下に電池
+    else if (id === 'magBox') { box(-0.03, -0.09, 0.02, 0.03, 0.085, 0.046, '#26282a', LAYER.rubber); box(-0.022, 0.085, 0.027, 0.022, 0.093, 0.039, '#a67c36', LAYER.metal); }
     else if (id === 'bandRoll') { B.tube([-0.035, 0, 0.02], [0.035, 0, 0.02], 0.024, 0.024, 10, LAYER.fabric, hex('#d9d2bd'), { caps: true }); }
     else if (id === 'repair') { B.tube([0, 0.03, -0.06], [0, 0.03, 0.17], 0.03, 0.028, 10, LAYER.paint, hex('#5d6648'), { caps: true }); B.tube([0, 0.03, 0.17], [0, 0.03, 0.23], 0.012, 0.009, 8, LAYER.metal, hex('#9a9a92'), { caps: true }); box(-0.015, -0.07, -0.04, 0.015, 0.02, 0.0, '#1d1e1c', LAYER.rubber); box(-0.03, -0.1, -0.06, 0.03, -0.07, 0.02, '#2a2c26', LAYER.rubber); }
     else if (id === 'binoc') { for (const x of [-0.035, 0.035]) box(x - 0.022, -0.02, -0.06, x + 0.022, 0.024, 0.06, '#2a2c26', LAYER.rubber); }

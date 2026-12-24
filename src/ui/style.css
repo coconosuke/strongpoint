@@ -345,8 +345,6 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 /* 出撃した直後の保護の間（war/base.js）: 枠が白く光る。終わるとすっと消える */
 .hud-vitals .hp, .hud-veh .bar { transition: box-shadow .25s linear, border-color .25s linear; }
 .hud-vitals.guard .hp { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 0 9px 2px rgba(255,255,255,.55); }
-.hud-vitals.guard.gp .hp, .hud-veh.guard.gp .bar { animation: guardPulse .45s ease-out; }
-@keyframes guardPulse { 0%, 60% { box-shadow: 0 0 0 5px #fff, 0 0 22px 9px rgba(255,255,255,.95); } }
 .hud-veh.guard .bar { overflow: visible; box-shadow: 0 0 0 2px rgba(255,255,255,.7), 0 0 8px 2px rgba(255,255,255,.5); }
 .hud-vitals .hp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #e8edf2, #ffffff); opacity: .85; }
 /* 高さ 0・行の間（gap 2px）も打ち消す: 切り込みが出ても、体力の枠の位置は動かない */
@@ -360,8 +358,6 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-vitals .st span { padding: 0 4px; border-radius: 2px; background: rgba(12,15,13,.55); }
 .hud-vitals .st .bad { color: #ff9a8e; } .hud-vitals .st .warn { color: #ffd59a; }
 .hud-ammo { position: absolute; width: 110px; display: flex; flex-direction: column; align-items: flex-end; }
-/* 弾の欄を押せるように（第4段階で直した。親の #hud が指を通すので、届いていなかった）。編集中は枠ごと動かす */
-.hud-ammo[data-btn] .mode, .hud-ammo[data-btn] .cnt, .hud-ammo[data-btn] .mags { pointer-events: auto; cursor: pointer; touch-action: none; }
 .hud-ammo .mode { font-size: 11px; color: #d2d5ca; font-family: var(--f-body); white-space: nowrap; }
 .hud-ammo .cnt b { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .hud-ammo .cnt b.lowa { color: var(--warn); } .hud-ammo .cnt b.empty { color: var(--bad); }

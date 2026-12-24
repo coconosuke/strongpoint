@@ -748,6 +748,25 @@ function rlPouch(sr, seed) {
   lp(out, 5000, sr);
   return fadeEdges(normalize(out, 0.45), sr);
 }
+// 弾を弾倉へ 1 発押し込む（弾倉をまとめる動作。1 秒に 3 回ほど続くので、短く小さく）: 薬莢が口金をこする → 口金の下へ入る「チャッ」 → 弾倉の胴とばねの小さな鈍い響き
+function magRd(sr, seed) {
+  const r = rng(seed), out = buf(sr, 0.13);
+  { const m = S(sr, 0.018), z = noise(m, r); bp(z, 3600 + r() * 600, 1.1, sr); mulEnv(z, env(m, sr, 0.012, 0.006, 1)); mixInto(out, z, 0, 0.3); }
+  mixInto(out, clack(sr, r, 2350 + r() * 500, 0.03, 0.95), S(sr, 0.015), 1);
+  mixInto(out, thud(sr, r, 330 + r() * 50, 230, 0.03, 0.42), S(sr, 0.017), 1);
+  { const m = S(sr, 0.04), z = noise(m, r); bp(z, 1250 + r() * 250, 2.2, sr); mulEnv(z, expEnv(m, sr, 0.002, 0.009)); mixInto(out, z, S(sr, 0.026), 0.22); }
+  lp(out, 6500, sr);
+  return fadeEdges(normalize(out, 0.42), sr);
+}
+// ベルトを 5 発ぶんたぐって袋へ送る: 薬莢と留め金が続けて鳴り、布の袋へ落ちる
+function beltIn(sr, seed) {
+  const r = rng(seed), out = buf(sr, 0.24);
+  for (let k = 0; k < 5; k++) { const t = 0.006 + k * 0.026 + r() * 0.007; mixInto(out, clack(sr, r, 2000 + r() * 900, 0.022, 0.4 + r() * 0.3), S(sr, t), 1); }
+  mixInto(out, rustle(sr, r, 0.16, { f: 1900, dens: 700, peak: 0.35 }), S(sr, 0.03), 0.35);
+  mixInto(out, thud(sr, r, 240, 150, 0.05, 0.4), S(sr, 0.13), 1);
+  lp(out, 5500, sr);
+  return fadeEdges(normalize(out, 0.42), sr);
+}
 // 差す: 差し込む擦れ → ラッチがかかる確かな「カチャッ」と胴の響き → 手のひらで下から叩く
 function rlIn(sr, seed) {
   const r = rng(seed), out = buf(sr, 0.45);
@@ -865,7 +884,7 @@ export const SFX = {
   land: [(sr, i) => landS(sr, 270 + i), 1],
   stProne: [(sr, i) => stanceS(sr, 1240 + i, 'prone'), 2], stRise: [(sr, i) => stanceS(sr, 1245 + i, 'rise'), 2], stCrouch: [(sr, i) => stanceS(sr, 1250 + i, 'crouch'), 2], stStand: [(sr, i) => stanceS(sr, 1255 + i, 'stand'), 2], vaultS: [(sr, i) => vaultS(sr, 1260 + i), 2],
   gearRun: [(sr, i) => gearRun(sr, 1270 + i), 4], bipOn: [(sr, i) => bipodS(sr, 1300 + i, true), 2], bipOff: [(sr, i) => bipodS(sr, 1305 + i, false), 2],
-  rlOut: [(sr, i) => rlOut(sr, 1280 + i), 2], rlPouch: [(sr, i) => rlPouch(sr, 1285 + i), 2], rlIn: [(sr, i) => rlIn(sr, 1290 + i), 2], rlBolt: [(sr, i) => rlBolt(sr, 1295 + i), 2], rlReady: [(sr, i) => rlReady(sr, 1300 + i), 2],
+  rlOut: [(sr, i) => rlOut(sr, 1280 + i), 2], rlPouch: [(sr, i) => rlPouch(sr, 1285 + i), 2], magRd: [(sr, i) => magRd(sr, 1306 + i), 4], beltIn: [(sr, i) => beltIn(sr, 1311 + i), 3], rlIn: [(sr, i) => rlIn(sr, 1290 + i), 2], rlBolt: [(sr, i) => rlBolt(sr, 1295 + i), 2], rlReady: [(sr, i) => rlReady(sr, 1300 + i), 2],
   jumpUp: [(sr, i) => jumpUp(sr, 1200 + i), 3], jumpLand: [(sr, i) => jumpLand(sr, 1210 + i, false), 3], fallLand: [(sr, i) => jumpLand(sr, 1220 + i, true), 2], boxDown: [(sr, i) => boxDown(sr, 1230 + i), 2],
   // 当たる
   impHard: [(sr, i) => impact(sr, 300 + i, 'hard'), 3], impWood: [(sr, i) => impact(sr, 310 + i, 'wood'), 3], impMetal: [(sr, i) => impact(sr, 320 + i, 'metal'), 3], impGlass: [(sr, i) => impact(sr, 330 + i, 'glass'), 2], impSoft: [(sr, i) => impact(sr, 340 + i, 'soft'), 2],

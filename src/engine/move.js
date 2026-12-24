@@ -41,7 +41,7 @@ const SWIM_IDLE = { mx: 0, mz: 0, stance: 0, sprint: false, fire: false, ads: fa
 // 撃つのをやめてから、また走れるまで（秒。続けて撃つ間に銃が下がらないように）
 export const SPRINT_HOLD = 0.4;
 export const SPEED = { walk: 2.4, crouch: 1.2, prone: 0.45, low: 1.2, ads: 0.7, sprint: 4.6, back: 0.8, side: 0.9 };
-export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9 };
+export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9, consol: 0.8 };
 export const RADIUS = 0.28;
 // 大規模戦の伏せの向きを変える速さの上限（rad/s）。
 export const PRONE_TURN = 2.1;
@@ -98,6 +98,7 @@ function warSpeed(S, a, st) {
   let v = st === 0 ? P.walk : st === 1 ? P.crouch : P.prone;
   if (W) v *= W.move * attMods(curWeapon(a)).move;
   if (a.ads > 0.3) v *= 1 - (1 - P.ads) * a.ads;
+  if (a.ws && a.ws.st === 'consol') v *= P.consol; // 弾倉をまとめている間: 両手と目がふさがるので、歩きが 2 割遅い（リロードと同じで走れない）
   // 短機関銃・拳銃は速く、機関銃は遅い）
   if (a.sprint) v = (P.sprint + (P.sprint2 - P.sprint) * Math.min(1, (a.sprT || 0) / P.sprintUp)) * (W ? (W.runK ? W.runK * 0.975 : Math.min(1, W.move + 0.03)) : 1);
   // 近接武器を構えている: 重さで速さが変わる（ナイフ 1.08・戦斧 0.96 倍。data/melee.js）

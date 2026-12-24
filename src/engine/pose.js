@@ -106,7 +106,7 @@ export function computePose(p, out) {
   const act = state === 'normal' || state === 'shield' ? (p.act || null) : null;
   const actT = clamp(p.actT || 0, 0, 1);
   const aP = p.actP || null;
-  const free = act === 'cuff' || act === 'kneel' || act === 'grab' || act === 'place' || act === 'bandage' || act === 'peek' || act === 'swim' || !!tkA; // テイクダウンを掛けている間は両手（長い銃は胸の前に吊る）
+  const free = act === 'cuff' || act === 'kneel' || act === 'grab' || act === 'place' || act === 'bandage' || act === 'mag' || act === 'peek' || act === 'swim' || !!tkA; // テイクダウンを掛けている間は両手（長い銃は胸の前に吊る）
   const hold0 = state === 'normal' || state === 'shield' ? (p.hold || 'none') : 'none';
   const hold = free ? 'none' : hold0;
   const H = HOLD[hold] || null;
@@ -474,6 +474,11 @@ export function computePose(p, out) {
       tL = madd(c, chestLeft, 0.07 * s);
       tR = madd(madd(madd(c, chestLeft, 0.02 * s), chestUp, Math.sin(ang) * 0.06 * s), chestFwd, Math.cos(ang) * 0.05 * s);
       handDirL = norm(v3(-1, 0, 0.3)); handDirR = norm(v3(0.3, -0.5, 1));
+    } else if (act === 'mag') {
+      // 弾倉をまとめる: 左手の弾倉を胸の前に立て、右手の弾倉から 1 発ずつ押し込む（始めの 0.9 秒は腰のポーチから）
+      const c = madd(madd(N, chestUp, -0.23 * s), chestFwd, 0.29 * s), q = (p.actS || 0) > 0.9 ? Math.max(0, Math.sin((p.actS - 0.9) / 0.3 * Math.PI * 2)) : 0;
+      tL = madd(madd(c, chestLeft, 0.05 * s), chestUp, -0.05 * s); tR = madd(madd(c, chestLeft, (-0.07 + 0.018 * q) * s), chestUp, (0.03 - 0.022 * q) * s);
+      handDirL = norm(v3(-0.5, 0.5, 0.7)); handDirR = norm(v3(0.8, 0.25, 0.5));
     }
     const rk = act === 'bandage' || act === 'peek' || act === 'swim' ? Math.max(reachK, act === 'bandage' ? 0 : 1) : reachK;
     wristL = lerp3(restL, tL, rk); wristR = lerp3(restR, tR, rk);

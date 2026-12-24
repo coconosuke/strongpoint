@@ -58,7 +58,7 @@ import { TK } from '../engine/takedown.js';
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 import { profOf } from '../ui/hudlayout.js';
 import { RALLY, rallyOf } from '../engine/rally.js';
-import { foeBase, cantFire } from '../war/base.js';
+import { foeBase } from '../war/base.js';
 import { WAR_MAPS } from '../war/maps/index.js';
 
 // 大規模戦の描く距離（画質ごと）: 低 550m・中 800m・高 1050m（遠くはもやに溶かす）
@@ -448,6 +448,7 @@ export class Match {
         // リロード（大規模戦は第4段階から）: 1回押すと普通（弾倉を残す）、すばやく2回押すと弾倉を落として速く、押し続けると弾倉をまとめる。
         //  1 回目は押した瞬間に普通のリロードを始める（2 回目を待つ遅れはない）。押し続けた時は、その押し方で始めた普通のリロードだけをやめてまとめ、
         //  まとめられなければリロードを続ける。2 回目を押し続けても、まとめには移らない。
+        //  まとめている途中で押すと、そこまでに移した分を残してやめ、普通のリロードを始める（weapon.js startReload）
         //  this._rl: 前の押し方 { pid, slot, own この押し方で始めた, t 押した時刻 ms, gt 試合の時刻, q 押した時のステップ }。OS に指を取られた・走ってやめた時は捨てる
         case 'reload': {
           if (k === 'down') {
@@ -458,19 +459,12 @@ export class Match {
             const win = st.rlDbl ?? 0.4, r = this._rl, t = e.t ?? performance.now(), soon = !!r && r.t != null && t - r.t < win * 1000;
             const dbl = !!r && r.own && (p.ws.st === 'reload' && p.ws.rk === 'tac' ? soon || this.time - r.gt < win || p.ws.rd - p.ws.t < win + 0.25 : soon && r.q === this.S.t);
             this.acts.push({ a: 'reload', fast: dbl });
-            this._rl = dbl ? null : { pid: e.pid, slot: p.ws.slot, own: p.ws.st === 'ready' || p.ws.st === 'pump', t, gt: this.time, q: this.S.t };
+            this._rl = dbl ? null : { pid: e.pid, slot: p.ws.slot, own: p.ws.st === 'ready' || p.ws.st === 'pump' || p.ws.st === 'consol', t, gt: this.time, q: this.S.t };
           } else if (k === 'long' || (k === 'longup' && e.key)) {
             const r = this._rl;
             if (!this.S.war) this.acts.push({ a: 'reload', fast: true });
             else if (r && r.own && r.slot === p.ws.slot && (e.key || r.pid === e.pid)) { this.acts.push({ a: 'consol', hold: true }); this._rl = null; }
           } else if (k === 'cancel') this._rl = null;
-          break;
-        }
-        // 弾の欄（大規模戦）: 押すと弾倉の残りを知らせる（まとめるのはリロードの長押しだけ）
-        case 'ammo': {
-          if (!this.S.war || !p.alive || p.down) break;
-          const wi = curWeapon(p);
-          if (k === 'tap' && wi && wi.mags) { this.hud.feed(`弾倉: ${[wi.mag + (wi.ch ? '+1' : '')].concat(wi.mags.slice().sort((a, b) => b - a).map(String)).join(' / ')}`, 'ok'); this.au.ui('tap'); }
           break;
         }
         // 姿勢（11-27 20:22「しゃがみから長押しで伏せたいのに、一度立ってからしゃがむ時がある。タップで立つ・長押しで伏せを、きっちり分けて」）:
@@ -1134,7 +1128,6 @@ export class Match {
           if (h) fx.bloodSplat(e.x + e.dx * h.t0, e.y + (e.dy - 0.3) * h.t0, e.z + e.dz * h.t0, h.nx || 0, h.ny || 0, h.nz || 0, 0.12 + 0.06 * e.n);
           break;
         }
-        case 'locked': if (e.id === me) { hud.guardPulse(); au.sfx('dry', null, { vol: 0.5 }); } break; // 本陣で守られている間に撃とうとした（war/base.js）
         case 'prot': if (e.by === me) { hud.hit('guard'); au.ui('hitArmor'); } break; // 守られている相手（war/base.js）に当てた: 傷は入らない
         case 'hit': {
           const a = S.byId[e.id];
@@ -1508,8 +1501,15 @@ export class Match {
         case 'magDrop': if (!this._waterFx(e.x, e.y, e.z, 0.15, true)) au.sfx('magOut', [e.x, e.y + 0.1, e.z], { vol: 0.5, rate: 0.8 }); break;
         case 'magPick': if (e.id === me) { au.ui('pickup'); if (!S.war) hud.feed(e.swap != null ? `弾倉を取り替えた（${e.swap}発 → ${e.n}発）` : `弾倉を拾った（${e.n}発）`, 'ok'); } break;
         case 'magFull': if (e.id === me) { au.ui('deny'); if (!S.war) hud.feed('弾倉はいっぱい（持っている弾倉の方が多い）'); } break;
-        case 'consol': if (e.id === me) { au.sfx('magOut', null, { vol: 0.5 }); if (!S.war) hud.feed('弾倉をまとめている…', 'ok'); } break;
-        case 'consoled': if (e.id === me) { if (e.none) { au.ui('back'); (S.war ? () => {} : hud.feed.bind(hud))('まとめる弾倉がない（満タンでない弾倉が2本いる）', 'warn'); } else { au.ui('ok'); (S.war ? () => {} : hud.feed.bind(hud))('弾倉をまとめた', 'ok'); } } break;
+        // 弾倉をまとめる: ポーチから出す → 1 発ずつ押し込む（'magRd'）→ 空いた弾倉を替える → しまう → 銃を上げる（'consoled'）。途中でやめたら止める。近くの人にも小さく聞こえる
+        case 'consol': { const a = S.byId[e.id], mine = e.id === me; if (!mine && !(a && this._nearCam(a, 10))) break;
+          const pos = mine ? null : [a.x, a.y + 1.2, a.z], vk = mine ? 1 : 0.55, hs = [], put = (nm, vol, delay) => { const h = au.sfx(nm, pos, { vol: vol * vk, delay, verb: mine ? 0.15 : 0.35 }); if (h) hs.push(h); };
+          put('magOut', 0.5, 0); if (e.dur > 0) { put('rlPouch', 0.5, 0.3); for (const t of e.nx || []) put('rlPouch', 0.4, t + 0.1); put('rlPouch', 0.4, e.dur - 0.55); }
+          if (a) { if (a._rlSnd) for (const h of a._rlSnd) try { h.stop(0.02); } catch (er) { /* 済み */ } a._rlSnd = hs; }
+          break; }
+        case 'magRd': { const a = S.byId[e.id], mine = e.id === me; if (mine || (a && this._nearCam(a, 7))) au.sfx(e.b ? 'beltIn' : 'magRd', mine ? null : [a.x, a.y + 1.2, a.z], { vol: mine ? 0.6 : 0.35, vary: 0.05, verb: mine ? 0.1 : 0.3 }); break; }
+        case 'consoled': { const a = S.byId[e.id]; if (e.none) { if (e.id === me) au.ui('back'); break; } if (a) a._rlSnd = null;
+          if (e.id === me) au.sfx('rlReady', null, { vol: 0.5 }); else if (a && this._nearCam(a, 10)) au.sfx('rlReady', [a.x, a.y + 1.2, a.z], { vol: 0.25 }); break; }
         case 'order': if (S.war && e.team === p.team && e.sq === p.squad) { au.ui('spot'); hud.feed(`分隊の目標: 拠点 ${e.f} を${e.k === 'def' ? '守る' : '攻める'}`, 'ok'); } break;
         case 'sqp': if (S.war && e.team === p.team && e.sq === p.squad) hud.sqPoints(e.n, e.pts > 0 ? e.pts : 0); break;
         case 'rally': {
@@ -1557,7 +1557,7 @@ export class Match {
         case 'vault': { const a = S.byId[e.id]; if (!a) break; const mine = a === p; if (!mine && Math.hypot(e.x - this.cam.x, e.z - this.cam.z) > 22) break;
           au.sfx('vaultS', mine ? null : [e.x, e.y + 1, e.z], { vol: mine ? 0.6 : 0.7, verb: mine ? 0.12 : 0.3 }); break; }
         // リロードを途中でやめた（自分だけ。手を止める小さな音）
-        case 'reloadx': { const a = S.byId[e.id]; if (e.id === me) this._rl = null; if (a && a._rlSnd) { for (const h of a._rlSnd) try { h.stop(0.03); } catch (er) { /* 済み */ } a._rlSnd = null; a._rlSeq = false; } if (e.id === me) au.sfx('click', null, { vol: 0.25, rate: 0.9 }); break; }
+        case 'reloadx': { const a = S.byId[e.id]; if (e.id === me) this._rl = null; if (a && a._rlSnd) { for (const h of a._rlSnd) try { h.stop(0.03); } catch (er) { /* 済み */ } a._rlSnd = null; a._rlSeq = false; } if (e.id === me) { au.sfx('click', null, { vol: 0.25, rate: 0.9 }); if (e.c) au.sfx('rlPouch', null, { vol: 0.4, rate: 1.2 }); } break; }
         case 'wire': { const near = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); if (near < 30) au.sfx('impMetal', e.id === me ? null : [e.x, e.y, e.z], { vol: e.id === me ? 0.35 : 0.55, rate: 1.6 + Math.random() * 0.3 }); break; }
         // 着地: 自分なら画面が揺れる。高い所から落ちたほど重い音（まわりにも聞こえる）
         case 'fall': {
@@ -2499,7 +2499,7 @@ export class Match {
       // ダッシュを押しているが、ほかの操作（構える・リーン・撃つ・リロード）が先で走っていない
       sprWait: !!(p.alive && !p.sprint && this.app.input && (this.app.input.sprintArm || this.app.input.sprintLock)), leanL: this.leanSide < 0, leanR: this.leanSide > 0, nvgOn: this.nvgOn, hasNvg: p.armor.head === 'nvg',
       gearSel: this.gearSel, gearId: p.ws.gear, team: this.team, c4n: S.war ? (S.nades || []).filter(n => n.type === 'c4' && n.by === p.id).length : 0,
-      noFire: !!S.war && p.alive && !p.down && cantFire(S, p),
+      noFire: !!S.war && p.alive && !p.down && foeBase(S, p.team, p.x, p.z),
       c4: !!(p.alive && !p.down && p.ws.slot === 2 && GEAR[p.ws.gear] && GEAR[p.ws.gear].kind === 'c4'), c4left: (p.inv.gear.find(g => g.id === 'c4') || { n: 0 }).n,
       spread: wi ? spreadDeg(S, p, WEAPONS[wi.id], wi) : 2,
       nextDown: S.war && p.alive && !p.down && p.dbnoCount > 0 ? (WAR_DOWN[p.dbnoCount] || 0) / WAR_DOWN_T : null,

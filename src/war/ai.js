@@ -25,7 +25,7 @@ import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
 import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf } from './vehicles.js';
-import { foeBase, zoneOf, held, keepOut } from './base.js';
+import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
 
@@ -271,7 +271,7 @@ function leaderCalls(S, w, a, inp, ctx) {
   if (callinOK(S, 'bomb') && P >= CALLIN.bomb.cost && !((m.bombCd || [0, 0])[a.team] > S.t) && g && g.owner === 1 - a.team) {
     const dG = Math.hypot(g.x - a.x, g.z - a.z);
     const nE = foes.filter(b => Math.hypot(b.x - g.x, b.z - g.z) < 30).length, nF = mates.some(b => Math.hypot(b.x - g.x, b.z - g.z) < 70);
-    if (dG > 90 && dG < 250 && nE >= 3 && !nF && !held(S, a)) { pushAct(inp, { a: 'callin', k: 'bomb', tgt: [g.x, g.y || 0, g.z] }); return; }
+    if (dG > 90 && dG < 250 && nE >= 3 && !nF) { pushAct(inp, { a: 'callin', k: 'bomb', tgt: [g.x, g.y || 0, g.z] }); return; }
   }
   if (callinOK(S, 'supply') && P >= 600 && S.t > (ai.supT || 0) && !(((m.sqCd || {})[a.team + ':' + a.squad + 'supply'] || 0) > S.t)) {
     const low = mates.filter(b => b.squad === a.squad && Math.hypot(b.x - a.x, b.z - a.z) < 40 && (() => { const wi = curWeapon(b); if (!wi) return false; const [inMag, res] = ammoCount(wi); const cap = wi.cap || (curW(b) || {}).mag || 30; return inMag + res < cap * 3 * 0.3; })()).length;
@@ -323,9 +323,8 @@ function think(S, w, a, dt, ctx) {
   if (ai.mineBack && S.t >= ai.mineBack) { ai.mineBack = 0; pushAct(inp, { a: 'switch', slot: 0 }); }
   // RPG を持ったまま（撃ち終えた・敵を見失った）: 銃へ戻す
   if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
-  // 見回す（交代で）。本陣で守られている間は撃てない（base.js）ので、敵を狙わずに外へ向かう
-  if (held(S, a)) { ai.tgt = null; ai.tgtId = null; ai.tgtPos = null; ai.wantCover = false; }
-  else if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+  // 見回す（交代で）
+  if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
   if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || (isBox(a.ws.gear) && !noAmmo(a, S.byId[ai.tgt]))) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
@@ -483,16 +482,15 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   } else if (drv && !s.drive && !crewS && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
   // 運転席のボット（drivers.js）
   if (s.drive) {
-    if (!held(S, a) && !v.seats.some((q, i) => i > 0 && q != null && S.byId[q].ai && (V.seats[i].gun || V.seats[i].fire || V.seats[i].cmdr)) && (S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
+    if (!v.seats.some((q, i) => i > 0 && q != null && S.byId[q].ai && (V.seats[i].gun || V.seats[i].fire || V.seats[i].cmdr)) && (S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
     const r = driverThink(S, w, a, v, inp, dt, g, crewFoe(S, v));
     if (r === 'exit') return out();
     // 撃つ人がいない戦う車: 止まって撃つ間は、自分が砲手の席へ
-    if (fgt && gunS > 0 && ai.drv && ai.drv.ph === 'hold' && v.seats[gunS] == null && Math.abs(v.spd) < 0.5 && !held(S, a)) { ai.gunT = S.t; pushAct(inp, { a: 'vehSeat', seat: gunS }); return inp; }
+    if (fgt && gunS > 0 && ai.drv && ai.drv.ph === 'hold' && v.seats[gunS] == null && Math.abs(v.spd) < 0.5) { ai.gunT = S.t; pushAct(inp, { a: 'vehSeat', seat: gunS }); return inp; }
   }
   const cmg = !!(s.cmdr && VEH[v.type].cmg); // 戦車の車長は上の機関銃で撃つ
   if (!s.gun && !s.fire && !cmg) return inp;
-  // 撃つ: 見回して敵を見つけ、狙えたら撃つ（銃座は 350m まで）。本陣で守られている間は撃てない（base.js）
-  if (held(S, a)) { ai.tgt = null; inp.yaw = a.yaw; inp.pitch = a.pitch * 0.95; return inp; }
+  // 撃つ: 見回して敵を見つけ、狙えたら撃つ（銃座は 350m まで）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
   if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 3))) { ai.tgt = null; tgt = null; }
