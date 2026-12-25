@@ -27,6 +27,36 @@ export function fuseOf(S, type) {
   return (S && S.war && G.warFuse) || (G.fuse ?? (type === 'cs' ? 1.6 : 1.5));
 }
 // o.under: 下投げ（腰の高さから、低く短く放る）。o.cook: 握っていた秒（信管の残りから引く）。o.drop: 手の中で爆発（その場に落とす）
+// 投げ物の出る所と、始めの速さ。投げる時（throwNade）と、投げる前に落ちる所を見る時（nadeLand）で、同じ物を使う
+//  上投げ: 大規模戦は遠くまで投げる
+//  下投げ: 腰の高さから 8m/s（狙った向きより 0.2 上へ）。足もとの近く（平らな所で 5〜8m）へ軽く放る
+function nadeStart(S, a, yaw, pitch, power, under) {
+  const eye = eyeOf(S, a), pw = Math.max(0.15, Math.min(1, power)), up = under ? 0.2 : 0.12, cp = Math.cos(pitch + up), v = under ? (S.war ? 8 : 6) : S.war ? 6 + 12 * pw : 4 + 9 * pw;
+  const dx = Math.sin(yaw) * cp, dy = Math.sin(pitch + up), dz = Math.cos(yaw) * cp;
+  return { x: eye[0] + dx * 0.3, y: under ? Math.max(a.y + 0.3, eye[1] - 0.75) : eye[1] - 0.1, z: eye[2] + dz * 0.3, vx: dx * v + a.vx * 0.5, vy: dy * v + (under ? 0.6 : 1.2), vz: dz * v + a.vz * 0.5 };
+}
+// 跳ね返り: 当たった面（nx, ny, nz）で向きと速さを変える。平らな所でゆっくりになったら止まる
+function rebound(n, nx, ny, nz) {
+  const vd = n.vx * nx + n.vy * ny + n.vz * nz;
+  n.vx -= 1.6 * vd * nx; n.vy -= 1.6 * vd * ny; n.vz -= 1.6 * vd * nz;
+  n.vx *= 0.45; n.vy *= 0.45; n.vz *= 0.45;
+  if (ny > 0.6 && Math.abs(n.vy) < 1.2) { n.vy = 0; n.vx *= 0.6; n.vz *= 0.6; if (Math.hypot(n.vx, n.vz) < 0.3) n.rest = true; }
+}
+// 投げたら、どこで爆発するか（ボットが投げる前に見る。世界は変えない）。stepNades と同じ飛び方・跳ね方で、信管の時間か、止まるまで飛ばす。
+//  窓は割って通る物として、数えない。車は、今の場所に止まっている物として見る。返す物: 爆発する所 { x, y, z }
+const _nl = { out: [], seenProp: new Set(), seenDoor: new Set() }, NL_DT = 1 / 60;
+export function nadeLand(S, w, a, type, yaw, pitch, power) {
+  const n = nadeStart(S, a, yaw, pitch, power, false), fuse = fuseOf(S, type), own = a.veh ? a.veh.id : -1; n.rest = false;
+  for (let i = 0; i * NL_DT < fuse && !n.rest; i++) {
+    n.vy -= 9.81 * NL_DT; const sp = Math.hypot(n.vx, n.vy, n.vz); if (sp <= 0.05) break;
+    const L = sp * NL_DT, dx = n.vx / sp, dy = n.vy / sp, dz = n.vz / sp; let h = null;
+    for (const x of raycast(w, n.x, n.y, n.z, dx, dy, dz, L + 0.06, S.doors, _nl)) { if (x.mat === M.GLASSBROKEN || x.mat === M.GLASS) continue; h = x; break; }
+    if (S.veh && S.veh.length) { const iv = i === 0 ? vehFrom(S, n.x, n.y, n.z, dx, dy, dz, own) : null, q = iv ? { t: 0, nx: -dx, ny: -dy, nz: -dz } : rayVeh(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06, own); if (q && (!h || q.t < h.t0)) h = { t0: q.t, nx: q.nx, ny: q.ny, nz: q.nz }; }
+    if (!h) { n.x += n.vx * NL_DT; n.y += n.vy * NL_DT; n.z += n.vz * NL_DT; continue; }
+    const k = Math.max(0, h.t0 - 0.06); n.x += dx * k; n.y += dy * k; n.z += dz * k; rebound(n, h.nx || 0, h.ny || 0, h.nz || 0);
+  }
+  return n;
+}
 export function throwNade(S, a, type, power, ev, o = {}) {
   const eye = eyeOf(S, a);
   const G = GEAR[type] || {};
@@ -38,12 +68,7 @@ export function throwNade(S, a, type, power, ev, o = {}) {
     ev.push({ e: 'throw', id: a.id, type, n: n.id, hand: true });
     return n;
   }
-  // 上投げ: 大規模戦は遠くまで投げる
-  // 下投げ: 腰の高さから 8m/s（狙った向きより 0.2 上へ）。足もとの近く（平らな所で 5〜8m）へ軽く放る
-  const pw = Math.max(0.15, Math.min(1, power)), up = o.under ? 0.2 : 0.12, cp = Math.cos(a.pitch + up), v = o.under ? (S.war ? 8 : 6) : S.war ? 6 + 12 * pw : 4 + 9 * pw;
-  const dx = Math.sin(a.yaw) * cp, dy = Math.sin(a.pitch + up), dz = Math.cos(a.yaw) * cp;
-  const y0 = o.under ? Math.max(a.y + 0.3, eye[1] - 0.75) : eye[1] - 0.1;
-  const n = { id: S.nextItem++, type, x: eye[0] + dx * 0.3, y: y0, z: eye[2] + dz * 0.3, vx: dx * v + a.vx * 0.5, vy: dy * v + (o.under ? 0.6 : 1.2), vz: dz * v + a.vz * 0.5, t: 0, fuse, impact: !!G.impact, by: a.id, team: a.team, rest: false };
+  const n = { id: S.nextItem++, type, ...nadeStart(S, a, a.yaw, a.pitch, power, o.under), t: 0, fuse, impact: !!G.impact, by: a.id, team: a.team, rest: false };
   S.nades.push(n);
   a.throwT = 1;
   ev.push({ e: 'throw', id: a.id, type, n: n.id, under: !!o.under });
@@ -155,12 +180,7 @@ export function stepNades(S, w, dt, ev) {
             ev.push({ e: 'stick', n: n.id, x: n.x, y: n.y, z: n.z, v: hv ? hv.v.id : -1 });
           }
           else {
-            // 跳ね返り
-            const nx = h.nx || 0, ny = h.ny || 0, nz = h.nz || 0;
-            const vd = n.vx * nx + n.vy * ny + n.vz * nz;
-            n.vx -= 1.6 * vd * nx; n.vy -= 1.6 * vd * ny; n.vz -= 1.6 * vd * nz;
-            n.vx *= 0.45; n.vy *= 0.45; n.vz *= 0.45;
-            if (ny > 0.6 && Math.abs(n.vy) < 1.2) { n.vy = 0; n.vx *= 0.6; n.vz *= 0.6; if (Math.hypot(n.vx, n.vz) < 0.3) n.rest = true; }
+            rebound(n, h.nx || 0, h.ny || 0, h.nz || 0);
             ev.push({ e: 'bounce', n: n.id, x: n.x, y: n.y, z: n.z, v: sp });
           }
         } else { n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt; }

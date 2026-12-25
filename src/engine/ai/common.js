@@ -318,14 +318,12 @@ export function aimAt(S, a, inp, tx, ty, tz, sk, dt, o = {}) {
   return Math.abs(angDiff(inp.yaw, wantYaw)) + Math.abs(inp.pitch - wantPitch);
 }
 
-// 撃つかどうか（連射の区切り・単発の間隔）
+// 撃つかどうか（連射の区切り・単発の間隔）。sk.mount: 銃座や車の砲（手に持っている銃の弾が空でも撃てる）
 export function trigger(S, a, inp, sk, onTarget) {
-  const ai = a.ai, W = curW(a), wi = curWeapon(a);
-  if (!W || !wi) return;
-  const [inMag] = ammoCount(wi);
-  if (inMag <= 0) { if (a.ws.st === 'ready') pushAct(inp, { a: 'reload' }); return; }
+  const ai = a.ai, W = curW(a), wi = curWeapon(a), has = !!(W && wi) && ammoCount(wi)[0] > 0;
+  if (!has && !sk.mount) { if (W && wi && a.ws.st === 'ready') pushAct(inp, { a: 'reload' }); return; }
   if (!onTarget) { ai.burst = 0; return; }
-  const mode = W.modes[wi.mode] || 'semi';
+  const mode = has ? W.modes[wi.mode] || 'semi' : 'auto';
   if (mode === 'auto') {
     if (!ai.burst) { ai.burst = Math.round(sk.burst[0] + (sk.burst[1] - sk.burst[0]) * hrand(a.id, S.t, 41)); ai.burstN = a.stats.sh; ai.burstGap = 0; }
     if (a.stats.sh - ai.burstN >= ai.burst) {

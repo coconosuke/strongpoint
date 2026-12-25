@@ -739,9 +739,9 @@ test('戦車の乗員: 人が運転して止まっている戦車に、近くの
   ok(v, '味方の戦車');
   putBy(G, me, v); step(G, { [me.id]: idle(me, { act: [{ a: 'vehIn' }] }) });
   ok(me.veh && me.veh.seat === 0, '運転席');
-  // 味方のボットを 2 人、戦車の近く（15m）へ
+  // 味方のボットを 2 人、戦車の近く（15m）の地面の上へ（準備だけ直した。12-26 1:38 に承認。前は「戦車の高さ＋0.5m」で、地面の 0.4〜0.5m 下から始まり、落ち続ける体のまま乗っていた）
   const mates = S.actors.filter(b => b !== me && b.team === me.team && b.ai && b.alive).slice(0, 2);
-  mates.forEach((b, i) => { b.x = v.x + 12 + i * 2; b.z = v.z + 8; b.y = v.y + 0.5; b.vx = b.vz = 0; });
+  mates.forEach((b, i) => { b.x = v.x + 12 + i * 2; b.z = v.z + 8; b.y = heightAt(G.w, b.x, b.z); b.vx = b.vz = 0; });
   let n = 0;
   for (let i = 0; i < 60 * 20 && n < 2; i++) { step(G, { [me.id]: idle(me) }); n = [1, 2].filter(k => v.seats[k] != null).length; }
   ok(n === 2, '砲手と車長が埋まる ' + JSON.stringify(v.seats));

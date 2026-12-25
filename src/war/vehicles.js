@@ -1069,6 +1069,23 @@ export function gunBlocked(S, w, v, cmg = false, tv = -1) {
   if (w && w.war) for (const h of raycast(w, x, y, z, _gc[0], _gc[1], _gc[2], L, _ct)) if (h.mat !== M.GLASS && h.mat !== M.GLASSBROKEN) return true;
   return false;
 }
+// 目（o）から点（t）への線を、車の車体がふさいでいるか（ボットの見通し。壁の見通しは world.js の los）。own: 見る人の乗っている車、tv: 見られる人の乗っている車（どちらも数えない）
+//  窓ごしは見える: 線の入る所も出る所も、窓（割れていても、いなくても）の車だけは通す。片方が車体なら、中は通れても向こう側は見えない。どちらの向きから見ても、答えは同じ
+//  端の 0.3m は数えない（車に寄りかかった人の体は、車体の箱へ数 cm 入る）。目が車体の中へ入って、その車ごしに見る形は、弾と同じにふさがっている（vehFrom）
+const _one = { veh: [null] };
+export function vehHides(S, ox, oy, oz, tx, ty, tz, own = -1, tv = -1) {
+  if (!S.veh || !S.veh.length) return false;
+  const L = Math.hypot(tx - ox, ty - oy, tz - oz); if (L < 0.6) return false;
+  const dx = (tx - ox) / L, dy = (ty - oy) / L, dz = (tz - oz) / L, clear = (h) => !h || h.glass != null;
+  for (const v of S.veh) {
+    if (v.id === own || v.id === tv) continue;
+    const cx = v.x - ox, cy = v.y + 1 - oy, cz = v.z - oz, tc = cx * dx + cy * dy + cz * dz, r = VEH[v.type].L / 2 + 0.6;
+    if (tc < -r || tc > L + r || cx * cx + cy * cy + cz * cz - tc * tc > r * r) continue;
+    _one.veh[0] = v;
+    if (!clear(rayVeh(_one, ox, oy, oz, dx, dy, dz, L - 0.3)) || !clear(rayVeh(_one, tx, ty, tz, -dx, -dy, -dz, L - 0.3))) return true;
+  }
+  const iv = vehFrom(S, ox, oy, oz, dx, dy, dz, own); return !!iv && iv.id !== tv;
+}
 export function rayVeh(S, ox, oy, oz, dx, dy, dz, maxT, skip = -1, skip2 = -1) {
   if (!S.veh || !S.veh.length) return null;
   let best = null;

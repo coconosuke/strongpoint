@@ -19,13 +19,13 @@ import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
-import { smokeBetween, ROCKET } from '../engine/nades.js';
+import { smokeBetween, ROCKET, nadeLand } from '../engine/nades.js';
 import { waterHere } from '../engine/swim.js';
 import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
-import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo } from './vehicles.js';
+import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo, vehHides } from './vehicles.js';
 import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
@@ -170,7 +170,11 @@ function inWater(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax, stop = false) {
   if (a.swim) { ai.cov = null; ai.peek = null; ai.bound = null; if (!hot && !stop) { ai.shore = null; return 2; } }
   if (!ai.shore || S.t > ai.shore.until) { const p = shoreOf(S, w, a, tgt || ai.threat); ai.shore = p ? { ...p, until: S.t + SEC(S, 6) } : null; }
   if (!ai.shore) return a.swim ? 2 : 0;
-  if (a.swim) moveToPoint(S, w, a, inp, [ai.shore.x, ai.shore.z], ctx, sk, dt, { sprint: true, face: true });
+  if (a.swim) {
+    // 前の行き先の道が、岸の近くで終わっている時も、岸への道を作り直す（moveToPoint は 4m までを同じ行き先と見るので、前の道の終わりで止まった。12-26）
+    if (ai.pathTo && Math.hypot(ai.pathTo[0] - ai.shore.x, ai.pathTo[1] - ai.shore.z) > 1) ai.repath = true;
+    moveToPoint(S, w, a, inp, [ai.shore.x, ai.shore.z], ctx, sk, dt, { sprint: true, face: true });
+  }
   else {
     if (tgt) fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax); else inp.yaw = turnToward(a.yaw, yawTo(ai.shore.x - a.x, ai.shore.z - a.z), sk.turn * Math.PI / 180 * dt);
     steerToward(a, inp, ai.shore.x, ai.shore.z, 1);
@@ -555,7 +559,9 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   const err = aimAtTgt(S, a, inp, visible ? tgt : null, sk, dt, visible);
   // 砲口の前がふさがっている（壁のすぐ横に止まった・味方の車が並んでいる）: 撃たない。運転する人は、撃てる所まで車を進める（crewFoe）
   if ((s.gun || cmg) && visible && gunBlocked(S, w, v, cmg, tgt.veh ? tgt.veh.id : -1)) { ai.blkT = S.t; return inp; }
-  if (visible && S.t >= (ai.reactAt || 0) && d < (s.gun || cmg ? 350 : 220)) trigger(S, a, inp, s.gun || cmg ? { ...sk, burst: [4, 9] } : sk, err < (d > 60 ? 0.025 : 0.07));
+  if (visible && S.t >= (ai.reactAt || 0) && d < (s.gun || cmg ? 350 : 220)) trigger(S, a, inp, s.gun || cmg ? { ...sk, burst: [4, 9], mount: true } : sk, err < (d > 60 ? 0.025 : 0.07));
+  // 戦車の主砲は 1 発ごとに引き金を引き直す: 込めている間は離しておく（引いたままだと、込め終わっても次が出ない。人と同じ）
+  if (inp.fire && s.gun && V.tank && (v.gunMode || 'ap') !== 'mg' && v.gun && (v.gun.rl > 0 || v.gun.trigWas)) inp.fire = false;
   return inp;
 }
 
@@ -712,7 +718,7 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
     && ((ai.cov && Math.hypot(ai.cov.x - a.x, ai.cov.z - a.z) > 12) || (!ai.cov && a.hp < a.maxHp * 0.7)))) {
     const ux = (tgt.x - a.x) / d, uz = (tgt.z - a.z) / d;
     if (!ai.smokePlan && smokeOK(S, a, a.x + ux * 8, a.z + uz * 8)) ai.smokePlan = { x: a.x + ux * 8, z: a.z + uz * 8, until: S.t + SEC(S, 3), r: 'move' };
-    if (ai.smokePlan && smokeGo(S, a, inp, dt)) return true;
+    if (ai.smokePlan && smokeGo(S, w, a, inp, dt)) return true;
   }
   // 工兵の RPG
   if (rpgAt(S, w, a, inp, tgt, d, visible && ready, sk, dt)) return true;
@@ -819,7 +825,7 @@ function lost(S, w, a, inp, ctx, sk, dt) {
   // 手榴弾（8〜38m の隠れた敵。近くに味方がいない。15秒に1回）
   if (since > 0.8 && since < 8 && d > 8 && d < 38 && S.t >= (ai.nadeT || 0) && a.inv.gear.some(g => g.id === 'frag' && g.n > 0)
     && !S.actors.some(b => b.team === a.team && b.alive && Math.hypot(b.x - tx, b.z - tz) < 8)) {
-    if (throwAt(S, a, inp, dt, 'frag', tx, tz)) return true;
+    if (throwAt(S, w, a, inp, dt, 'frag', tx, tz)) return true;
   }
   // 回り込む（組の片方。敵が 25〜90m で、3秒より長く見えない）
   if (!ai.flank && since > 3 && d > 25 && d < 90 && (a.sqIdx % 2 === 1) && hrand(a.id, ai.seenT, 61) < 0.6) {
@@ -1073,13 +1079,13 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
   if (ai.revFor !== b.id) { ai.revFor = b.id; ai.revNear = 0; ai.revTry = 0; ai.revGo = null; }
   const giveUp = () => { ai.noRev = { id: b.id, until: S.t + SEC(S, 15) }; ai.reviving = null; ai.revFor = null; return false; };
   // 起こしに行く間、倒した敵（分隊が知っている・8 秒以内）から見える所なら、敵との間に発煙弾
-  if (ai.smokePlan && smokeGo(S, a, inp, dt)) return true;
+  if (ai.smokePlan && smokeGo(S, w, a, inp, dt)) return true;
   //  衛生だけ・新しい知らせ（4 秒）・敵が 20〜100m（近すぎると煙より撃ち合い、遠いと煙が届かない）・半分ほど（人によって使わない）
   if (a.warCls === 'medic' && d > 3 && d < 35 && (S.t + a.id) % 10 === 0 && hrand(S.seed + a.id, b.id, 88) < 0.5) {
     const th = nearestIntel(S, b, 100);
     if (th && S.t - th.t < SEC(S, 4) && Math.hypot(th.x - b.x, th.z - b.z) > 20 && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, b.x, b.y + 0.4, b.z) && smokeBetween(S, th.x, (th.y ?? b.y) + 1.5, th.z, b.x, b.y + 0.4, b.z) < 0.5) {
       const L = Math.hypot(th.x - b.x, th.z - b.z), sx = b.x + (th.x - b.x) / L * 5, sz = b.z + (th.z - b.z) / L * 5;
-      if (Math.hypot(sx - a.x, sz - a.z) < 30 && smokeOK(S, a, sx, sz)) { ai.smokePlan = { x: sx, z: sz, until: S.t + SEC(S, 3), r: 'revive' }; if (smokeGo(S, a, inp, dt)) return true; }
+      if (Math.hypot(sx - a.x, sz - a.z) < 30 && smokeOK(S, a, sx, sz)) { ai.smokePlan = { x: sx, z: sz, until: S.t + SEC(S, 3), r: 'revive' }; if (smokeGo(S, w, a, inp, dt)) return true; }
     }
   }
   const ok = d <= 1.8 && !a.swim && reachOK(S, w, a, 'person', b.id, 'revive');
@@ -1268,10 +1274,10 @@ function smokeOK(S, a, x, z) {
   return true;
 }
 // 決めた発煙弾を投げる（持ち替え → 向く → 投げる）。投げたら自分と分隊の間をあける。3 秒で投げられなければやめる
-function smokeGo(S, a, inp, dt) {
+function smokeGo(S, w, a, inp, dt) {
   const ai = a.ai, P = ai.smokePlan;
   if (!P || a.swim || S.t > P.until || !a.inv.gear.some(g => g.id === 'smoke' && g.n > 0)) { ai.smokePlan = null; return false; }
-  throwAt(S, a, inp, dt, 'smoke', P.x, P.z);
+  throwAt(S, w, a, inp, dt, 'smoke', P.x, P.z);
   if (inp.fire) {
     const M = matchMem(S); (M.smokeWhy || (M.smokeWhy = {}))[P.r] = (M.smokeWhy[P.r] || 0) + 1;
     ai.smokePlan = null; ai.smokeT = S.t + SEC(S, 60);
@@ -1281,16 +1287,24 @@ function smokeGo(S, a, inp, dt) {
 }
 
 // 投げ物を点へ（持ち替え → 向く → 投げる）。true: 投げている途中
-function throwAt(S, a, inp, dt, nade, tx, tz) {
-  const ai = a.ai, d = Math.hypot(tx - a.x, tz - a.z);
-  inp.yaw = turnToward(a.yaw, yawTo(tx - a.x, tz - a.z), 7 * dt);
-  const th = 0.42;
-  inp.pitch = turnToward(a.pitch, th - 0.12, 3 * dt);
-  if (a.ws.slot !== 2 || a.ws.gear !== nade) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'gear', id: nade }); } return true; }
-  if ((a.ws.st === 'gear' || a.ws.st === 'ready') && Math.abs(angDiff(a.yaw, yawTo(tx - a.x, tz - a.z))) < 0.1) {
-    // 大規模戦の投げる速さ（6〜18m/s）から、届く力を逆算
-    const v = Math.sqrt(Math.max(1, d) * G / Math.sin(2 * th));
-    inp.power = Math.max(0.1, Math.min(1, (v - 6) / 12));
+//  破片手榴弾は、投げた先を見てから投げる（12-26）: 投げる向きのすぐ前に壁・車・木・土手があると、戻ってきて自分の足もとで爆発する。爆風が自分に届く所（8m＋1m）で
+//   爆発するなら、投げずに銃へ戻し、3 秒は投げない。取り出す前と、投げる直前に見る（人も、前がふさがっていれば投げない）
+const NADE_TH = 0.42, NADE_SAFE = 9;
+// 大規模戦の投げる速さ（6〜18m/s）から、d m へ届く力を逆算
+const nadePower = (d) => Math.max(0.1, Math.min(1, (Math.sqrt(Math.max(1, d) * G / Math.sin(2 * NADE_TH)) - 6) / 12));
+// 自分の投げた破片手榴弾がまだ爆発しておらず、(x, z) へ進むと爆風の届く所へ近づくか
+const nadeAhead = (S, a, x, z) => S.nades.some(n => n.by === a.id && n.type === 'frag' && Math.hypot(n.x - a.x, n.z - a.z) < NADE_SAFE && (n.x - a.x) * (x - a.x) + (n.z - a.z) * (z - a.z) > 0);
+const nadeBack = (S, w, a, nade, yaw, pitch, d) => { const p = nadeLand(S, w, a, nade, yaw, pitch, nadePower(d)); return Math.hypot(p.x - a.x, p.z - a.z) < NADE_SAFE; };
+function throwAt(S, w, a, inp, dt, nade, tx, tz) {
+  const ai = a.ai, d = Math.hypot(tx - a.x, tz - a.z), yw = yawTo(tx - a.x, tz - a.z), frag = nade === 'frag', held = a.ws.slot === 2 && a.ws.gear === nade;
+  const stop = () => { ai.nadeT = S.t + SEC(S, 3); ai.nadeOk = null; if (held) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; };
+  if (frag && !held && !(S.t - (ai.nadeOk ?? -1e9) < SEC(S, 2))) { if (nadeBack(S, w, a, nade, yw, NADE_TH - 0.12, d)) return stop(); ai.nadeOk = S.t; }
+  inp.yaw = turnToward(a.yaw, yw, 7 * dt);
+  inp.pitch = turnToward(a.pitch, NADE_TH - 0.12, 3 * dt);
+  if (!held) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'gear', id: nade }); } return true; }
+  if ((a.ws.st === 'gear' || a.ws.st === 'ready') && Math.abs(angDiff(a.yaw, yw)) < 0.1) {
+    if (frag && nadeBack(S, w, a, nade, inp.yaw, inp.pitch, d)) return stop();
+    inp.power = nadePower(d);
     inp.fire = true;
     ai.nadeT = S.t + SEC(S, 15);
   }
@@ -1501,6 +1515,8 @@ function moveToPoint(S, w, a, inp, to, ctx, sk, dt, o = {}) {
   const p = P[Math.min(ai.pi || 0, P.length - 1)];
   if (o.face && !ai.lookLock) { inp.yaw = turnToward(a.yaw, yawTo(p[0] - a.x, p[1] - a.z), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.85; }
   steerToward(a, inp, p[0], p[1], 1);
+  // 自分の投げた手榴弾が爆発するまで、爆風の届く所へは進まない（待っている間は、詰まりに数えない）
+  if (S.nades.length && nadeAhead(S, a, p[0], p[1])) { inp.mx = 0; inp.mz = 0; inp.sprint = false; ai.prog = null; ai.mv = null; return; }
   separate(S, a, inp, ctx, p[2] ? 1.2 : 2.8);
   inp.sprint = !!o.sprint && !p[2] && Math.abs(angDiff(inp.yaw, a.yaw)) < 0.3 && inp.mz > 0.5;
   // 詰まり: 進みたいのに遅い
@@ -1567,11 +1583,9 @@ function scan(S, w, a, ctx, sk) {
     const L = r.los;
     if (L && S.t - L.t < 18 && Math.abs(L.ax - a.x) + Math.abs(L.az - a.z) < 0.6 && Math.abs(L.bx - b.x) + Math.abs(L.bz - b.z) < 0.6 && L.st === b.st && L.ast === a.st) part = L.part;
     else {
-      part = 1;
-      if (!wLos(w, e[0], e[1], e[2], b.x, by, b.z)) {
-        const hy = b.y + (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 1.15 : 1.62);
-        part = wLos(w, e[0], e[1], e[2], b.x, hy, b.z) ? 0.45 : 0;
-      }
+      // 車の陰も、壁の陰と同じ（12-26）: 前は車だけを透かして見ていて、車の向こうに全部隠れた敵を狙い続けた。窓ごしは見える（vehHides）
+      const sees = (y) => wLos(w, e[0], e[1], e[2], b.x, y, b.z) && !vehHides(S, e[0], e[1], e[2], b.x, y, b.z, a.veh ? a.veh.id : -1, b.veh ? b.veh.id : -1);
+      part = sees(by) ? 1 : sees(b.y + (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 1.15 : 1.62)) ? 0.45 : 0;
       r.los = { t: S.t, ax: a.x, az: a.z, bx: b.x, bz: b.z, st: b.st, ast: a.st, part };
     }
     // 見えないが聞こえた（壁・角の向こうの銃声や足音）: 人と同じく、音のしたおおよその向き（±8°・遠いほどずれる）へ振り向く（11-26）。
