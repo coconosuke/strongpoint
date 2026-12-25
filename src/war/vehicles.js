@@ -1031,6 +1031,22 @@ export function damageVeh(S, v, d, by, ev, why, hx, hz) {
 }
 // 弾が車に当たるか: いちばん近い当たり { v, t, nx, ny, nz }（なければ null）
 const _ro = [0, 0, 0], _rd = [0, 0, 0];
+// 弾の出る所（目）が、乗っていない車の車体の中にあって、向きに 0.3m より長く車体を通るなら、その車。車に体を押し付けてかがむと、目だけが車体の面より数 cm 中へ入る。
+//  rayVeh は箱の中からの線を当たりにしないので、前は自分の弾だけが車を抜け、敵の弾は止まった（撃つ側だけ当たらない。12-25）
+const deep = (b, o, d) => { let t = 1e9; for (let k = 0; k < 3; k++) { if (o[k] <= b[k] || o[k] >= b[k + 3]) return 0; if (Math.abs(d[k]) > 1e-9) t = Math.min(t, ((d[k] > 0 ? b[k + 3] : b[k]) - o[k]) / d[k]); } return t; };
+export function vehFrom(S, ox, oy, oz, dx, dy, dz, skip = -1) {
+  if (!S.veh || !S.veh.length || !nearVeh(S, ox, oz)) return null;
+  for (const v of S.veh) {
+    const D = VEH[v.type]; if (v.id === skip || Math.hypot(v.x - ox, v.z - oz) > D.L / 2 + 1.5) continue;
+    toLocal(v, ox, oy, oz, _ro); dirToLocal(v, dx, dy, dz, _rd);
+    for (let i = 0; i < (D.hullN || D.hull.length); i++) if (deep(D.hull[i], _ro, _rd) > 0.3) return v;
+    if (!D.tbox) continue;
+    const T = D.turret, c = Math.cos(v.tYaw || 0), s = Math.sin(v.tYaw || 0), qx = _ro[0] - T.x, qz = _ro[2] - T.z;
+    _tq[0] = qx * c - qz * s; _tq[1] = _ro[1] - T.y; _tq[2] = qx * s + qz * c; _td[0] = _rd[0] * c - _rd[2] * s; _td[1] = _rd[1]; _td[2] = _rd[0] * s + _rd[2] * c;
+    for (const b of D.tbox) if (deep(b, _tq, _td) > 0.3) return v;
+  }
+  return null;
+}
 export function rayVeh(S, ox, oy, oz, dx, dy, dz, maxT, skip = -1, skip2 = -1) {
   if (!S.veh || !S.veh.length) return null;
   let best = null;

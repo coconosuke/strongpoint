@@ -159,7 +159,7 @@ function controls() {
     [{ e: 'deny', why: 'swim' }, 'ui_deny'], [{ e: 'deny', why: 'fullhp' }, 'ui_deny'],
     [{ e: 'magPick', n: 20 }, 'ui_pickup'], [{ e: 'magPick', n: 20, swap: 5 }, 'ui_pickup'],
     [{ e: 'magFull' }, 'ui_deny'], [{ e: 'consol' }, 'magOut'],
-    [{ e: 'consoled', none: true }, 'ui_back'], [{ e: 'consoled' }, 'ui_ok'],
+    [{ e: 'consoled', none: true }, 'ui_back'], [{ e: 'consoled' }, 'rlReady'],
     [{ e: 'resupply', n: 20 }, 'ui_pickup'], [{ e: 'resupply', g: 'rpg' }, 'ui_pickup'],
     [{ e: 'medkit', tgt: p.id, hp: 100 }, 'bandage'], [{ e: 'ammoBox', k: 'place' }, 'boxDown'],
     [{ e: 'rally', k: 'place' }, 'pump'], [{ e: 'rally', k: 'no', why: 'ground' }, 'ui_back'],

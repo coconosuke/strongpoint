@@ -20,7 +20,7 @@ import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET } from '../engine/nades.js';
-import { needsCare, medReach } from '../engine/interact.js';
+import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
@@ -308,6 +308,8 @@ function think(S, w, a, dt, ctx) {
   if (a.veh) return rideThink(S, w, a, inp, ctx, sk, dt);
   if (a.act) {
     inp.mx = 0; inp.mz = 0; inp.stance = a.act.k === 'revive' || a.act.kind === 'box' ? 1 : a.stance;
+    // 起こしている間は手元を向く（目をそらすと手当てが止まる。人と同じ）
+    if (a.act.k === 'revive' && a.act.tgt) { const x = a.act.tgt[0] - a.x, z = a.act.tgt[2] - a.z; if (Math.hypot(x, z) > 0.3) inp.yaw = turnToward(a.yaw, yawTo(x, z), sk.turn * Math.PI / 180 * dt); }
     // 置いた箱を使っている間も交代で見回し、敵が見えた・撃たれたらやめる（人が撃つか走ってやめるのと同じ）。
     //  弾の補給は、敵が遠ければ（30m より）見えていても、主の銃の予備が 1/4 になるまでは続ける（第4段階）
     if (a.act.kind === 'box') {
@@ -370,7 +372,7 @@ function think(S, w, a, dt, ctx) {
       if (ai.nurse && S.t - ai.nurse.t <= 2) { inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1; return inp; }
       if (toKit(S, w, a, inp, ctx, sk, dt)) return inp;
     }
-    if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; }
+    if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving && !a.swim) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; } // 水の中では使えない（前は、断られ続けて水の中で止まった）
     if (toPlace(S, a, inp, ctx)) return inp;
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
     if ((S.t - (ai.seenT ?? -1e9) > SEC(S, 3) || noAmmo(a)) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
@@ -561,6 +563,7 @@ function putDown(a, inp, id) {
 // 8m 以内の味方（人もボットも自分も）の予備が 4 割より少なく、そばに弾薬箱がなければ置く（もう別の箱へ向かっているボットは除く）
 function toPlace(S, a, inp, ctx) {
   const ai = a.ai, g = boxHeld(a);
+  if (a.swim) { ai.putBox = null; return false; } // 水の中では置けない
   if (ai.putBox) { if (S.t > ai.putBox.until || !g || boxN(a) < ai.putBox.n) ai.putBox = null; else { putDown(a, inp, g.id); return true; } }
   if (a.ws.slot === 2 && isBox(a.ws.gear)) { if (handsFree(a)) pushAct(inp, { a: 'switch', slot: 0 }); return false; }
   if (!g || (S.t + a.id * 7) % SEC(S, 1) !== 0) return false;
@@ -953,14 +956,31 @@ const fighting = (S, a) => a.ai.tgt != null && S.t - (a.ai.seenT ?? -1e9) <= SEC
 // 起こし始める前に時間が切れるか（倒れていられる時間は 30・20・10 秒。起こし始めれば止まる）。
 //  平らな所で測ると、決めてから起こし始めるまで 5m 2.1 秒・12m 3.2 秒・24m 5.1 秒。回り道の分を少し足す。going: もう走り出している
 const tooLate = (S, b, d, going) => S.t - (b.revT ?? -9) > 1 && b.dbno / DBNO * downSec(b) < (going ? 0.1 + Math.max(0, d - 1.3) * 0.17 : 1.3 + d * 0.18);
+const hasBand = (a) => a.inv.gear.some(g => g.id === 'bandage' && g.n > 0);
+// 任せてよい: ほかの人がもう起こしている・さっきあきらめた人
+const leaveIt = (S, a, b) => (b.revBy !== a.id && S.t - (b.revT ?? -9) <= 2) || (a.ai.noRev && a.ai.noRev.id === b.id && S.t < a.ai.noRev.until);
+// 倒れた人の胸のまわりで、立てて手が届く、いちばん近い所（間に物や人がある時に回り込む先）
+const _rs = [0, 0, 0];
+function reviveSpot(S, w, a, b, tp) {
+  const x0 = a.x, y0 = a.y, z0 = a.z; let best = null, bd = 1e9;
+  for (const r of [1.1, 1.6]) for (let k = 0; k < 12; k++) {
+    const x = tp[0] + Math.sin(k * Math.PI / 6) * r, z = tp[2] + Math.cos(k * Math.PI / 6) * r, d = Math.hypot(x - x0, z - z0); if (d >= bd) continue;
+    const g = groundAt(w, x, z, b.y + 0.6); if (!(Math.abs(g - b.y) < 1.2) || Math.abs(g - y0) > 0.6 + d * 0.9) continue; // 高さの違う所（橋の上と下など）は選ばない
+    pushOut(w, x, z, g + 0.3, g + 1.6, 0.25, _rs); if (_rs[2]) continue;
+    a.x = x; a.y = g; a.z = z; const ok = reachOK(S, w, a, 'person', b.id, 'revive'); a.x = x0; a.y = y0; a.z = z0;
+    if (ok) { bd = d; best = { id: b.id, x, z }; }
+  }
+  return best;
+}
 function tryRevive(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, R = a.warCls === 'medic' ? 40 : 25;
+  if (!hasBand(a)) { ai.reviving = null; return false; } // 包帯がなければ起こせない（人と同じ）
   let b = ai.reviving != null ? S.byId[ai.reviving] : null;
-  if (b && (!b.alive || !b.down || tooLate(S, b, Math.hypot(b.x - a.x, b.z - a.z), true))) { b = null; ai.reviving = null; }
+  if (b && (!b.alive || !b.down || leaveIt(S, a, b) || tooLate(S, b, Math.hypot(b.x - a.x, b.z - a.z), true))) { b = null; ai.reviving = null; }
   if (!b && (S.t + a.id) % 30 === 0) {
     let bd = R;
     for (const c of S.actors) {
-      if (c === a || c.team !== a.team || !c.alive || !c.down) continue;
+      if (c === a || c.team !== a.team || !c.alive || !c.down || leaveIt(S, a, c)) continue;
       const d = Math.hypot(c.x - a.x, c.z - a.z); if (d > bd || tooLate(S, c, d)) continue;
       // ほかの仲間がもう向かっている（撃ち合いで足が止まっている人は数えない）
       if (S.actors.some(q => q !== a && q.ai && q.ai.reviving === c.id && q.alive && !q.down && !fighting(S, q))) continue;
@@ -969,7 +989,11 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
     if (b) ai.reviving = b.id;
   }
   if (!b) return false;
-  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  // 手を当てる所は胸（足の位置から 1.3m ほど先）。人と同じ判定（胸まで 1.8m で起こすボタンが出る。間に物も人もなければ始まる: interact.js の reachOK）で届いてから押す。
+  //  前は足の位置から 1.3m で止まり、足の側から近づくと、届かないまま押し続けた（12-25）
+  const tp = Math.hypot(b.x - a.x, b.z - a.z) < 5 ? personPoint(S, b) : [b.x, b.y, b.z], d = Math.hypot(tp[0] - a.x, tp[2] - a.z), face = yawTo(tp[0] - a.x, tp[2] - a.z);
+  if (ai.revFor !== b.id) { ai.revFor = b.id; ai.revNear = 0; ai.revTry = 0; ai.revGo = null; }
+  const giveUp = () => { ai.noRev = { id: b.id, until: S.t + SEC(S, 15) }; ai.reviving = null; ai.revFor = null; return false; };
   // 起こしに行く間、倒した敵（分隊が知っている・8 秒以内）から見える所なら、敵との間に発煙弾
   if (ai.smokePlan && smokeGo(S, a, inp, dt)) return true;
   //  衛生だけ・新しい知らせ（4 秒）・敵が 20〜100m（近すぎると煙より撃ち合い、遠いと煙が届かない）・半分ほど（人によって使わない）
@@ -980,9 +1004,23 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
       if (Math.hypot(sx - a.x, sz - a.z) < 30 && smokeOK(S, a, sx, sz)) { ai.smokePlan = { x: sx, z: sz, until: S.t + SEC(S, 3), r: 'revive' }; if (smokeGo(S, a, inp, dt)) return true; }
     }
   }
-  if (d > 1.3) { moveToPoint(S, w, a, inp, [b.x, b.z], ctx, sk, dt, { sprint: d > 6, face: true }); return true; }
-  inp.stance = 1;
-  pushAct(inp, { a: 'op', k: 'person', id: b.id, op: 'revive' });
+  const ok = d <= 1.8 && !a.swim && reachOK(S, w, a, 'person', b.id, 'revive');
+  // 近すぎる: 始めると 0.7m まで下がる（interact.js の立ち位置）ので、そこで人や物にさえぎられて止まることがある。先に、空いた側へ立つ
+  if (ok && d < 0.6 && !ai.revGo) { ai.revGo = reviveSpot(S, w, a, b, tp); if (ai.revGo) ai.repath = true; }
+  if (ok && (d >= 0.6 || !ai.revGo)) {
+    inp.stance = 1; inp.yaw = turnToward(a.yaw, face, sk.turn * Math.PI / 180 * dt);
+    if (!(d < 0.3 || Math.abs(angDiff(face, a.yaw)) < 1) || a.stun > 0.3 || a.flash > 0.5) return true; // 向いてから。ひるんでいる間は押さない（始めてもすぐ止まる）
+    if (++ai.revTry > 5) return giveUp();
+    pushAct(inp, { a: 'op', k: 'person', id: b.id, op: 'revive' });
+    return true;
+  }
+  // そばまで来ても届かない（間に物や人がある）: 届く所を探して回り込む。6 秒続いたら 15 秒あきらめる（ほかの味方が来られるように）
+  if (d < 3) {
+    ai.revNear += dt;
+    if (ai.revNear > 6) return giveUp();
+    if (d <= 1.8 && (S.t + a.id) % 15 === 0) { ai.revGo = reviveSpot(S, w, a, b, tp); if (ai.revGo) ai.repath = true; }
+  }
+  const go = ai.revGo; moveToPoint(S, w, a, inp, go ? [go.x, go.z, b.y] : [tp[0], tp[2], b.y], ctx, sk, dt, { sprint: d > 6, face: true });
   return true;
 }
 
@@ -1089,9 +1127,12 @@ function serveReq(S, w, a, inp, ctx, sk, dt) {
     moveToPoint(S, w, a, inp, [r.gx, r.gz, r.gy], ctx, sk, dt, { sprint: run || d > 12, face: true });
     return true;
   };
+  // 泳いでいる間は、箱もキットも手に持てない: 頼んだ人のすぐそばまで行き（1）、まだ足がつかなければやめる（2）
+  const afloat = () => { if (!a.swim) return 0; if (goTo(R.x, R.z, R.y, false, 0.8)) return 1; ai.req = null; return 2; };
   if (r.k === 'ammo') {
     const g = boxHeld(a); if (!g) { ai.req = null; return false; }
     if (r.n0 == null && goTo(R.x, R.z, R.y, false, 2.6)) return true;
+    const wet = afloat(); if (wet) return wet === 1;
     // 着いた: 人の方を向き、箱を手に持って足もとの前へ置く（置き終わりは requests.js の stepRequests が見る）
     if (r.n0 == null) r.n0 = boxN(a);
     putDown(a, inp, g.id); inp.yaw = turnToward(a.yaw, yawTo(R.x - a.x, R.z - a.z), sk.turn * Math.PI / 180 * dt);
@@ -1100,6 +1141,7 @@ function serveReq(S, w, a, inp, ctx, sk, dt) {
   if (r.k === 'medic') {
     if (R.down) { ai.reviving = R.id; return tryRevive(S, w, a, inp, ctx, sk, dt); }
     if (goTo(R.x, R.z, R.y, false, 1.6)) return true;
+    const wet = afloat(); if (wet) return wet === 1;
     // 着いた: 医療キットを手に持って治す
     return useKit(a, inp, R, sk, dt);
   }

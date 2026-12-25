@@ -172,7 +172,7 @@ export default async function () {
       at(a, 10); go(120, {}, () => at(a, 10)); check(`${size}: 一度出た人が本陣に戻っても、保護は戻らない`, hit(a));
       // 守られている間は撃てない。押しても保護は終わらず、区域を出れば撃てる（その時にはもう守られていない）
       cls(b, 'assault'); at(b, 20); go(90, {}, () => at(b, 20)); const L = go(120, { [b.id]: (i) => ({ fire: i % 40 < 20 }) }, () => at(b, 20)), p0 = !hit(b), b0 = b.inv.w[0].in ?? null; at(b, OWN[size] + 6); go(2, {}, () => at(b, OWN[size] + 6)); const out = go(20, { [b.id]: { fire: true } }, () => at(b, OWN[size] + 6)), h = hit(b); go(30, {}, () => at(b, 20)); const back = go(20, { [b.id]: { fire: true } }, () => at(b, 20));
-      check(`${size}: 本陣で守られている間は撃てない（押しても保護は続く）。区域を出れば撃てるが、もう守られていない。戻った人は、守られないかわりに撃てる`, !L.some(e => e.e === 'shot' && e.id === b.id) && L.filter(e => e.e === 'locked' && e.id === b.id).length === 3 && p0 && out.some(e => e.e === 'shot' && e.id === b.id) && h && back.some(e => e.e === 'shot' && e.id === b.id) && hit(b), `押した回数 ${L.filter(e => e.e === 'locked').length}`);
+      check(`${size}: 本陣で守られている間も撃てる。撃つと保護が終わる。区域を出た人・戻った人も撃てて、もう守られていない`, L.some(e => e.e === 'shot' && e.id === b.id) && !p0 && out.some(e => e.e === 'shot' && e.id === b.id) && h && back.some(e => e.e === 'shot' && e.id === b.id) && hit(b), `本陣で撃った弾 ${L.filter(e => e.e === 'shot' && e.id === b.id).length}`);
       at(c, 20); go(30, {}, () => at(c, 20)); check(`${size}: 同じ本陣の、ほかの人の保護は続く`, !hit(c));
     }
   });
@@ -194,7 +194,7 @@ export default async function () {
     cls(a, 'assault'); run(60, {}); T('keeps', '走る・跳ぶ・しゃがむ', () => run(120, (i) => ({ mz: 1, sprint: i < 60, stance: i > 80 ? 1 : 0, act: i === 40 ? [{ a: 'vault' }] : null }))); T('keeps', '構えるだけ', () => run(60, { ads: true })); T('keeps', '持ち替え・リロード', () => run(120, (i) => ({ act: i === 0 ? [{ a: 'reload' }] : i === 60 ? [{ a: 'switch', slot: 1 }] : null })));
     T('keeps', '弾薬箱を置く', () => gear('ammosmall'), L => L.some(e => e.e === 'ammoBox')); T('keeps', '土のうを積む', () => run(3, (i) => ({ act: i ? null : [{ a: 'callin', k: 'sandbag' }] })), L => L.some(e => e.e === 'callin' && e.k === 'build')); T('keeps', '印を付ける', () => run(3, (i) => ({ act: i ? null : [{ a: 'spot' }] })));
     const E = Object.entries(out.ends), K = Object.entries(out.keeps), kb = K.filter(([, v]) => !v[0] || !v[1]).map(([k, v]) => `${k}${v[1] ? '' : '（操作が起きていない）'}`), nm = `${E.map(q => q[0]).join('・')}`;
-    if (home) { const bad = E.filter(([, v]) => !v[0] || v[1]).map(([k, v]) => `${k}${v[1] ? '（できてしまう）' : '（保護が終わった）'}`); check(`本陣の保護の間は、攻撃（${nm}）がどれもできず、保護も終わらない`, !bad.length && out.tank === 1, bad.join(' / ')); }
+    if (home) { const bad = E.filter(([, v]) => v[0] || !v[1]).map(([k, v]) => `${k}${v[1] ? '（保護が続いた）' : '（操作が起きていない）'}`); check(`本陣の保護の間に攻撃（${nm}）をすると、どれもでき、保護が終わる（戦車は車の分も）`, !bad.length && out.tank === 0, bad.join(' / ')); }
     else { const bad = E.filter(([, v]) => v[0] || !v[1]).map(([k, v]) => `${k}${v[1] ? '' : '（操作が起きていない）'}`); check(`3 秒の保護の間に攻撃（${nm}）をすると、保護が終わる`, !bad.length, bad.join(' / ')); }
     check(`${home ? '本陣の保護' : '3 秒の保護'}: 攻撃でない行動（${K.map(q => q[0]).join('・')}）はでき、保護も終わらない`, !kb.length, kb.join(' / '));
    }
@@ -299,8 +299,8 @@ export default async function () {
 
   await attempt('試合の中', () => {
     // 64人を東西 1 回ずつ 4 分: 入らない・本陣の車が傷つかない
-    const rows = []; for (const seed of [5, 21]) { const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed, roster: [] }), s = G.S; let inside = 0, oob = 0, ram = 0, lock = 0; for (let i = 0; i < 60 * 240; i++) { for (const e of step(G, {})) { if (e.e === 'kill' && e.kind === 'oob') oob++; if (e.e === 'locked') lock++; } if (i % 30 === 0) { for (const a of s.actors) if (a.alive && D(a, s.m.hq[1 - a.team]) < FOE.medium) inside++; for (const v of s.veh) if (v.prot && v.hp < v.hp0) ram++; } } rows.push([seed, inside, oob, ram, lock]); }
-    check('ボットだけの試合で、敵の本陣に入る人も、傷ついた本陣の車も、守られている間に撃とうとする人もない', rows.every(r => !r[1] && !r[2] && !r[3] && !r[4]), JSON.stringify(rows));
+    const rows = []; for (const seed of [5, 21]) { const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed, roster: [] }), s = G.S; let inside = 0, oob = 0, ram = 0; for (let i = 0; i < 60 * 240; i++) { for (const e of step(G, {})) { if (e.e === 'kill' && e.kind === 'oob') oob++; } if (i % 30 === 0) { for (const a of s.actors) if (a.alive && D(a, s.m.hq[1 - a.team]) < FOE.medium) inside++; for (const v of s.veh) if (v.prot && v.hp < v.hp0) ram++; } } rows.push([seed, inside, oob, ram]); }
+    check('ボットだけの試合で、敵の本陣に入る人も、傷ついた「守られている車」もない', rows.every(r => !r[1] && !r[2] && !r[3]), JSON.stringify(rows));
   });
 
   await attempt('保存と再開', () => {

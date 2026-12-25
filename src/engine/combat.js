@@ -20,8 +20,8 @@ import { rayAir, rayDrops, damageAir, damageDrop, AIR_BULLET, DROP_BULLET } from
 import { MINE, shootMine } from './mines.js';
 import { RALLY, hitRally } from './rally.js';
 import { AMMOBOX, hitAmmo, ammoHitR } from './ammobox.js';
-import { rayVeh, bulletVeh, VH, holdsGun, shellHit, glassHit, VEH, GLASS as VGLASS } from '../war/vehicles.js';
-import { guarded, blockedHit } from '../war/base.js';
+import { rayVeh, vehFrom, bulletVeh, VH, holdsGun, shellHit, glassHit, VEH, GLASS as VGLASS } from '../war/vehicles.js';
+import { guarded, blockedHit, passThru } from '../war/base.js';
 
 const G = 9.81;
 // モードのきまり（engine が入れる）: canDown(S, a)
@@ -219,19 +219,21 @@ function stepBullet(S, w, b, dt, ev) {
     if (t >= 0) hits.push({ t0: t, t1: t + 0.05, kind: 'c4', n });
   }
   // 乗り物（大規模戦）: 車体と防弾ガラスで止まる（車の中の人には当たらない。荷台の人は外）
-  if (S.veh && S.veh.length) { const sh = S.byId[b.owner], hv = rayVeh(S, b.x, b.y, b.z, dx, dy, dz, segL, sh && sh.veh ? sh.veh.id : -1, b.penV ?? -1); if (hv) hits.push({ t0: hv.t, t1: hv.t + 0.05, kind: 'veh', v: hv.v, nx: hv.nx, ny: hv.ny, nz: hv.nz, glass: hv.glass }); }
+  //  撃った所が車体の中（車に体を押し付けている）なら、そこで止まる
+  if (S.veh && S.veh.length) { const sh = S.byId[b.owner], own = sh && sh.veh ? sh.veh.id : -1, iv = b.dist === 0 ? vehFrom(S, b.x, b.y, b.z, dx, dy, dz, own) : null, hv = iv ? { t: 0.3, v: iv, nx: -dx, ny: -dy, nz: -dz } : rayVeh(S, b.x, b.y, b.z, dx, dy, dz, segL, own, b.penV ?? -1); if (hv) hits.push({ t0: hv.t, t1: hv.t + 0.05, kind: 'veh', v: hv.v, nx: hv.nx, ny: hv.ny, nz: hv.nz, glass: hv.glass }); }
   // 航空機と、降りてくる物資の箱（war/air.js）
   if (S.air && S.air.length) { const ha = rayAir(S, b.x, b.y, b.z, dx, dy, dz, segL); if (ha) hits.push({ t0: ha.t, t1: ha.t + 0.05, kind: 'air', p: ha.p, part: ha.part }); }
   if (S.drops && S.drops.length) { const hd = rayDrops(S, b.x, b.y, b.z, dx, dy, dz, segL); if (hd) hits.push({ t0: hd.t, t1: hd.t + 0.05, kind: 'drop', q: hd.q }); }
   hits.sort((p, q) => p.t0 - q.t0);
-  // 機関砲の榴弾（装甲車）: 最初に当たった物で爆発して止まる（撃った人の体は抜ける）
+  // 機関砲の榴弾（装甲車）: 最初に当たった物で爆発して止まる（撃った人の体は抜ける。守られている敵の体も）
   if (b.shell) {
-    const h = hits.find(q => q.t0 <= segL && !(q.kind === 'actor' && (q.a.id === b.owner || !q.a.alive)));
+    const h = hits.find(q => { if (q.t0 > segL) return false; if (q.kind !== 'actor') return true; if (q.a.id === b.owner || !q.a.alive) return false; if (!passThru(S, q.a, b.team)) return true; blockedHit(S, q.a, S.byId[b.owner], ev); return false; });
     if (h) { shellHit(S, b, h, b.x + dx * h.t0, b.y + dy * h.t0, b.z + dz * h.t0, ev, w); return false; }
   }
   for (const h of hits) {
     if (h.t0 > segL) break;
     const hx = b.x + dx * h.t0, hy = b.y + dy * h.t0, hz = b.z + dz * h.t0;
+    if (h.a && passThru(S, h.a, b.team)) { if (h.kind === 'actor') blockedHit(S, h.a, S.byId[b.owner], ev); continue; } // 守られている敵の体と盾は抜ける（war/base.js）
     if (h.kind === 'veh') {
       // 窓（防弾ガラス）: 弾は止まり、ひびが進む（12-04 03:41）。割れる 1 発は余った勢いの分だけ中へ抜ける（12-10 18:51）
       if (h.glass != null) {

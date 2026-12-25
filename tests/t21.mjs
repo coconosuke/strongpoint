@@ -230,11 +230,14 @@ function extras(size) {
   }
   line.remove();
   const prev = game.p.ws.st;
-  for (const [state, text] of [['reload','RELOAD'],['consol','弾倉をまとめる']]) {
+  game._hud(0);
+  const usual = hud.info.ammo.querySelector('.mode').textContent;
+  if (!usual.startsWith('AUTO')) issues.push(['usual', usual]);
+  for (const [state, text] of [['reload','RELOAD'],['consol',usual]]) {
     game.p.ws.st = state;
     game._hud(0);
     const mode = hud.info.ammo.querySelector('.mode');
-    if (!mode.textContent.includes(text)) issues.push(['missing', state]);
+    if (state === 'consol' ? mode.textContent !== text : !mode.textContent.includes(text)) issues.push(['missing', state]);
     bounds(hud.info.ammo, state);
     for (const id of ['melee', 'crouch', 'ads', 'fire']) {
       if (overlap(mode, hud.btn[id])) issues.push(['overlap', state, id]);

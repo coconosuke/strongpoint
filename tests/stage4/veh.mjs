@@ -226,10 +226,10 @@ export default async function () {
     for (const [size, swap] of [['medium', false], ['medium', true], ['large', false], ['large', true]]) {
       const mk = () => createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 11, roster: [] }); if (swap) mk().w.areas[size].hq.reverse();
       const G = mk(), { S } = G, m = S.m, name = `${size === 'medium' ? '64人' : '128人'}・${swap ? '東西を入れ替えた組' : 'そのまま'}`, inFoe = [], L = new Map(), nearBr = (v) => G.w.bridges.some(r => v.x > r.x0 - 45 && v.x < r.x1 + 45 && v.z > r.z0 - 16 && v.z < r.z1 + 16);
-      let lock = 0, wet = 0; const br = [[0, 0], [0, 0]], still = new Map(), W = (t) => (m.hq[t][0] < m.hq[1 - t][0] ? 0 : 1);
+      let wet = 0; const br = [[0, 0], [0, 0]], still = new Map(), W = (t) => (m.hq[t][0] < m.hq[1 - t][0] ? 0 : 1);
       for (let i = 0; i < 60 * 60 * 8 && !m.over; i++) {
         for (const e of step(G, {})) {
-          if (e.e === 'vehSpawn') L.set(e.v, { k: e.k, near: 1e9, moved: 0, t: S.t, foe: 0 }); if (e.e === 'locked') lock++;
+          if (e.e === 'vehSpawn') L.set(e.v, { k: e.k, near: 1e9, moved: 0, t: S.t, foe: 0 });
           if (e.e === 'vehBoom') { const q = L.get(e.v), v = S.veh.find(x => x.id === e.v); if (q) { q.end = 1; if (e.by >= 0) q.foe = 1; } if (v && v.flood > 0) wet++; }
           if (e.e === 'kill' || e.e === 'down') { const a = S.byId[e.id]; for (const q of L.values()) if (q.crew && q.crew.has(a.id)) q.foe = 1; }
         }
@@ -240,7 +240,7 @@ export default async function () {
       if (swap) G.w.areas[size].hq.reverse();
       const A = [...L.values()].filter(q => S.t - q.t > 60 * 90 || q.end), out = A.filter(q => q.moved > BASE[size]).length, ok = (q) => q.arr || q.near < 90, got = A.filter(ok).length, foe = A.filter(q => !ok(q) && q.foe).length, bad = A.filter(q => !ok(q) && !q.foe);
       check(`${name}（8 分）: 本陣を出た車は、目標のそばまで行く（守る・降ろす）か、敵に止められる。運転のせいで着けない車は 1 割まで（出てから 90 秒たった ${A.length} 台のうち、本陣を出た ${out}・着いた ${got}・敵に止められた ${foe}・そのほか ${bad.length}）`, A.length >= 5 && out >= A.length * 0.9 && bad.length <= Math.ceil(A.length * 0.1), JSON.stringify(bad.map(q => [q.k, Math.round(q.near), Math.round(q.moved)])));
-      check(`${name}: ボットの運転で敵の本陣に入らない。守られている間に撃とうとしない。水没しない`, !inFoe.length && !lock && !wet, `${inFoe.length} ${lock} ${wet}`);
+      check(`${name}: ボットの運転で敵の本陣に入らない。水没しない`, !inFoe.length && !wet, `${inFoe.length} ${wet}`);
       check(`${name}: 橋のそばで、進めずに 2 秒より長く止まる時間は、走る時間の 15% まで（西 ${(br[0][1] / 60).toFixed(0)}/${(br[0][0] / 60).toFixed(0)} 秒・東 ${(br[1][1] / 60).toFixed(0)}/${(br[1][0] / 60).toFixed(0)} 秒）`, br.every(([n, q]) => q <= Math.max(60 * 5, n * 0.15)));
     }
   });

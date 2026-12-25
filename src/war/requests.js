@@ -76,8 +76,8 @@ export function request(S, w, a, k, ev, spot) {
     else {
       const cur = L.find(b => b.ai.req && b.ai.req.k === 'medic' && b.ai.req.id === a.id && S.t <= b.ai.req.until);
       let b = cur || pick(S, a, L.filter(q => q.warCls === 'medic'), 150);
-      // 倒れていて衛生兵がいない: 分隊の近い人が起こしに来る（ボットはだれでも起こせる）
-      if (!b && a.down) b = pick(S, a, L.filter(q => q.squad === a.squad), 60);
+      // 倒れていて衛生兵がいない: 分隊の近い人が起こしに来る（包帯があれば、だれでも起こせる）
+      if (!b && a.down) b = pick(S, a, L.filter(q => q.squad === a.squad && q.inv.gear.some(g => g.id === 'bandage' && g.n > 0)), 60);
       if (b) { if (!cur) give(S, b, a, 'medic'); out.to.push(b.id); } else out.why = 'none';
     }
   } else if (k === 'follow') {

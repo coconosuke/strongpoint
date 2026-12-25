@@ -19,7 +19,7 @@ import { ACT_POSE, REACH_D, STAND_D, ALIGN_T } from './data/acts.js';
 import { depSpot, placeDep, removeDep, DEP_WHY } from './deploy.js';
 import { repairTarget, repairVeh } from '../war/vehicles.js';
 import { keepOut } from '../war/base.js';
-import { touch } from '../war/world.js';
+import { touch, groundAt } from '../war/world.js';
 import { stepUse, endUse } from './usebox.js';
 // 起きた時の体力（最大の割合）。衛生が起こすと多い
 export const REVIVE_HP = { base: 0.5, medic: 0.75 };
@@ -123,6 +123,8 @@ export function personPoint(S, b) {
   }
   return [b.x, b.y + 0.9, b.z];
 }
+// 倒れた人の胸の下の地面が、足もとよりどれだけ高いか（坂の上の側へ倒れた時。tp: 胸の位置。1m まで。大規模戦だけ）
+export const chestRise = (S, w, b, tp) => S.war && (b.down || b.dead) ? Math.max(0, groundAt(w, tp[0], tp[2], b.y + 0.6) - b.y) : 0;
 // 扉の手を当てる所（自分の側の面から少し手前）: ノブ・錠（ピッキング・C2・蹴り）・扉の下（ウェッジ・ミラー・罠）
 export function doorPoint(w, d, side, op) {
   let hx = d.cx, hz = d.cz;
@@ -174,17 +176,17 @@ export function reachOK(S, w, a, k, id, op, slack = 0) {
   const L = levelOfY(a.y + 0.2);
   if (k === 'person') {
     const b = S.byId[id]; if (!b) return false;
-    if (Math.abs(b.y - a.y) > 0.7) return false;
-    const low = b.down || b.dead;
+    // 坂で倒れた人は、胸の下の地面の高さで見る（12-25）: 前は手の線が地面にさえぎられ、足より 0.2m 高いと、どこからもだれも起こせなかった
+    const low = b.down || b.dead, tp = personPoint(S, b), up = chestRise(S, w, b, tp);
+    if (Math.abs(b.y - a.y) > 0.7 && !(up && Math.abs(b.y + up - a.y) <= 0.7)) return false;
     if (op === 'report') {
       if (Math.hypot(b.x - a.x, b.z - a.z) > lim) return false;
       const e = eyeOf(S, a); return reachLine(S, w, e[0], e[1], e[2], b.x, b.y + (low ? 0.3 : b.cuffed || b.comply === 2 ? 0.8 : 1.1), b.z);
     }
-    const tp = personPoint(S, b);
     if (Math.hypot(tp[0] - a.x, tp[2] - a.z) > lim) return false;
     REACH_WHY = 'block';
     if (!bodyClear(S, w, a, tp[0], tp[2], L, { skipId: b.id })) return false;
-    return reachLine(S, w, a.x, a.y + 1.0, a.z, tp[0], tp[1], tp[2]) && reachLine(S, w, a.x, a.y + 0.5, a.z, tp[0], b.y + (low ? 0.2 : 0.45), tp[2]);
+    return reachLine(S, w, a.x, a.y + 1.0, a.z, tp[0], Math.max(tp[1], b.y + up + 0.25), tp[2]) && reachLine(S, w, a.x, a.y + 0.5, a.z, tp[0], b.y + up + (low ? 0.2 : 0.45), tp[2]);
   }
   if (k === 'item') {
     const it = S.items.find(x => x.id === id); if (!it || it.gone) return false;

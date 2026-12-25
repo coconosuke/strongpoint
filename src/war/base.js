@@ -7,6 +7,7 @@
 //  ・守られている車の体当たりは攻撃に数えない: 敵の車にぶつかっても、はねても、どちらも傷つかず、保護も続く（入り込んだ敵が、ぶつかりに来て保護を終わらせられないように）
 //  ・人が乗ったまま STILL_T 秒動かない車は、区域の中でも保護が終わる（乗っている人も）
 //  ・終わった保護は戻らない（区域に戻っても、攻撃をやめても）
+//  ・守られている人の体は、敵の弾をさえぎらない（passThru）。後ろの、守られていない人に当たる
 //  ・区域の外 keep m までは、敵は地雷・C4・ビーコン・建てる物を置けず、爆撃も狙えない（出口に仕掛けて待てないように）
 //  敵が入れない線と守られる線は同じ: 間に敵が立てると、区域を出た所を後ろから撃たれる
 //  規則の入り切り: S.rules.guard === false なら、区域も保護もない（味方撃ち ff・ダウン dbno と同じ、試合を作る時の規則）
@@ -89,6 +90,9 @@ export function attackerOf(e) {
 // 敵の攻撃から守られているか。落下・溺れ・火・失血・自分の車をぶつけた傷は守らない
 const OWN_FAULT = new Set(['fall', 'drown', 'fire', 'bleed', 'oob', 'redeploy', 'crash', 'land']);
 export const guarded = (S, a, by, kind) => !!S.war && a.spawnProt > 0 && !(by && by.team === a.team) && !OWN_FAULT.has(kind);
+// 守られている敵の体は、弾・砲弾・ロケットを止めず、弱めない（12-25）: 傷つかない体が、後ろで撃つ仲間の壊れない盾にならないように。
+//  味方の弾には今までどおりの体。守られている車は、守られていない車と同じ重い物として止める（爆発は陰まで届く。STAGE4-RESEARCH-9.md の10章）
+export const passThru = (S, a, team) => !!S.war && a.alive && a.spawnProt > 0 && a.team !== team;
 // 守られている相手に当てた（撃った人の画面の印だけに使う。1 人へ 0.1 秒に 1 回）
 export function blockedHit(S, a, by, ev) { if (by && ev && !(S.t - (a._protT ?? -99) < 6)) { a._protT = S.t; ev.push({ e: 'prot', id: a.id, by: by.id }); } }
 

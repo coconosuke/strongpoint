@@ -2,7 +2,7 @@
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
 import { curWeapon, curW, ammoCount, makeWeapon, magCap, createActor } from '../engine/actor.js';
-import { contextOf, OP_NAME, doorOps, personOps, personPoint, myC4 } from '../engine/interact.js';
+import { contextOf, OP_NAME, doorOps, personOps, personPoint, chestRise, myC4 } from '../engine/interact.js';
 import { WAR_DOWN_T } from '../engine/status.js';
 import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
 import { kitNear, supplyNear } from '../engine/usebox.js';
@@ -1024,7 +1024,8 @@ export class Match {
     for (const b of S.actors) {
       if (b === p || !b.alive || !b.down || b.team !== p.team) continue;
       const tp = personPoint(S, b), dx = tp[0] - p.x, dz = tp[2] - p.z, d = Math.hypot(dx, dz);
-      if (d > 1.8 || Math.abs(b.y - p.y) > 0.7) continue;
+      if (d > 1.8) continue;
+      if (Math.abs(b.y - p.y) > 0.7) { const up = chestRise(S, this.w, b, tp); if (!up || Math.abs(b.y + up - p.y) > 0.7) continue; } // 坂の上の側へ倒れた人（interact.js の reachOK と同じ）
       const sc = d - 0.6 * (dx * fx + dz * fz) / (d || 1);
       if (sc < bs) { bs = sc; best = b; }
     }

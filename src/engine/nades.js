@@ -16,8 +16,8 @@ import { blastBuilt } from '../war/callin.js';
 import { heightAt as warH } from '../war/world.js';
 import { rayAir, rayDrops, damageAir, damageDrop, blastAir, AIR_ROCKET, BOMB } from '../war/air.js';
 import { blastMines, MINE, TRIG } from './mines.js';
-import { rayVeh, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
-import { guarded, blockedHit, keepOut } from '../war/base.js';
+import { rayVeh, vehFrom, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
+import { guarded, blockedHit, keepOut, passThru } from '../war/base.js';
 
 const _rc = { out: [], seenProp: new Set(), seenDoor: new Set() };
 
@@ -67,14 +67,15 @@ export function launchRocket(S, a, ev) {
   const sp = (a.ads > 0.8 ? ROCKET.ads : ROCKET.hip) * Math.PI / 180, k = (S.rocketN = (S.rocketN || 0) + 1);
   const yaw = a.yaw + (hrand(a.id, k, 1) - 0.5) * 2 * sp, pitch = a.pitch + (hrand(a.id, k, 2) - 0.5) * 2 * sp;
   const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-  // 照準の線の上から出る（筒は目の右下にあるが、狙った所へまっすぐ行くように）
-  const n = { id: S.nextItem++, type: 'rpg', rocket: true, x: eye[0] + dx * 0.9, y: eye[1] + dy * 0.9 - 0.02, z: eye[2] + dz * 0.9, vx: dx * ROCKET.v0, vy: dy * ROCKET.v0, vz: dz * ROCKET.v0, t: 0, fuse: ROCKET.life, impact: true, by: a.id, team: a.team };
+  // 照準の線の上から出る（筒は目の右下にあるが、狙った所へまっすぐ行くように）。目の 0.9m 先から。その間に車があれば、車の手前から（前は、車のすぐ後ろで撃つと車を抜けた）
+  const own = a.veh ? a.veh.id : -1, hv = S.veh && S.veh.length ? rayVeh(S, eye[0], eye[1], eye[2], dx, dy, dz, 0.95, own) : null, t0 = vehFrom(S, eye[0], eye[1], eye[2], dx, dy, dz, own) ? 0 : hv ? Math.max(0, Math.min(0.9, hv.t - 0.05)) : 0.9;
+  const n = { id: S.nextItem++, type: 'rpg', rocket: true, x: eye[0] + dx * t0, y: eye[1] + dy * t0 - 0.02, z: eye[2] + dz * t0, vx: dx * ROCKET.v0, vy: dy * ROCKET.v0, vz: dz * ROCKET.v0, t: 0, fuse: ROCKET.life, impact: true, by: a.id, team: a.team };
   S.nades.push(n);
   ev.push({ e: 'launch', id: a.id, type: 'rpg', n: n.id });
   return n;
 }
-// ロケットの線分が人に当たるか（体の形の筒）。当たった距離（なければ -1）
-function rocketHitsActor(S, n, dx, dy, dz, L) {
+// ロケットの線分が人に当たるか（体の形の筒）。当たった距離（なければ -1）。守られている敵の体は抜ける（thru に [距離, 人] を足す。war/base.js）
+function rocketHitsActor(S, n, dx, dy, dz, L, thru) {
   let best = -1;
   for (const a of S.actors) {
     if (!a.alive || a.isDrone) continue;
@@ -82,7 +83,10 @@ function rocketHitsActor(S, n, dx, dy, dz, L) {
     const ox = a.x - n.x, oy = a.y + 0.9 - n.y, oz = a.z - n.z, tc = ox * dx + oy * dy + oz * dz;
     if (tc < -1.5 || tc > L + 1.5 || ox * ox + oy * oy + oz * oz - tc * tc > 2.6) continue;
     // 弾頭の太さ（半径 4cm）と、かすっても信管が働く分を足す
-    for (const c of capsOf(S, a)) { const t = rayCapsule(n.x, n.y, n.z, dx, dy, dz, L, c.a, c.b, c.r + 0.07); if (t >= 0 && (best < 0 || t < best)) best = t; }
+    let ta = -1;
+    for (const c of capsOf(S, a)) { const t = rayCapsule(n.x, n.y, n.z, dx, dy, dz, L, c.a, c.b, c.r + 0.07); if (t >= 0 && (ta < 0 || t < ta)) ta = t; }
+    if (ta < 0) continue;
+    if (passThru(S, a, n.team)) thru.push([ta, a]); else if (best < 0 || ta < best) best = ta;
   }
   return best;
 }
@@ -100,15 +104,16 @@ export function stepNades(S, w, dt, ev) {
       const sp = Math.hypot(n.vx, n.vy, n.vz), L = sp * dt, dx = n.vx / sp, dy = n.vy / sp, dz = n.vz / sp;
       let tHit = -1;
       for (const x of raycast(w, n.x, n.y, n.z, dx, dy, dz, L + 0.06, S.doors, _rc)) { if (x.mat === M.GLASSBROKEN) continue; if (x.mat === M.GLASS) { breakGlass(S, w, x, ev); continue; } tHit = x.t0; break; }
-      const tA = rocketHitsActor(S, n, dx, dy, dz, L);
+      const thru = [], tA = rocketHitsActor(S, n, dx, dy, dz, L, thru);
       if (tA >= 0 && (tHit < 0 || tA < tHit)) tHit = tA;
       // 乗り物の車体（撃った人の乗っている車は 0.3 秒まで素通り）
-      if (S.veh && S.veh.length) { const sh = S.byId[n.by], hv = rayVeh(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06, sh && sh.veh && n.t < ROCKET.arm ? sh.veh.id : -1); if (hv && (tHit < 0 || hv.t < tHit)) tHit = hv.t; }
+      if (S.veh && S.veh.length) { const sh = S.byId[n.by], hv = rayVeh(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06, sh && sh.veh && n.t < ROCKET.arm ? sh.veh.id : -1); if (hv && (tHit < 0 || hv.t < tHit)) tHit = hv.t; if (n.t < dt * 1.5 && vehFrom(S, n.x, n.y, n.z, dx, dy, dz, sh && sh.veh ? sh.veh.id : -1)) tHit = 0; }
       // 航空機・降りてくる物資の箱（war/air.js）: 当たればそこで爆発（機体には弾頭の傷を直接）
       if (S.air && S.air.length) { const ha = rayAir(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06); if (ha && (tHit < 0 || ha.t < tHit)) { tHit = ha.t; n._air = ha; } else n._air = null; }
       if (S.drops && S.drops.length) { const hd = rayDrops(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06); if (hd && (tHit < 0 || hd.t < tHit)) { tHit = hd.t; n._air = null; n._drop = hd.q; } }
       if (n._air && tHit >= 0 && tHit <= L + 0.06 && n._air.t === tHit) damageAir(S, n._air.p, AIR_ROCKET, n._air.part, n.by, ev, n.x + dx * tHit, n.y + dy * tHit, n.z + dz * tHit);
       if (n._drop && tHit >= 0 && tHit <= L + 0.06) { damageDrop(S, w, n._drop, 650, n.by, ev); n._drop = null; }
+      for (const [t, a] of thru) if (tHit < 0 || t < tHit) blockedHit(S, a, S.byId[n.by], ev);
       if (tHit >= 0 && tHit <= L + 0.06) { const t = Math.max(0, tHit - 0.05); n.x += dx * t; n.y += dy * t; n.z += dz * t; n.t = n.fuse; }
       else { n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt; }
       if (n.t >= n.fuse) { detonate(S, w, n, ev); S.nades.splice(i, 1); }
@@ -134,9 +139,9 @@ export function stepNades(S, w, dt, ev) {
         const hits = raycast(w, n.x, n.y, n.z, dx, dy, dz, L + 0.06, S.doors, _rc);
         let h = null;
         for (const x of hits) { const m = MATS[x.mat]; if (x.mat === M.GLASSBROKEN) continue; if (x.mat === M.GLASS) { breakGlass(S, w, x, ev); continue; } h = x; break; }
-        // 乗り物の車体にも当たる（前は投げ物が車をすり抜けていた）。投げた人の乗っている車は素通り
+        // 乗り物の車体にも当たる（前は投げ物が車をすり抜けていた）。投げた人の乗っている車は素通り。車に体を付けて投げると、出る所が車体の中なので、そこで跳ね返る
         let hv = null;
-        if (S.veh && S.veh.length) { const th = S.byId[n.by], q = rayVeh(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06, th && th.veh ? th.veh.id : -1); if (q && (!h || q.t < h.t0)) { hv = q; h = { t0: q.t, nx: q.nx, ny: q.ny, nz: q.nz, veh: q.v }; } }
+        if (S.veh && S.veh.length) { const th = S.byId[n.by], own = th && th.veh ? th.veh.id : -1, iv = n.t < dt * 1.5 ? vehFrom(S, n.x, n.y, n.z, dx, dy, dz, own) : null, q = iv ? { t: 0, v: iv, nx: -dx, ny: -dy, nz: -dz } : rayVeh(S, n.x, n.y, n.z, dx, dy, dz, L + 0.06, own); if (q && (!h || q.t < h.t0)) { hv = q; h = { t0: q.t, nx: q.nx, ny: q.ny, nz: q.nz, veh: q.v }; } }
         if (h) {
           const t = Math.max(0, h.t0 - 0.06);
           n.x += dx * t; n.y += dy * t; n.z += dz * t;
