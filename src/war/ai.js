@@ -20,11 +20,12 @@ import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET } from '../engine/nades.js';
+import { waterHere } from '../engine/swim.js';
 import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
-import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf } from './vehicles.js';
+import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo } from './vehicles.js';
 import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
@@ -60,7 +61,7 @@ export function goalOf(S, a) {
 const ROLE = (i, n) => n >= 3 && i === n - 1 ? 'raid' : n >= 5 && i === n - 2 ? 'guard' : n >= 7 && i === n - 3 ? 'raid' : 'front';
 export function command(S, w) {
   const m = S.m;
-  if (m.mode === 'tdm') return commandTdm(S);
+  if (m.mode === 'tdm') return commandTdm(S, w);
   m.sqGoal = m.sqGoal || {}; m.sqT = m.sqT || {}; m.sqRole = m.sqRole || {};
   const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
   for (let t = 0; t < 2; t++) {
@@ -118,7 +119,8 @@ export function command(S, w) {
           if ((mx + px - frontC.x) ** 2 + (mz + pz - frontC.z) ** 2 < (mx - px - frontC.x) ** 2 + (mz - pz - frontC.z) ** 2) { px = -px; pz = -pz; }
           const off = Math.min(90, Math.max(40, L * 0.35)), R = m.rect;
           const [x, z] = outOfBase(S, t, Math.max(R[0] + 15, Math.min(R[2] - 15, mx + px * off)), Math.max(R[1] + 15, Math.min(R[3] - 15, mz + pz * off)));
-          m.sqGoal[key] = { id: 'wp' + key + ':' + tg.id, x, z, r: 14, via: tg.id, until: S.t + SEC(S, 90) };
+          const [lx, lz] = onLand(S, w, x, z, t);
+          m.sqGoal[key] = { id: 'wp' + key + ':' + tg.id, x: lx, z: lz, r: 14, via: tg.id, until: S.t + SEC(S, 90) };
           continue;
         }
       }
@@ -135,8 +137,49 @@ export function outOfBase(S, team, x, z) {
   for (let k = 0; k <= 12; k++) { const a = a0 + turn * k * Math.PI / 12, X = h[0] + Math.sin(a) * R, Z = h[1] + Math.cos(a) * R; if (X > r[0] + 10 && X < r[2] - 10 && Z > r[1] + 10 && Z < r[3] - 10) return [X, Z]; }
   return [h[0] + Math.sin(home) * R, h[1] + Math.cos(home) * R];
 }
+// ---- 水（12-25 17:19）: 水の中では撃てず、手も使えない（人と同じ）。ボットは、待つ所・隠れる所を水の中に選ばず、泳いでいる間は止まらない
+const WADE = 0.5; // この深さまでは、しゃがんでも撃てる（人は 0.55m より深いとしゃがめない: move.js）
+const deepAt = (w, x, z) => { const q = waterHere(w, x, z); return !!q && q.d > WADE; };
+// (x, z) が水の中なら、いちばん近い岸の点（戦場の中で、敵の本陣でない所。80m までになければそのまま）
+function onLand(S, w, x, z, team) {
+  if (!deepAt(w, x, z)) return [x, z];
+  const r = S.m.rect;
+  for (let d = 4; d <= 80; d += 4) for (let k = 0; k < 16; k++) { const X = x + Math.sin(k * Math.PI / 8) * d, Z = z + Math.cos(k * Math.PI / 8) * d; if (X > r[0] + 8 && X < r[2] - 8 && Z > r[1] + 8 && Z < r[3] - 8 && !deepAt(w, X, Z) && !foeBase(S, team, X, Z, 25)) return [X, Z]; }
+  return [x, z];
+}
+// いちばん近い岸（16 の向き。同じくらいなら、敵 foe に近づかない方）。70m までになければ null
+function shoreOf(S, w, a, foe) {
+  const r = S.m.rect, d0 = foe ? Math.hypot(foe.x - a.x, foe.z - a.z) : 0; let best = null, bs = 1e9;
+  for (let k = 0; k < 16; k++) {
+    const ux = Math.sin(k * Math.PI / 8), uz = Math.cos(k * Math.PI / 8);
+    for (let d = 1.5; d <= 70 && d < bs; d += 1.5) {
+      const x = a.x + ux * d, z = a.z + uz * d; if (deepAt(w, x, z)) continue;
+      const s = d + (foe ? 0.5 * Math.max(0, d0 - Math.hypot(foe.x - x, foe.z - z)) : 0);
+      if (s < bs && x > r[0] + 4 && x < r[2] - 4 && z > r[1] + 4 && z < r[3] - 4 && !foeBase(S, a.team, x, z, 4)) { bs = s; best = { x: x + ux * 1.5, z: z + uz * 1.5 }; }
+      break;
+    }
+  }
+  return best;
+}
+// 水の中の動き。敵が見える・撃たれた（4 秒）: いちばん近い岸へ泳ぎ、足がついたら撃ちながら上がる。前は、撃てないのに泳ぐのをやめて、敵の方を向いて止まっていた
+//  1: この入力で決まり・2: 泳いでいて、敵は見えない（向かう先へ泳ぎ続ける）・0: 水の中でない
+function inWater(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax, stop = false) {
+  const ai = a.ai; if (!a.swim && !ai.shore) return 0;
+  const q = waterHere(w, a.x, a.z); if (!q || q.d <= WADE) { ai.shore = null; return 0; }
+  const hot = tgt || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < SEC(S, 4));
+  if (a.swim) { ai.cov = null; ai.peek = null; ai.bound = null; if (!hot && !stop) { ai.shore = null; return 2; } }
+  if (!ai.shore || S.t > ai.shore.until) { const p = shoreOf(S, w, a, tgt || ai.threat); ai.shore = p ? { ...p, until: S.t + SEC(S, 6) } : null; }
+  if (!ai.shore) return a.swim ? 2 : 0;
+  if (a.swim) moveToPoint(S, w, a, inp, [ai.shore.x, ai.shore.z], ctx, sk, dt, { sprint: true, face: true });
+  else {
+    if (tgt) fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax); else inp.yaw = turnToward(a.yaw, yawTo(ai.shore.x - a.x, ai.shore.z - a.z), sk.turn * Math.PI / 180 * dt);
+    steerToward(a, inp, ai.shore.x, ai.shore.z, 1);
+  }
+  inp.stance = 0;
+  return 1;
+}
 // TDM: 組ごとに、いちばん近い敵のあたり（少しずらす）へ。着いたか 10 秒で選び直す
-function commandTdm(S) {
+function commandTdm(S, w) {
   const m = S.m, R = m.rect;
   const groups = new Map();
   for (const a of S.actors) if (a.team >= 0 && a.team < 2 && a.squad != null && a.alive && !a.down) { const k = goalKey(S, a); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(a); }
@@ -152,6 +195,7 @@ function commandTdm(S) {
     let x = best ? best.x + (hrand(S.seed, n, 91) - 0.5) * 40 : R[0] + (R[2] - R[0]) * hrand(S.seed, n, 92);
     let z = best ? best.z + (hrand(S.seed, n, 93) - 0.5) * 40 : R[1] + (R[3] - R[1]) * hrand(S.seed, n, 94);
     x = Math.max(R[0] + 8, Math.min(R[2] - 8, x)); z = Math.max(R[1] + 8, Math.min(R[3] - 8, z));
+    [x, z] = onLand(S, w, x, z, t);
     m.sqGoal[key] = { id: 'pt' + S.t + key, x, z, r: 12, until: S.t + 600 };
   }
 }
@@ -379,8 +423,12 @@ function think(S, w, a, dt, ctx) {
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
   } else if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
 
+  // ---- 水の中: 止まらない
+  const wet = inWater(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax);
+  if (wet === 1) return inp;
   // ---- 撃ち合い
-  if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax)) return inp; }
+  if (wet) { /* 泳いでいる: 撃てないので、向かう先へ泳ぎ続ける */ }
+  else if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax)) return inp; }
   else if (ai.tgtPos && S.t - (ai.seenT ?? -1e9) < SEC(S, ai.clearing != null ? 22 : 9) && ai.tgtId != null) { if (lost(S, w, a, inp, ctx, sk, dt)) return inp; }
   else if (ai.look && S.t - ai.lookT < SEC(S, 1.5)) { const e = eyeAI(S, a); inp.yaw = turnToward(a.yaw, yawTo(ai.look[0] - e[0], ai.look[2] - e[2]), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; ai.lookLock = true; }
 
@@ -388,6 +436,7 @@ function think(S, w, a, dt, ctx) {
   if (!tgt && boardThink(S, w, a, inp, ctx, sk, dt)) return inp;
   // ---- 目標の拠点へ（または拠点で守る）。音の方へ振り向いている間は、向きを変えずに歩く（振り向きを道の向きで消さない）
   objective(S, w, a, inp, ctx, sk, dt);
+  if (wet && !(Math.hypot(inp.mx, inp.mz) > 0.3)) inWater(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax, true); // 行き先で止まる所だった: 岸へ
   ai.lookLock = false;
   return inp;
 }
@@ -402,11 +451,11 @@ function boardThink(S, w, a, inp, ctx, sk, dt) {
   if (!S.veh || !S.veh.length || S.t - (ai.vehOutT ?? -1e9) < SEC(S, 20)) return false;
   if (ai.board == null || (S.t + a.id) % 30 === 0) {
     ai.board = null; ai.wheel = false;
-    const g = goalOf(S, a);
+    const g = goalOf(S, a), hy = Math.max(a.y, heightAt(w, a.x, a.z)); // 自分のいる所の高さ
     let best = null, bd = Infinity, wheel = false;
     for (const v of S.veh) {
       if (v.dead || Math.abs(v.spd) > 2) continue;
-      const far = Math.hypot(v.x - a.x, v.z - a.z); if (far > 45) continue;
+      const far = Math.hypot(v.x - a.x, v.z - a.z); if (far > 45 || Math.abs(v.y - hy) > 1.5 + far * 0.15) continue; // 橋の上の車へ、下から乗ろうとしない（真下で押し続けて止まっていた）
       if (v.seats[0] == null) {
         const d = far + 5; if (far < 25 && d < bd && canTake(S, a, v, g)) { bd = d; best = v; wheel = true; }
         continue;
@@ -457,7 +506,7 @@ function crewFree(v) {
 // 乗っている人が見ている敵のうち、いちばん近い人までの距離。撃つ人が人（プレイヤー）なら、味方が 3 秒以内に見た敵
 function crewFoe(S, v) {
   let b = null;
-  for (const q of v.seats) { const c = q != null ? S.byId[q] : null; if (!c || !c.ai || c.ai.tgt == null || S.t - (c.ai.seenT ?? -1e9) > SEC(S, 1.5)) continue; const e = S.byId[c.ai.tgt]; if (!e || !e.alive || e.down) continue; const d = Math.hypot(e.x - v.x, e.z - v.z); if (!b || d < b.d) b = { d }; }
+  for (const q of v.seats) { const c = q != null ? S.byId[q] : null; if (!c || !c.ai || c.ai.tgt == null || S.t - (c.ai.seenT ?? -1e9) > SEC(S, 1.5) || S.t - (c.ai.blkT ?? -1e9) < SEC(S, 1)) continue; const e = S.byId[c.ai.tgt]; if (!e || !e.alive || e.down) continue; const d = Math.hypot(e.x - v.x, e.z - v.z); if (!b || d < b.d) b = { d }; }
   if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
   return b;
 }
@@ -475,8 +524,8 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   const crewS = (V.tank && (s.gun || s.cmdr)) || (bot && fgt && (s.gun || s.drive));
   if (v.hp < v.hp0 * 0.25) return out();
   if (!drv && ai.vehStill > 1.5) {
-    // 運転する人がいない: いちばん前の席のボットが運転席へ（撃つ人は、敵が見えている間は撃つ）
-    const seen = ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 4), first = v.seats.find(q => q != null && S.byId[q] && S.byId[q].ai) === a.id;
+    // 運転する人がいない: いちばん前の席のボットが運転席へ（撃つ人は、敵が見えている間は撃つ。砲口がふさがっていて撃てない間は、運転席へ移って車を進める）
+    const seen = ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 4) && S.t - (ai.blkT ?? -1e9) >= SEC(S, 1), first = v.seats.find(q => q != null && S.byId[q] && S.byId[q].ai) === a.id;
     const drive = S.t - (v.hdr ?? -1e9) > SEC(S, 60) && v.hp > v.hp0 * 0.35 && !((v.noB || 0) > S.t) && !(v.trk != null && v.trk > S.t) && g && (fgt || dGoal > 120);
     if (!drive) return out();
     // 砲手の席へ移ってからの 4 秒は、敵をさがす。運転席へ戻ったら、5 秒は進む（行ったり来たりしない）
@@ -504,6 +553,8 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
     if ((v.gunMode || 'ap') !== want && S.t - (ai.ammoT ?? -1e9) >= SEC(S, 0.6)) { pushAct(inp, { a: 'vehAmmo' }); ai.ammoT = S.t; }
   }
   const err = aimAtTgt(S, a, inp, visible ? tgt : null, sk, dt, visible);
+  // 砲口の前がふさがっている（壁のすぐ横に止まった・味方の車が並んでいる）: 撃たない。運転する人は、撃てる所まで車を進める（crewFoe）
+  if ((s.gun || cmg) && visible && gunBlocked(S, w, v, cmg, tgt.veh ? tgt.veh.id : -1)) { ai.blkT = S.t; return inp; }
   if (visible && S.t >= (ai.reactAt || 0) && d < (s.gun || cmg ? 350 : 220)) trigger(S, a, inp, s.gun || cmg ? { ...sk, burst: [4, 9] } : sk, err < (d > 60 ? 0.025 : 0.07));
   return inp;
 }
@@ -593,25 +644,31 @@ function bringAmmo(S, a, ctx) {
 // ---- 工兵のボット: 近く（35m）の止まっている味方の車が傷んでいる（7 割より下・足回りが壊れた）時、そばへ行って修理ツールで直す（12-11 03:30）
 //  車の横（車体の箱から 0.8m の所）へ歩き、車の胸の高さを向いて引き金を押し続ける。直りきったら（か、敵が見えたら）銃へ戻す
 const _rl = [0, 0, 0], _rw = [0, 0, 0];
-function toRepair(S, w, a, inp, ctx, sk, dt) {
-  const ai = a.ai;
-  if (a.warCls !== 'engineer' || !a.inv.gear.some(g => g.id === 'repair')) return false;
-  const need = (v) => v && !v.dead && v.team === a.team && Math.abs(v.spd) < 0.5 && !v.seats.some(id => id != null && S.byId[id] && S.byId[id].team !== a.team) && (v.hp < v.hp0 * (ai.repV === v.id ? 0.995 : 0.7) || (v.trk != null && v.trk > S.t));
-  let v = ai.repV != null ? vehById(S, ai.repV) : null;
-  if (!need(v)) {
-    v = null;
-    if (S.t % SEC(S, 1) === a.id % SEC(S, 1)) { let bd = 35; for (const q of S.veh || []) { if (!need(q)) continue; const d = Math.hypot(q.x - a.x, q.z - a.z); if (d < bd && Math.abs(q.y - a.y) < 4) { bd = d; v = q; } } }
-    if (!v) { if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; }
-  }
-  ai.repV = v.id;
-  // 車の横の立つ所: 自分のいる側の、車体の箱の外 0.8m
+// 車の横の立つ所: 自分のいる側の、車体の箱の外 0.8m（_rw へ）
+function repairSpot(v, a) {
   const D = VEH[v.type]; toLocal(v, a.x, a.y, a.z, _rl);
   const hx = D.W / 2 + 0.8, hz = D.L / 2 + 0.8;
   let lx = Math.max(-hx, Math.min(hx, _rl[0])), lz = Math.max(-hz, Math.min(hz, _rl[2]));
   if (Math.abs(lx) < hx && Math.abs(lz) < hz) { if (hx - Math.abs(lx) < hz - Math.abs(lz)) lx = Math.sign(lx || 1) * hx; else lz = Math.sign(lz || 1) * hz; }
-  vehToWorld(v, lx, 0, lz, _rw);
+  vehToWorld(v, lx, 0, lz, _rw); return _rw;
+}
+function toRepair(S, w, a, inp, ctx, sk, dt) {
+  const ai = a.ai;
+  if (a.warCls !== 'engineer' || !a.inv.gear.some(g => g.id === 'repair')) return false;
+  // 立つ所が水の中の車（橋の上の車は除く）は選ばない。着いても手が使えない・高さが違う（橋の上と下）車は、あきらめて 30 秒は選ばない（12-25。前は、出せない修理ツールを出そうとして、川の中で止まった）
+  const wet = (v) => { const p = repairSpot(v, a), q = waterHere(w, p[0], p[2]); return !!q && q.d > WADE && v.y < q.wl + 0.5; };
+  const need = (v) => v && !v.dead && v.team === a.team && !(v.id === ai.repNo && S.t < ai.repNoT) && Math.abs(v.spd) < 0.5 && !v.seats.some(id => id != null && S.byId[id] && S.byId[id].team !== a.team) && (v.hp < v.hp0 * (ai.repV === v.id ? 0.995 : 0.7) || (v.trk != null && v.trk > S.t));
+  let v = ai.repV != null ? vehById(S, ai.repV) : null;
+  if (!need(v)) {
+    v = null;
+    if (S.t % SEC(S, 1) === a.id % SEC(S, 1)) { let bd = 35; for (const q of S.veh || []) { if (!need(q)) continue; const d = Math.hypot(q.x - a.x, q.z - a.z); if (d < bd && Math.abs(q.y - a.y) < 4 && !wet(q)) { bd = d; v = q; } } }
+    if (!v) { if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; }
+  }
+  ai.repV = v.id;
+  const D = VEH[v.type]; repairSpot(v, a);
   const d = Math.hypot(_rw[0] - a.x, _rw[2] - a.z);
   if (d > 0.7) { moveToPoint(S, w, a, inp, [_rw[0], _rw[2], v.y], ctx, sk, dt, { sprint: d > 10, face: true }); return true; }
+  if (a.swim || Math.abs(v.y - a.y) > 2.5) { ai.repNo = v.id; ai.repNoT = S.t + SEC(S, 30); ai.repV = null; if (a.ws.slot === 2 && a.ws.gear === 'repair') { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; }
   // 着いた: 車の真ん中（胸の高さ）を向いて、修理ツールを持って押し続ける
   inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 0;
   const eye = eyeAI(S, a), want = yawTo(v.x - a.x, v.z - a.z);
@@ -658,7 +715,7 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
     if (ai.smokePlan && smokeGo(S, a, inp, dt)) return true;
   }
   // 工兵の RPG
-  if (rpgAt(S, a, inp, tgt, d, visible && ready, sk, dt)) return true;
+  if (rpgAt(S, w, a, inp, tgt, d, visible && ready, sk, dt)) return true;
   // 撃つ・のぞく（戦車・装甲車の中の人へは、銃では撃たない）
   let canShoot = visible && ready && !(tgt.veh && hardVeh(S, tgt));
   if (inCover) {
@@ -709,7 +766,19 @@ const hardVeh = (S, b) => { const v = vehById(S, b.veh.id), s = v && seatOf(S, b
 // ---- 工兵の RPG（11-20）: 15〜150m の見えている敵が、しゃがむ・伏せる・身を出している（物陰）か、5m 以内に2人以上固まっている、
 //  または 3 割の運で、構えて撃つ（考えるのは 4 秒ごと、撃ったら 20〜35 秒は使わない）。味方が敵の 7m 以内にいれば撃たない。
 //  ロケットは遅く落ちるので、体のまん中を狙い、落ちる分だけ上へ。撃ったら銃へ戻す。true: この入力で決まり
-function rpgAt(S, a, inp, tgt, d, canShoot, sk, dt) {
+//  目の前（爆風が自分に届く ROCKET.r まで）に車・壁・木・地面・人がある間は撃たない（12-25）: ボットは車を透かして敵を見つけるので、撃つ前に確かめる。
+//   ロケットは、体を付けた車（0.1.148）も壁（0.1.149）も抜けない。確かめないと、味方の車のすぐ後ろから撃って自爆する
+function rocketBlocked(S, w, a, yaw, pitch) {
+  const e = eyeAI(S, a), R = ROCKET.r, sx = Math.sin(yaw), cx = Math.cos(yaw);
+  for (const k of [0, -0.01]) { const c = Math.cos(pitch + k); if (clearTo(S, w, e[0], e[1] - 0.02, e[2], sx * c, Math.sin(pitch + k), cx * c, R) < R) return true; }
+  for (const b of S.actors) {
+    if (b === a || !b.alive || b.veh || b.isDrone) continue;
+    const ox = b.x - e[0], oz = b.z - e[2], k = ox * sx + oz * cx, y = e[1] + Math.tan(pitch) * k;
+    if (k > 0 && k < R && Math.abs(ox * cx - oz * sx) < 0.6 && y > b.y - 0.1 && y < b.y + (b.down || b.st > 1.5 ? 0.7 : b.st > 0.5 ? 1.4 : 1.95)) return true;
+  }
+  return false;
+}
+function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
   const ai = a.ai, rp = a.inv && a.inv.rpg;
   if (!rp) return false;
   if (!(ai.rpgUntil && S.t < ai.rpgUntil)) {
@@ -722,6 +791,7 @@ function rpgAt(S, a, inp, tgt, d, canShoot, sk, dt) {
     }
     const covered = tgt.st > 0.5 || Math.abs(tgt.lean || 0) > 0.3;
     if (ally || !(tgt.veh || crowd >= 2 || covered || hrand(a.id, S.t, 61) < 0.3)) return false;
+    if (rocketBlocked(S, w, a, yawTo(tgt.x - a.x, tgt.z - a.z), Math.atan2(tgt.y + 1 - eyeAI(S, a)[1], d))) return false;
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
@@ -734,7 +804,11 @@ function rpgAt(S, a, inp, tgt, d, canShoot, sk, dt) {
   inp.pitch += Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
   if (tgt.veh) inp.yaw += Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d); // 走る車の先を狙う（弾の分は aimAtTgt が足している）
   inp.ads = true;
-  if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) { inp.fire = !ai.rpgPress; ai.rpgPress = !ai.rpgPress; if (inp.fire) ai.rpgShot = true; }
+  if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) {
+    // 構えている間に、前がふさがった: 撃たずに銃へ戻す
+    if (!ai.rpgPress && rocketBlocked(S, w, a, inp.yaw, inp.pitch)) { ai.rpgUntil = 0; ai.rpgT = S.t + SEC(S, 4); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
+    inp.fire = !ai.rpgPress; ai.rpgPress = !ai.rpgPress; if (inp.fire) ai.rpgShot = true;
+  }
   else ai.rpgPress = false;
   return true;
 }
@@ -820,7 +894,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
           else if (r < pi2) wn = insideSpot(S, w, a, ctx, goalF, bl);
         }
         const c = wn || findCover(S, w, a, ctx, tz0.x, tz0.z, { R: goalF.r * 0.9, center: [goalF.x, goalF.z], pref: 0, spread: 4 });
-        const sp = c ? [c.x, c.z] : spotIn(S, a, goalF);
+        const sp = c ? [c.x, c.z] : spotIn(S, w, a, goalF);
         if (wn) S.m.claim.set(wn.key, { id: a.id, until: S.t + SEC(S, 40) }); else if (c) claimCell(S, a, c.k, SEC(S, 40));
         // 建物の中は着くまでが長い（階段・遠回り）ので、歩く時間の分だけ長く守る
         const trip = wn ? Math.hypot(wn.x - a.x, wn.z - a.z) / 2.5 + Math.abs(wn.y - a.y) * 1.5 + 6 : 0;
@@ -835,7 +909,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       // 建物の中の場所に着いた: そこから 20 秒は守る
       if (ind && !ai.hold.at) { ai.hold.at = S.t; ai.hold.until = Math.max(ai.hold.until, S.t + SEC(S, 20)); }
       // 着いた: 敵の来る方へクレイモア・対人地雷を1つ置く（守る場所ごとに1回。敵が近い時は置かない。窓ではしない）
-      if (!ind && !threat && !ai.tgt && ai.mineAt !== ai.hold.until && placeMineAt(S, a, inp, ai.hold.lx, ai.hold.lz, sk, dt)) return;
+      if (!ind && !a.swim && !threat && !ai.tgt && ai.mineAt !== ai.hold.until && placeMineAt(S, a, inp, ai.hold.lx, ai.hold.lz, sk, dt)) return;
       // 着いた: 敵の来る方を見張る（しゃがむ・ときどき向きを少し変える）
       if (!ai.watchT || S.t > ai.watchT) { ai.watchT = S.t + SEC(S, 2.5 + 3 * hrand(a.id, S.t, 15)); ai.watchOff = (hrand(a.id, S.t, 16) - 0.5) * 1.4; }
       const lx = threat ? threat.x : ai.hold.lx, lz = threat ? threat.z : ai.hold.lz;
@@ -863,12 +937,12 @@ function objective(S, w, a, inp, ctx, sk, dt) {
     if (!via && dg > 40 && hrand(S.seed + a.id, pair, 84) < 0.3) via = bldVia(S, w, a, ctx, a.x + (goalF.x - a.x) * 0.5, a.z + (goalF.z - a.z) * 0.5, pair);
     ai.lane = { f: goalF.id, via };
   }
-  let to = ai.lane.via || spotIn(S, a, goalF);
+  let to = ai.lane.via || spotIn(S, w, a, goalF);
   //  建物の中の中継点（高さつき）は、そこまで行ってから次へ
   const viaIn = ai.lane.via && ai.lane.via.length > 2;
-  if (ai.lane.via && (viaIn ? Math.hypot(ai.lane.via[0] - a.x, ai.lane.via[1] - a.z) < 1.2 && Math.abs(ai.lane.via[2] - a.y) < 1.2 : Math.hypot(ai.lane.via[0] - a.x, ai.lane.via[1] - a.z) < 12 || Math.hypot(goalF.x - a.x, goalF.z - a.z) < Math.hypot(goalF.x - ai.lane.via[0], goalF.z - ai.lane.via[1]))) { ai.lane.via = null; to = spotIn(S, a, goalF); }
+  if (ai.lane.via && (viaIn ? Math.hypot(ai.lane.via[0] - a.x, ai.lane.via[1] - a.z) < 1.2 && Math.abs(ai.lane.via[2] - a.y) < 1.2 : Math.hypot(ai.lane.via[0] - a.x, ai.lane.via[1] - a.z) < 12 || Math.hypot(goalF.x - a.x, goalF.z - a.z) < Math.hypot(goalF.x - ai.lane.via[0], goalF.z - ai.lane.via[1]))) { ai.lane.via = null; to = spotIn(S, w, a, goalF); }
   // 敵が近い: 跳び跳びに進む（遮蔽物まで進み、2〜3秒見回してまた進む）
-  if (threat && Math.hypot(threat.x - a.x, threat.z - a.z) < 110 && !bldOf(w, a.x, a.z)) {
+  if (threat && !a.swim && Math.hypot(threat.x - a.x, threat.z - a.z) < 110 && !bldOf(w, a.x, a.z)) {
     if (ai.bound && S.t < ai.bound.until) {
       if (Math.hypot(ai.bound.x - a.x, ai.bound.z - a.z) > 1.0) { moveToPoint(S, w, a, inp, [ai.bound.x, ai.bound.z], ctx, sk, dt, { sprint: false, face: true }); return; }
       const e = eyeAI(S, a); inp.yaw = turnToward(a.yaw, yawTo(threat.x - e[0], threat.z - e[2]), sk.turn * 0.5 * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; inp.stance = 1;
@@ -882,7 +956,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       ai.bound = { x: a.x, z: a.z, until: S.t - 1 };
     }
   }
-  moveToPoint(S, w, a, inp, to, ctx, sk, dt, { sprint: dg > 30 && !threat && !a.ai.tgt, face: !a.ai.tgt });
+  moveToPoint(S, w, a, inp, to, ctx, sk, dt, { sprint: !!a.swim || (dg > 30 && !threat && !a.ai.tgt), face: !!a.swim || !a.ai.tgt });
 }
 
 // クレイモア・対人地雷を、敵の来る方（lx, lz）へ向けて足もとの前に置く。置き終えたら（か、持っていなければ）false
@@ -901,9 +975,11 @@ function placeMineAt(S, a, inp, lx, lz, sk, dt) {
 }
 
 // 拠点の中の自分の場所（ボットごとに違う向き・距離。遮蔽物が見つからないとき）
-function spotIn(S, a, f) {
+function spotIn(S, w, a, f) {
   const ang = hrand(a.id, Math.floor(S.t / SEC(S, 10)), 11) * Math.PI * 2, rr = f.r * (0.25 + 0.5 * hrand(a.id, Math.floor(S.t / SEC(S, 10)), 12));
-  return [f.x + Math.cos(ang) * rr, f.z + Math.sin(ang) * rr];
+  // 水の中なら、向きを変える（まわりが全部水なら、真ん中）
+  for (let k = 0; k < 8; k++) { const q = ang + k * Math.PI / 4, x = f.x + Math.cos(q) * rr, z = f.z + Math.sin(q) * rr; if (!deepAt(w, x, z)) return [x, z]; }
+  return [f.x, f.z];
 }
 
 // ---- 遮蔽物を探す: まわりのマスを点数で比べる（敵の向きの遮蔽物・近さ・ちょうどよい距離・仲間から離れる・取られていない）
@@ -936,9 +1012,11 @@ function findCover(S, w, a, ctx, tx, tz, o = {}) {
   if (!cand.length) return null;
   cand.sort((p, q) => q.s - p.s);
   // 上位3つだけ、撃てるか（低い物は立って上から・高い物は横から）を見通しで確かめる
-  const ty = heightAt(w, tx, tz) + 1.3;
-  for (let n = 0; n < Math.min(3, cand.length); n++) {
-    const c = cand[n], gy = heightAt(w, c.x, c.z);
+  const ty = heightAt(w, tx, tz) + 1.3; let first = null, tried = 0;
+  for (const c of cand) {
+    if (deepAt(w, c.x, c.z)) continue; // 水の中の物陰は選ばない（撃てない）
+    if (++tried > 3) break; first = first || c;
+    const gy = heightAt(w, c.x, c.z);
     if (c.kind === 1 || c.kind === 0) { if (wLos(w, c.x, gy + 1.55, c.z, tx, ty, tz)) return { ...c, side: 1 }; continue; }
     // 高い物: 左右へ 0.8m 身を出して見えるか
     const d = Math.hypot(tx - c.x, tz - c.z) || 1, px = -(tz - c.z) / d, pz = (tx - c.x) / d;
@@ -946,7 +1024,7 @@ function findCover(S, w, a, ctx, tx, tz, o = {}) {
     for (const sd of [1, -1]) if (wLos(w, c.x + px * sd * 0.8, gy + 1.5, c.z + pz * sd * 0.8, tx, ty, tz)) return { ...c, side: sd };
   }
   // 撃てる所がなければ、一番よい隠れ場所（撃たずに隠れる）
-  return cand[0].s > 0.3 ? { ...cand[0], side: 1 } : null;
+  return first && first.s > 0.3 ? { ...first, side: 1 } : null;
 }
 function claimCell(S, a, k, dur) { S.m.claim.set(k, { id: a.id, until: S.t + dur }); }
 
@@ -1192,7 +1270,7 @@ function smokeOK(S, a, x, z) {
 // 決めた発煙弾を投げる（持ち替え → 向く → 投げる）。投げたら自分と分隊の間をあける。3 秒で投げられなければやめる
 function smokeGo(S, a, inp, dt) {
   const ai = a.ai, P = ai.smokePlan;
-  if (!P || S.t > P.until || !a.inv.gear.some(g => g.id === 'smoke' && g.n > 0)) { ai.smokePlan = null; return false; }
+  if (!P || a.swim || S.t > P.until || !a.inv.gear.some(g => g.id === 'smoke' && g.n > 0)) { ai.smokePlan = null; return false; }
   throwAt(S, a, inp, dt, 'smoke', P.x, P.z);
   if (inp.fire) {
     const M = matchMem(S); (M.smokeWhy || (M.smokeWhy = {}))[P.r] = (M.smokeWhy[P.r] || 0) + 1;

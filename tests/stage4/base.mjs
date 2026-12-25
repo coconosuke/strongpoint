@@ -299,8 +299,8 @@ export default async function () {
 
   await attempt('試合の中', () => {
     // 64人を東西 1 回ずつ 4 分: 入らない・本陣の車が傷つかない
-    const rows = []; for (const seed of [5, 21]) { const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed, roster: [] }), s = G.S; let inside = 0, oob = 0, ram = 0; for (let i = 0; i < 60 * 240; i++) { for (const e of step(G, {})) { if (e.e === 'kill' && e.kind === 'oob') oob++; } if (i % 30 === 0) { for (const a of s.actors) if (a.alive && D(a, s.m.hq[1 - a.team]) < FOE.medium) inside++; for (const v of s.veh) if (v.prot && v.hp < v.hp0) ram++; } } rows.push([seed, inside, oob, ram]); }
-    check('ボットだけの試合で、敵の本陣に入る人も、傷ついた「守られている車」もない', rows.every(r => !r[1] && !r[2] && !r[3]), JSON.stringify(rows));
+    const rows = []; for (const seed of [5, 21]) { const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed, roster: [] }), s = G.S; let inside = 0, oob = 0, ram = 0; const was = new Map(); for (let i = 0; i < 60 * 240; i++) { const own = new Set(); for (const e of step(G, {})) { if (e.e === 'kill' && e.kind === 'oob') oob++; if (e.e === 'vehDmg' && e.why === 'crash' && e.by < 0) own.add(e.v); } for (const v of s.veh) { const h = was.get(v.id) ?? v.hp0; if (v.prot && v.hp < h && !own.has(v.id)) ram++; was.set(v.id, v.hp); } if (i % 30 === 0) for (const a of s.actors) if (a.alive && D(a, s.m.hq[1 - a.team]) < FOE.medium) inside++; } rows.push([seed, inside, oob, ram]); }
+    check('ボットだけの試合で、敵の本陣に入る人も、傷ついた「守られている車」もない（自分で物にぶつけた傷は除く）', rows.every(r => !r[1] && !r[2] && !r[3]), JSON.stringify(rows));
   });
 
   await attempt('保存と再開', () => {

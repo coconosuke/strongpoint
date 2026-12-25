@@ -4,7 +4,7 @@
 //  座標: 車の向き（+z 前・+x 左・y は車の下の地面から）。世界へは 前 = (sin yaw, cos yaw)、左 = (cos yaw, -sin yaw)（体の向きと同じ）
 //  動き: 前の車輪で曲がる（自転車の形）。加速・ブレーキ・坂・空気。曲がりの強さは横の加速度で上限（速いほど大回り）。
 //   車輪 4 つの下の地面で高さ・前後・左右の傾き。0.55m までの段差は乗り越え、それより高い物・木は壁としてぶつかる
-import { groundAt, heightAt, pushOut, PO_HITS, probeHits } from './world.js';
+import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast } from './world.js';
 import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } from './destruct.js';
 import { M } from '../engine/data/materials.js';
 import { hrand } from '../engine/rng.js';
@@ -1047,6 +1047,28 @@ export function vehFrom(S, ox, oy, oz, dx, dy, dz, skip = -1) {
   }
   return null;
 }
+// 撃つ物が出る所: 付け根（目・砲塔の軸）から向きに L m 先まで。その間に壁・地面・ほかの車（own は除く）があれば、その 5cm 手前まで。
+//  前は、口が壁の向こうへ出ていると、そこから弾が出て、撃つ側だけが壁に守られた（ロケットと、壁に突き刺した砲身。12-25 17:19）
+const _ct = {};
+export function clearTo(S, w, ox, oy, oz, dx, dy, dz, L, own = -1) {
+  if (vehFrom(S, ox, oy, oz, dx, dy, dz, own)) return 0;
+  let t = L; const v = rayVeh(S, ox, oy, oz, dx, dy, dz, L + 0.05, own); if (v) t = v.t - 0.05;
+  if (w && w.war) for (const h of raycast(w, ox, oy, oz, dx, dy, dz, L + 0.05, _ct)) { if (h.mat === M.GLASSBROKEN) continue; t = Math.min(t, h.t0 - 0.05); break; }
+  return Math.max(0, Math.min(L, t));
+}
+// 車の銃と砲の口 m を、付け根（向き d に L m 手前）から見て clearTo の所まで引く
+function pullIn(S, w, v, m, d, L) { const x = m[0] - d[0] * L, y = m[1] - d[1] * L, z = m[2] - d[2] * L, t = clearTo(S, w, x, y, z, d[0], d[1], d[2], L, v.id); if (t < L) { m[0] = x + d[0] * t; m[1] = y + d[1] * t; m[2] = z + d[2] * t; } }
+// 車の銃（cmg: 車長の銃）の前がふさがっているか: 砲口まで（爆発する弾は、その爆風が自分の車に届く所まで）に、壁・木・地面・ほかの車があるか。tv: 狙っている車の番号（これは数えない）
+//  ボットはこの間、撃たない（人は、照準の前に壁が見える）。前は弾が壁の向こうから出たので、ふさがったまま撃てていた（12-25）
+const _gb = [0, 0, 0], _gc = [0, 0, 0];
+export function gunBlocked(S, w, v, cmg = false, tv = -1) {
+  const D = VEH[v.type], T = D.turret, MG = MAIN[T.gun], mode = cmg || !MG ? null : v.gunMode || 'ap', sh = cmg ? null : MG ? MG[mode] && MG[mode].shell : MOUNTS[T.gun] && MOUNTS[T.gun].shell, P = sh && SHELL[sh], len = cmg ? D.cmg.len : T.len;
+  if (cmg) cmgMuzzle(v, _gb, _gc); else turretMuzzle(v, _gb, _gc);
+  const L = len + (P && !P.kinetic ? (P.vr || P.r) + 0.5 : 0.3), x = _gb[0] - _gc[0] * len, y = _gb[1] - _gc[1] * len, z = _gb[2] - _gc[2] * len;
+  if (rayVeh(S, x, y, z, _gc[0], _gc[1], _gc[2], L, v.id, tv)) return true;
+  if (w && w.war) for (const h of raycast(w, x, y, z, _gc[0], _gc[1], _gc[2], L, _ct)) if (h.mat !== M.GLASS && h.mat !== M.GLASSBROKEN) return true;
+  return false;
+}
 export function rayVeh(S, ox, oy, oz, dx, dy, dz, maxT, skip = -1, skip2 = -1) {
   if (!S.veh || !S.veh.length) return null;
   let best = null;
@@ -1271,7 +1293,7 @@ export function stepMount(S, w, a, v, inp, dt, ev) {
   v.tPitch = (v.tPitch || 0) + clamp(wp - (v.tPitch || 0), -T.rate * dt, T.rate * dt);
   a.yaw = v.yaw + v.tYaw; a.pitch = v.tPitch;
   const g = v.gun || (v.gun = { heat: 0, lock: false, cd: 0, n: 0 });
-  if (mode && mode !== 'mg') { mainGun(S, a, v, T, MAIN[T.gun], mode, inp, dt, ev); coolOnly(g, MOUNTS[T.coax], dt, a, v, ev); return; }
+  if (mode && mode !== 'mg') { mainGun(S, w, a, v, T, MAIN[T.gun], mode, inp, dt, ev); coolOnly(g, MOUNTS[T.coax], dt, a, v, ev); return; }
   g.heat = Math.max(0, g.heat - (g.lock ? M.cool * 1.6 : M.cool) * dt);
   if (g.lock && g.heat < 0.35) { g.lock = false; ev.push({ e: 'mountCool', id: a.id, v: v.id }); }
   if (g.cd > 0) g.cd -= dt;
@@ -1279,7 +1301,7 @@ export function stepMount(S, w, a, v, inp, dt, ev) {
   while (g.cd <= 0) {
     g.cd += 60 / M.rpm; g.n++;
     g.heat += M.heat;
-    turretMuzzle(v, _mz, _md);
+    turretMuzzle(v, _mz, _md); pullIn(S, w, v, _mz, _md, T.len);
     // ばらつき（車が速いほど広い）
     const sp = (M.spread + Math.min(1.2, Math.abs(v.spd) * 0.05)) * Math.PI / 180;
     const ry = (hrand(a.id, S.t, 501 + g.n) - 0.5) * 2 * sp, rp = (hrand(a.id, S.t, 777 + g.n) - 0.5) * 2 * sp;
@@ -1319,7 +1341,7 @@ export function stepCmg(S, w, a, v, inp, dt, ev) {
   while (g.cd <= 0) {
     g.cd += 60 / M.rpm; g.n++;
     g.heat += M.heat;
-    cmgMuzzle(v, _cz, _cd);
+    cmgMuzzle(v, _cz, _cd); pullIn(S, w, v, _cz, _cd, C.len);
     const sp = (M.spread + Math.min(1.2, Math.abs(v.spd) * 0.05)) * Math.PI / 180;
     const ry = (hrand(a.id, S.t, 1501 + g.n) - 0.5) * 2 * sp, rp = (hrand(a.id, S.t, 1777 + g.n) - 0.5) * 2 * sp;
     const yy = v.yaw + v.cYaw + ry, pp = v.cPitch + rp;
@@ -1356,7 +1378,7 @@ function coolOnly(g, M, dt, a, v, ev) {
 }
 // 戦車の主砲: 1 発撃つと込め直し（reload 秒）。弾の種類を替えると込め直し
 const _gm = [0, 0, 0], _gd = [0, 0, 0];
-function mainGun(S, a, v, T, MG, mode, inp, dt, ev) {
+function mainGun(S, w, a, v, T, MG, mode, inp, dt, ev) {
   const g = v.gun;
   // 弾を替えると込め直し（最初は込めてある）
   if (g.mainMode !== mode) { if (g.mainMode != null) g.rl = Math.max(g.rl || 0, MG.reload); g.mainMode = mode; }
@@ -1364,7 +1386,7 @@ function mainGun(S, a, v, T, MG, mode, inp, dt, ev) {
   if (!(inp && inp.fire) || g.rl > 0 || g.trigWas) { g.trigWas = !!(inp && inp.fire); return; }
   g.trigWas = true; g.rl = MG.reload; g.n++;
   const P = MG[mode];
-  turretMuzzle(v, _gm, _gd);
+  turretMuzzle(v, _gm, _gd); pullIn(S, w, v, _gm, _gd, T.len);
   S.bullets.push({ x: _gm[0], y: _gm[1], z: _gm[2], vx: _gd[0] * P.vel, vy: _gd[1] * P.vel, vz: _gd[2] * P.vel, pen: 9000, pen0: 9000, k: 1, owner: a.id, team: a.team, wid: T.gun, cal: '50bmg', am: 'ap', t: 0, dist: 0, pellet: false, tr: true, lag: 0, skip: a.id, less: false, shell: P.shell });
   ev.push({ e: 'shot', id: a.id, wid: T.gun, mount: v.id, main: true, x: _gm[0], y: _gm[1], z: _gm[2], dx: _gd[0], dy: _gd[1], dz: _gd[2], n: g.n });
 }

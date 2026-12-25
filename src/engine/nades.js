@@ -16,7 +16,7 @@ import { blastBuilt } from '../war/callin.js';
 import { heightAt as warH } from '../war/world.js';
 import { rayAir, rayDrops, damageAir, damageDrop, blastAir, AIR_ROCKET, BOMB } from '../war/air.js';
 import { blastMines, MINE, TRIG } from './mines.js';
-import { rayVeh, vehFrom, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
+import { rayVeh, vehFrom, clearTo, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
 import { guarded, blockedHit, keepOut, passThru } from '../war/base.js';
 
 const _rc = { out: [], seenProp: new Set(), seenDoor: new Set() };
@@ -62,13 +62,14 @@ export function launchNade(S, a, type, ev) {
 //  200m で約 2.5m 下がる）。腰だめは 1.2°・構えると 0.3° ばらつく。人か物に当たると爆発（HEAT: 半径 7m、近いほど強い。3m までは倒れる）。
 //  撃った人には 0.3 秒は当たらない。5 秒（約 900m）で自爆。数値は推測（資料は「HEAT は人も建物も倒す」「200m より遠いと当てにくい」）
 export const ROCKET = { v0: 120, v1: 190, acc: 0.4, g: 0.45, hip: 1.2, ads: 0.3, life: 5, r: 7, dmg: 420, fall: 1.8, arm: 0.3 };
-export function launchRocket(S, a, ev) {
+export function launchRocket(S, a, ev, w = null) {
   const eye = eyeOf(S, a);
   const sp = (a.ads > 0.8 ? ROCKET.ads : ROCKET.hip) * Math.PI / 180, k = (S.rocketN = (S.rocketN || 0) + 1);
   const yaw = a.yaw + (hrand(a.id, k, 1) - 0.5) * 2 * sp, pitch = a.pitch + (hrand(a.id, k, 2) - 0.5) * 2 * sp;
   const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-  // 照準の線の上から出る（筒は目の右下にあるが、狙った所へまっすぐ行くように）。目の 0.9m 先から。その間に車があれば、車の手前から（前は、車のすぐ後ろで撃つと車を抜けた）
-  const own = a.veh ? a.veh.id : -1, hv = S.veh && S.veh.length ? rayVeh(S, eye[0], eye[1], eye[2], dx, dy, dz, 0.95, own) : null, t0 = vehFrom(S, eye[0], eye[1], eye[2], dx, dy, dz, own) ? 0 : hv ? Math.max(0, Math.min(0.9, hv.t - 0.05)) : 0.9;
+  // 照準の線の上から出る（筒は目の右下にあるが、狙った所へまっすぐ行くように）。目の 0.9m 先から。その間に車や壁があれば、その手前から
+  //  （前は、体を付けて撃つと、車と、0.6m までの壁を抜けた。撃つ側だけが守られる形。12-25）
+  const t0 = clearTo(S, w, eye[0], eye[1], eye[2], dx, dy, dz, 0.9, a.veh ? a.veh.id : -1);
   const n = { id: S.nextItem++, type: 'rpg', rocket: true, x: eye[0] + dx * t0, y: eye[1] + dy * t0 - 0.02, z: eye[2] + dz * t0, vx: dx * ROCKET.v0, vy: dy * ROCKET.v0, vz: dz * ROCKET.v0, t: 0, fuse: ROCKET.life, impact: true, by: a.id, team: a.team };
   S.nades.push(n);
   ev.push({ e: 'launch', id: a.id, type: 'rpg', n: n.id });

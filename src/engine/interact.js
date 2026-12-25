@@ -1151,7 +1151,7 @@ function longInHand(S, w, a, dt, ev) {
   if (rp) {
     if (!rp.in) { ev.push({ e: 'dry', id: a.id }); ev.push({ e: 'deny', id: a.id, why: 'noammo' }); return; }
     rp.in = 0;
-    launchRocket(S, a, ev);
+    launchRocket(S, a, ev, w);
     a.fireK = 1;
     return;
   }
