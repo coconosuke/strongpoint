@@ -27,7 +27,7 @@ export function fuseOf(S, type) {
   return (S && S.war && G.warFuse) || (G.fuse ?? (type === 'cs' ? 1.6 : 1.5));
 }
 // o.under: 下投げ（腰の高さから、低く短く放る）。o.cook: 握っていた秒（信管の残りから引く）。o.drop: 手の中で爆発（その場に落とす）
-// 投げ物の出る所と、始めの速さ。投げる時（throwNade）と、投げる前に落ちる所を見る時（nadeLand）で、同じ物を使う
+// 投げ物の出る所と、始めの速さ。投げる時（throwNade）・投げる前に落ちる所を見る時（nadeLand）・届く力を逆算する時（nadePower）で、同じ物を使う
 //  上投げ: 大規模戦は遠くまで投げる
 //  下投げ: 腰の高さから 8m/s（狙った向きより 0.2 上へ）。足もとの近く（平らな所で 5〜8m）へ軽く放る
 function nadeStart(S, a, yaw, pitch, power, under) {
@@ -56,6 +56,20 @@ export function nadeLand(S, w, a, type, yaw, pitch, power) {
     const k = Math.max(0, h.t0 - 0.06); n.x += dx * k; n.y += dy * k; n.z += dz * k; rebound(n, h.nx || 0, h.ny || 0, h.nz || 0);
   }
   return n;
+}
+// (yaw, pitch) の向きで、d m 先・高さ y の所に止まる力（0.15〜1）。ボットが投げる力を決める時に使う（間に物がない平らな所の計算。世界は見ない）。
+//  手の高さ・上向きの足し・走っている分は nadeStart のまま。落ちた後に跳ねて転がる分は、落ちた時の水平の速さで決まり（大規模戦の上投げの速さで 1〜4m）、信管が先に切れれば、そこまで
+export function nadePower(S, a, type, yaw, pitch, d, y) {
+  const fuse = fuseOf(S, type), sx = Math.sin(yaw), sz = Math.cos(yaw);
+  const reach = (p) => {
+    const n = nadeStart(S, a, yaw, pitch, p, false), v = n.vx * sx + n.vz * sz, q = n.vy * n.vy + 2 * 9.81 * (n.y - y);
+    if (q < 0) return 0; // 一番高い所でも、y まで上がらない
+    const t = (n.vy + Math.sqrt(q)) / 9.81;
+    return (n.x - a.x) * sx + (n.z - a.z) * sz + v * Math.min(t, fuse) + Math.max(0, Math.min(0.32 * v - 1.4, 0.45 * v * (fuse - t)));
+  };
+  let lo = 0.15, hi = 1;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (reach(m) < d) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
 export function throwNade(S, a, type, power, ev, o = {}) {
   const eye = eyeOf(S, a);

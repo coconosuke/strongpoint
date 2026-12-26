@@ -45,11 +45,11 @@ function enter(G, bd, lvl) {
   ll++;
   if (k < 0) return null;
   const c = k % nav.NC, i = c % nav.W, j = (c - i) / nav.W, tx = nav.cx(i), tz = nav.cz(j), ty = nav.lv[ll];
-  // 外の場所: 出入り口から外へ 10m（通れる所）
+  // 外の場所: 出入り口から外へ 8m（通れる所。前は 10m。アパートの 1 階だけ敵まで 20.9m になり、20m より近い時だけ中へ入る役のボットが、いつも入らなかった。12-26 10:19 に承認）
   let start = null;
   for (const e of nav.exits) {
     const dx = e.x - e.ix, dz = e.z - e.iz, L = Math.hypot(dx, dz) || 1;
-    const sx = e.x + dx / L * 10, sz = e.z + dz / L * 10, q = navCellOf(wnav, sx, sz);
+    const sx = e.x + dx / L * 8, sz = e.z + dz / L * 8, q = navCellOf(wnav, sx, sz);
     if (q >= 0 && !wnav.block[q] && !bldOf(w, sx, sz)) { start = [sx, sz]; break; }
   }
   if (!start) return null;
@@ -59,7 +59,8 @@ function enter(G, bd, lvl) {
   for (const a of bots) if (a !== bot) { a.ai.type = 'idle'; Object.assign(a, { x: S.m.rect[a.team ? 2 : 0] + (a.team ? -5 : 5), z: S.m.rect[1] + 5 }); }
   for (const a of S.actors) if (a.pid != null) Object.assign(a, { x: S.m.rect[0] + 8, z: S.m.rect[3] - 8 });
   Object.assign(bot.ai, { path: null, pathTo: null, pi: 0, cov: null, hold: null, bound: null, lane: null, stuckT: 0, clearing: null });
-  Object.assign(bot, { x: start[0], z: start[1], vx: 0, vz: 0, vy: 0, alive: true, down: false, dead: false, st: 0 });
+  // 窓を乗り越えている途中なら、それも消す（残すと、前の建物へ引き戻される。12-26 10:19 に承認）
+  Object.assign(bot, { x: start[0], z: start[1], vx: 0, vz: 0, vy: 0, alive: true, down: false, dead: false, st: 0, vault: null });
   for (let n = 0; n < 5; n++) step(G, {});
   let best = 1e9, inside = false, reached = false;
   const N = Math.round(40 / S.dt);
