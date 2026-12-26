@@ -11,7 +11,7 @@ import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
 import { raycast, CS, LH, levelOfY, los } from '../engine/world.js';
-import { smokeBetween, fuseOf } from '../engine/nades.js';
+import { smokeBetween, fuseOf, THROW_PW } from '../engine/nades.js';
 import { adsSensK } from './settings.js';
 import { TC } from '../ui/teamcol.js';
 // 大規模戦のエイムアシストの強さ: [体の上での見回しの速さ]（敵の見かけの動きには 1 - これ だけついていく）
@@ -635,7 +635,7 @@ export class Match {
       fire: inp.fire && !this.app.input.radial, ads: this.adsOn, low: false, stance: this.stance, lean: this.leanSide, sprint: inp.sprint,
       // 息止め: ボタン（構えている間だけ出る。切替か長押し）か、構えているときの Shift（押している間。走りにはならない）
       breath: brBtn || (this.adsOn && !!(this.app.input.keys && this.app.input.keys.has('ShiftLeft'))),
-      act: this.acts.length ? this.acts.splice(0) : null, power: 0.75,
+      act: this.acts.length ? this.acts.splice(0) : null, power: THROW_PW,
       // 装甲車の運転席（車の外から見て砲を撃つ）: 照準の真ん中の先（世界に当たる所）へ、砲の付け根からの向き
       ...(this.S.war && p && p.veh && this.cam && seatView(this.S, p) === 'tgun' ? this._tgunAim(p) : {}),
       // 下投げ: 離した後 0.25 秒は残す（オンラインで、離したのと一緒に届くように）

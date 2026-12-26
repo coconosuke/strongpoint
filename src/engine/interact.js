@@ -8,7 +8,7 @@ import { GEAR, LONG, HAND_LONG } from './data/equipment.js';
 import { MELEE_SLOT } from './data/melee.js';
 import { doorOp, sideOf, isClosed, detonateC2, triggerTrap } from './doors.js';
 import { eyeOf, dropWeapon, capsOf, wristsOf, startMelee } from './combat.js';
-import { throwNade, launchNade, launchRocket, fuseOf } from './nades.js';
+import { throwNade, launchNade, launchRocket, fuseOf, THROW_PW } from './nades.js';
 import { pvpDamage, hurt } from './combat.js';
 import { rayCapsule } from './pose.js';
 import { carve, shatter } from '../war/destruct.js';
@@ -896,7 +896,7 @@ function gearInHand(S, w, a, dt, ev) {
     if (ws.cook != null && (ws.cookAt !== S.t - 1 || ws.cookId !== id)) ws.cook = null;
     if (ws.cook == null) {
       if (!press) return;
-      ws.cook = 0; ws.cookAt = S.t; ws.cookId = id; ws.nPow = inp.power ?? 0.75;
+      ws.cook = 0; ws.cookAt = S.t; ws.cookId = id; ws.nPow = inp.power ?? THROW_PW;
       ev.push({ e: 'pin', id: a.id, g: id });
       return;
     }
@@ -908,7 +908,7 @@ function gearInHand(S, w, a, dt, ev) {
       // 握りすぎ: 手の中で爆発
       g.n--; n = throwNade(S, a, id, 0, ev, { drop: true, cook: fuse });
     } else if (!inp.fire) {
-      g.n--; n = throwNade(S, a, id, ws.nPow ?? 0.75, ev, { under: !!inp.under, cook: cookable ? ws.cook : 0 });
+      g.n--; n = throwNade(S, a, id, ws.nPow ?? THROW_PW, ev, { under: !!inp.under, cook: cookable ? ws.cook : 0 });
     } else return;
     ws.cook = null;
     if (g.n > 0 && (inp.keepGear || S.war)) { ws.st = 'draw'; ws.t = 0.75; ws.gearTrig = true; }
@@ -918,7 +918,7 @@ function gearInHand(S, w, a, dt, ev) {
   if (!press) return;
   if (GEAR[id].kind === 'nade') {
     g.n--;
-    throwNade(S, a, id, inp.power ?? 0.75, ev);
+    throwNade(S, a, id, inp.power ?? THROW_PW, ev);
     // 残りがあれば持ったまま（大規模戦。11-19 18:16）: 次を取り出す間（0.75 秒）を置いて、また投げられる。なくなったら前の銃へ
     //  ボット（pid なし）は今までどおり銃へ戻る（持ったままだと撃つつもりで投げ続ける）
     if (g.n > 0 && (inp.keepGear || (S.war && a.pid != null))) { ws.st = 'draw'; ws.t = 0.75; ws.gearTrig = true; }

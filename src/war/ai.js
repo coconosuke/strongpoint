@@ -19,7 +19,7 @@ import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
 import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
-import { smokeBetween, ROCKET, nadeLand, nadePower } from '../engine/nades.js';
+import { smokeBetween, ROCKET, nadeLand, nadePitch, THROW_PW } from '../engine/nades.js';
 import { waterHere } from '../engine/swim.js';
 import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
@@ -404,7 +404,7 @@ function think(S, w, a, dt, ctx) {
   ammoSwitch(S, a, inp, tgt);
   // 弾倉（敵が見えていないときに込める）
   const wi = curWeapon(a);
-  const lowMag = wi ? (() => { const [inMag] = ammoCount(wi); const cap = wi.cap || (curW(a) || {}).mag || 30; return inMag < cap * 0.45; })() : false;
+  const lowMag = wi ? (() => { const [inMag] = ammoCount(wi); const cap = wi.cap || (curW(a) || {}).mag || 30; return inMag < cap * 0.45 && worthLoad(wi); })() : false;
 
   // ---- 倒れた仲間を起こす・自分の手当て（敵が見えていないとき）
   //  敵を覚えていても、1.5 秒見えていなければ起こしに行く（前は 6 秒たつまで待ち、向かう人が決まっていても、ほとんど間に合わなかった）
@@ -570,6 +570,9 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
 
 // ---- 弾
 const rounds = (wi) => { if (!wi) return 0; const [m, r] = ammoCount(wi); return m + r; };
+// 込め直すと得か: 今の弾倉より 5 発より多く入っている予備がある時だけ（12-26 14:57）。前は、使いかけの弾倉どうし（10 発と 11 発など）を替え続けて、撃たなかった。
+//  銃が空なら、1 発でも入っている予備があればよい。弾倉のない銃（管・中折れ）は 1 発ずつ足すので、今までどおり
+const worthLoad = (wi) => { if (!wi.mags) return true; let m = 0; for (const n of wi.mags) if (n > m) m = n; return m > wi.mag + 5 || (m > 0 && ammoCount(wi)[0] === 0); };
 // 予備の弾がどれだけ残っているか（出撃した時を 1）。弾倉の本数ではなく弾の数で見る（使いかけばかりの弾倉を、多いと見なさない）
 const spareK = (wi) => !wi ? 1 : wi.mags ? wi.mags.reduce((n, m) => n + m, 0) / Math.max(1, (wi.spare0 || 1) * magCap(wi)) : (wi.res || 0) / Math.max(1, wi.spare0 || 1);
 // 敵が拳銃の届く距離（30m）より遠い。noAmmo: 主の銃の弾が 1 発もなく、敵がいないか遠い（撃ち合いより、弾を足すのが先）
@@ -579,8 +582,8 @@ function ammoSwitch(S, a, inp, tgt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (a.ws.st !== 'ready' || (ai.selT && S.t - ai.selT < SEC(S, 1))) return;
   if (a.ws.slot === 0 && w0 && rounds(w0) === 0 && w1 && rounds(w1) > 0) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 1 }); }
-  // 拳銃のまま: 主の銃に弾が戻り、撃ち合っていなければ戻す
-  else if (a.ws.slot === 1 && w0 && rounds(w0) > 0 && !tgt) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
+  // 拳銃のまま: 主の銃に弾が戻ったら、撃ち合っていない時に戻す。拳銃が空なら、敵が見えていても戻す（12-26 14:57。前は、空の拳銃を持ったまま敵の前に立っていた）
+  else if (a.ws.slot === 1 && w0 && rounds(w0) > 0 && (!tgt || rounds(w1) === 0)) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
 }
 // 弾を補給する（人と同じ操作。usebox.js）: 予備が半分以下なら 12m、1/4 以下なら 45m、主の銃が空なら 100m、主副とも空なら 150m までの味方の弾薬箱・補給物資へ行き、
 //  そばで使って 9 割まで満ちたら離れる（自分の箱がある人は 12m まで。遠ければ自分の箱を置く）。主副とも空で箱がなければ、味方に「弾薬をくれ」と頼み（20 秒ごと。人の要請と同じ）、届けに来る人が近くまで来たら止まって待つ
@@ -743,7 +746,7 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
     if (!out) canShoot = false;
     // 隠れている間に弾を込める（半分より少ないとき）
     const wi2 = curWeapon(a);
-    if (!out && wi2 && a.ws.st === 'ready') { const [inMag] = ammoCount(wi2); const cap = wi2.cap || (curW(a) || {}).mag || 30; if (inMag < cap * 0.5) pushAct(inp, { a: 'reload' }); }
+    if (!out && wi2 && a.ws.st === 'ready') { const [inMag] = ammoCount(wi2); const cap = wi2.cap || (curW(a) || {}).mag || 30; if (inMag < cap * 0.5 && worthLoad(wi2)) pushAct(inp, { a: 'reload' }); }
     inp.mx = 0; inp.mz = 0;
   } else if (ai.cov && Math.hypot(ai.cov.x - a.x, ai.cov.z - a.z) < 16) {
     // 遮蔽物へ移りながら撃つ（遠いときは走る）
@@ -1084,7 +1087,7 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
   // 起こしに行く間、倒した敵（分隊が知っている・8 秒以内）から見える所なら、敵との間に発煙弾
   if (ai.smokePlan && smokeGo(S, w, a, inp, dt)) return true;
   //  衛生だけ・新しい知らせ（4 秒）・敵が 20〜100m（近すぎると煙より撃ち合い、遠いと煙が届かない）・半分ほど（人によって使わない）
-  if (a.warCls === 'medic' && d > 3 && d < 35 && (S.t + a.id) % 10 === 0 && hrand(S.seed + a.id, b.id, 88) < 0.5) {
+  if (a.warCls === 'medic' && !ai.smokePlan && d > 3 && d < 35 && (S.t + a.id) % 10 === 0 && hrand(S.seed + a.id, b.id, 88) < 0.5) {
     const th = nearestIntel(S, b, 100);
     if (th && S.t - th.t < SEC(S, 4) && Math.hypot(th.x - b.x, th.z - b.z) > 20 && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, b.x, b.y + 0.4, b.z) && smokeBetween(S, th.x, (th.y ?? b.y) + 1.5, th.z, b.x, b.y + 0.4, b.z) < 0.5) {
       const L = Math.hypot(th.x - b.x, th.z - b.z), sx = b.x + (th.x - b.x) / L * 5, sz = b.z + (th.z - b.z) / L * 5;
@@ -1280,7 +1283,7 @@ function smokeOK(S, a, x, z) {
 function smokeGo(S, w, a, inp, dt) {
   const ai = a.ai, P = ai.smokePlan;
   if (!P || a.swim || S.t > P.until || !a.inv.gear.some(g => g.id === 'smoke' && g.n > 0)) { ai.smokePlan = null; return false; }
-  throwAt(S, w, a, inp, dt, 'smoke', P.x, P.z);
+  if (!throwAt(S, w, a, inp, dt, 'smoke', P.x, P.z)) return false; // 角度を探している・どの角度でも届かない: ほかの動きを続ける
   if (inp.fire) {
     const M = matchMem(S); (M.smokeWhy || (M.smokeWhy = {}))[P.r] = (M.smokeWhy[P.r] || 0) + 1;
     ai.smokePlan = null; ai.smokeT = S.t + SEC(S, 60);
@@ -1289,12 +1292,11 @@ function smokeGo(S, w, a, inp, dt) {
   return true;
 }
 
-// 投げ物を点へ（持ち替え → 向く → 投げる）。true: 投げている途中
-//  破片手榴弾は、投げた先を見てから投げる（12-26）: 投げる向きのすぐ前に壁・車・木・土手があると、戻ってきて自分の足もとで爆発する。爆風が自分に届く所（8m＋1m）で
-//   爆発するなら、投げずに銃へ戻し、3 秒は投げない。取り出す前と、投げる直前に見る（人も、前がふさがっていれば投げない）
-//  投げる力は、狙った所に止まる力（nades.js の nadePower。12-26 10:19）。前は、目の高さから同じ高さへ真っすぐ落ちる式で、手の高さ・上向きの足し・着いてから転がる分が入っておらず、
-//   狙いより 7〜11m 先で爆発し、煙も 7m ほど先に立っていた。ty: 狙う所の高さ（なければ、その場所の地面か床）
-const NADE_PITCH = 0.3, NADE_SAFE = 9;
+// 投げ物を点へ（角度を探す → 持ち替え → 向く → 投げる）。true: 投げている途中。false: 投げない（まだ角度を探している間も）
+//  人と同じ強さで、角度を変えて投げる（12-26 14:57）。前は、上へ 24° の 1 つの角度で強さを変えていて、間の建物や壁に当たって届かず、人より 5m ほど遠くへ投げられた。
+//  投げる前に、本当の飛び方と同じ計算で、爆発する所を見る。狙った所から 3m まで（高さは 2m まで）に落ちる角度だけで投げ、どの角度でも届かなければ投げない。
+//  破片手榴弾は、爆発する所が自分から 9m（爆風の 8m＋1m）・味方から 8m より近い時も投げない。探す時と、投げる直前に見る。投げないと決めたら、破片は 3 秒・煙は 1 秒は考えない
+const NADE_SAFE = 9, NADE_HIT = 3, NADE_GOOD = 2;
 // 自分の投げた破片手榴弾がまだ爆発しておらず、(x, z) へ進むと爆風の届く所へ近づくか
 const nadeAhead = (S, a, x, z) => S.nades.some(n => n.by === a.id && n.type === 'frag' && Math.hypot(n.x - a.x, n.z - a.z) < NADE_SAFE && (n.x - a.x) * (x - a.x) + (n.z - a.z) * (z - a.z) > 0);
 // 自分の投げた破片手榴弾が爆発するまで、どの動き方（道・撃ち合いの横歩き・抜け出し・詰まりの横ずれ）でも、爆風の届く所へ近づかない。もう中にいるなら、離れる（12-26 10:19）。
@@ -1307,21 +1309,44 @@ function nadeKeep(S, a, inp) {
   if (nd < 8.5 && n.vx * ux + n.vz * uz < 2) { inp.mz = -f; inp.mx = -r; inp.sprint = false; inp.stance = 0; return; }
   const k = inp.mz * f + inp.mx * r; if (k > 0) { inp.mz -= k * f; inp.mx -= k * r; inp.sprint = false; }
 }
-// 投げると、自分か味方を巻き込むか: 爆発する所が、自分から 9m・味方から 8m（爆風の届く所）より近い。狙う所のまわりの味方は、投げると決める前にも見ている（lost）。
-//  途中の壁などに当たって手前で爆発する時は、狙う所と違う味方のそばになるので、爆発する所でも見る（12-26 10:19）
-const nadeBad = (S, w, a, nade, yaw, pitch, d, y) => { const p = nadeLand(S, w, a, nade, yaw, pitch, nadePower(S, a, nade, yaw, pitch, d, y)); return Math.hypot(p.x - a.x, p.z - a.z) < NADE_SAFE || S.actors.some(b => b !== a && b.team === a.team && b.alive && Math.hypot(b.x - p.x, b.z - p.z) < 8); };
+// (yaw, pitch) の向きへ投げた時の、狙った所からの外れ m（自分か味方を巻き込む・高さが違う所に落ちるなら 99）。_nt.e: 手前（＋）か先（−）へ外れた分
+const _nt = { m: 99, e: 0 };
+function nadeTry(S, w, a, nade, yaw, pitch, tx, tz, ty) {
+  const p = nadeLand(S, w, a, nade, yaw, pitch, THROW_PW), sx = Math.sin(yaw), sz = Math.cos(yaw);
+  _nt.m = Math.hypot(p.x - tx, p.z - tz); _nt.e = (tx - p.x) * sx + (tz - p.z) * sz;
+  if (Math.abs(p.y - ty) > 2 || (nade === 'frag' && (Math.hypot(p.x - a.x, p.z - a.z) < NADE_SAFE || S.actors.some(b => b !== a && b.team === a.team && b.alive && Math.hypot(b.x - p.x, b.z - p.z) < 8)))) _nt.m = 99;
+  return _nt;
+}
+// 投げる角度を探す: 1 こまに 1 つずつ、本当の世界で飛ばして見る（重さを分ける）。平らな所の答え（低い山・高い山）から始め、少し外れたら、外れた分だけ直して見る。
+//  2m までに落ちる角度があれば、それで投げる。なければ低い方から 6° ずつ見て、3m までの中でいちばん近い角度。返す物: 角度。null = まだ探している。false = どの角度でも届かない
+function nadeAim(S, w, a, nade, yaw, d, tx, tz, ty) {
+  const ai = a.ai; let q = ai.nadeS;
+  if (!q || q.n !== nade || Math.hypot(q.x - tx, q.z - tz) > 1.5 || S.t - q.t > 30) q = ai.nadeS = { n: nade, x: tx, z: tz, i: 0, best: null, m: NADE_HIT, pt: null, L: nadePitch(S, a, nade, yaw, d, ty).map((p, k) => [p, k]) };
+  q.t = S.t; if (q.pt != null) return q.pt;
+  if (q.i >= q.L.length) {
+    if (q.i && !q.all) { q.all = true; for (let p = -0.45; p < 1.35; p += 0.1) q.L.push([p, -1]); } // 平らな所の答えがどれもだめ
+    else return q.best != null ? q.pt = q.best : false;
+  }
+  const [pt, k] = q.L[q.i++], r = nadeTry(S, w, a, nade, yaw, pt, tx, tz, ty), e = r.e;
+  if (r.m <= q.m) { q.m = r.m; q.best = pt; }
+  if (q.m <= NADE_GOOD) return q.pt = q.best;
+  if (k >= 0 && Math.abs(e) > 1 && Math.abs(e) < 8) { const L = nadePitch(S, a, nade, yaw, d + e, ty); if (L.length > k) q.L.splice(q.i, 0, [L[k], -1]); }
+  return null;
+}
 function throwAt(S, w, a, inp, dt, nade, tx, tz, ty = Math.max(heightAt(w, tx, tz), groundAt(w, tx, tz, a.y + 1.5))) {
-  const ai = a.ai, d = Math.hypot(tx - a.x, tz - a.z), yw = yawTo(tx - a.x, tz - a.z), frag = nade === 'frag', held = a.ws.slot === 2 && a.ws.gear === nade;
+  const ai = a.ai, d = Math.hypot(tx - a.x, tz - a.z), yw = yawTo(tx - a.x, tz - a.z), held = a.ws.slot === 2 && a.ws.gear === nade;
   ai.nadeUse = S.t;
-  const stop = () => { ai.nadeT = S.t + SEC(S, 3); ai.nadeOk = null; if (held) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; };
-  if (frag && !held && !(S.t - (ai.nadeOk ?? -1e9) < SEC(S, 2))) { if (nadeBad(S, w, a, nade, yw, NADE_PITCH, d, ty)) return stop(); ai.nadeOk = S.t; }
+  const stop = () => { ai.nadeS = null; ai.nadeRe = 0; if (nade === 'frag') ai.nadeT = S.t + SEC(S, 3); else { ai.smokePlan = null; ai.smokeT = Math.max(ai.smokeT || 0, S.t + SEC(S, 1)); } if (held) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); } return false; };
+  const pt = nadeAim(S, w, a, nade, yw, d, tx, tz, ty);
+  if (pt === false) return stop();
+  if (pt == null && !held) return false; // 探している間は、ほかの動きを続ける
   inp.yaw = turnToward(a.yaw, yw, 7 * dt);
-  inp.pitch = turnToward(a.pitch, NADE_PITCH, 3 * dt);
+  if (pt != null) inp.pitch = turnToward(a.pitch, pt, 3 * dt);
   if (!held) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'gear', id: nade }); } return true; }
-  if ((a.ws.st === 'gear' || a.ws.st === 'ready') && Math.abs(angDiff(a.yaw, yw)) < 0.1) {
-    if (frag && nadeBad(S, w, a, nade, inp.yaw, inp.pitch, d, ty)) return stop();
-    inp.power = nadePower(S, a, nade, inp.yaw, inp.pitch, d, ty);
-    inp.fire = true;
+  if (pt != null && (a.ws.st === 'gear' || a.ws.st === 'ready') && Math.abs(angDiff(inp.yaw, yw)) < 0.03 && Math.abs(inp.pitch - pt) < 0.02) {
+    // 投げる直前: 今の場所と向きで、もう一度見る（探した時は歩いていて、止まると少しずれる）。始めは 2m まで、探し直した後は 3m までで投げる。外れるなら、2 回までは探し直す
+    if (nadeTry(S, w, a, nade, inp.yaw, inp.pitch, tx, tz, ty).m > (ai.nadeRe ? NADE_HIT : NADE_GOOD)) { ai.nadeRe = (ai.nadeRe || 0) + 1; if (ai.nadeRe > 2) return stop(); ai.nadeS = null; return true; }
+    inp.fire = true; ai.nadeS = null; ai.nadeRe = 0;
     ai.nadeT = S.t + SEC(S, 15);
   }
   return true;

@@ -161,6 +161,9 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
   if (ws.t > 0) ws.t -= dt;
   if (ws.cs) stepConsol(S, a, inp, ev);
   if (ws.t <= 0) finishState(S, a, ev);
+  // ボルト・ポンプの銃: 次の弾を送っている間に、持ち替え・近接などでやめた時は、銃が手に戻ってから送り直す（人もボットも同じ。12-26）。
+  //  前は、弾倉に弾が残っていても、込め直すまで引き金を引いて何も起きなかった
+  if (ws.st === 'ready' && W && wi && W.pump && W.chamber && !wi.ch && wi.mag > 0 && !a.melee && !a.act && !a.vault && !a.swim) { ws.st = 'pump'; ws.t = W.pump; if (W.bolt) ev.push({ e: 'bolt', id: a.id, wid: wi.id, dur: ws.t }); }
   // 操作
   for (const ac of (inp.act || [])) {
     if (ac.a === 'reload') startReload(S, a, !!ac.fast, ev);

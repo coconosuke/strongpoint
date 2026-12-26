@@ -27,7 +27,7 @@ export function fuseOf(S, type) {
   return (S && S.war && G.warFuse) || (G.fuse ?? (type === 'cs' ? 1.6 : 1.5));
 }
 // o.under: 下投げ（腰の高さから、低く短く放る）。o.cook: 握っていた秒（信管の残りから引く）。o.drop: 手の中で爆発（その場に落とす）
-// 投げ物の出る所と、始めの速さ。投げる時（throwNade）・投げる前に落ちる所を見る時（nadeLand）・届く力を逆算する時（nadePower）で、同じ物を使う
+// 投げ物の出る所と、始めの速さ。投げる時（throwNade）・投げる前に落ちる所を見る時（nadeLand）・投げる角度を決める時（nadePitch）で、同じ物を使う
 //  上投げ: 大規模戦は遠くまで投げる
 //  下投げ: 腰の高さから 8m/s（狙った向きより 0.2 上へ）。足もとの近く（平らな所で 5〜8m）へ軽く放る
 function nadeStart(S, a, yaw, pitch, power, under) {
@@ -57,19 +57,33 @@ export function nadeLand(S, w, a, type, yaw, pitch, power) {
   }
   return n;
 }
-// (yaw, pitch) の向きで、d m 先・高さ y の所に止まる力（0.15〜1）。ボットが投げる力を決める時に使う（間に物がない平らな所の計算。世界は見ない）。
-//  手の高さ・上向きの足し・走っている分は nadeStart のまま。落ちた後に跳ねて転がる分は、落ちた時の水平の速さで決まり（大規模戦の上投げの速さで 1〜4m）、信管が先に切れれば、そこまで
-export function nadePower(S, a, type, yaw, pitch, d, y) {
-  const fuse = fuseOf(S, type), sx = Math.sin(yaw), sz = Math.cos(yaw);
-  const reach = (p) => {
-    const n = nadeStart(S, a, yaw, pitch, p, false), v = n.vx * sx + n.vz * sz, q = n.vy * n.vy + 2 * 9.81 * (n.y - y);
-    if (q < 0) return 0; // 一番高い所でも、y まで上がらない
-    const t = (n.vy + Math.sqrt(q)) / 9.81;
-    return (n.x - a.x) * sx + (n.z - a.z) * sz + v * Math.min(t, fuse) + Math.max(0, Math.min(0.32 * v - 1.4, 0.45 * v * (fuse - t)));
-  };
-  let lo = 0.15, hi = 1;
-  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (reach(m) < d) lo = m; else hi = m; }
-  return (lo + hi) / 2;
+// 上投げの強さ。人もボットも同じ（12-26 14:57）。届く所は、投げる角度だけで変える
+export const THROW_PW = 0.75;
+// 平らな所（高さ y の地面が続く所）で、(yaw, pitch) の向きに投げた時に、投げた人の足もとから何 m 先で、地面から何 m の高さで爆発するか。nadeLand と同じ飛び方・跳ね方（世界は見ない）
+const _nf = { r: 0, h: 0 };
+function nadeFlat(S, a, type, yaw, pitch, y) {
+  const n = nadeStart(S, a, yaw, pitch, THROW_PW, false), fuse = fuseOf(S, type), sx = Math.sin(yaw), sz = Math.cos(yaw);
+  let v = n.vx * sx + n.vz * sz, vy = n.vy, r = (n.x - a.x) * sx + (n.z - a.z) * sz, h = n.y - y;
+  for (let i = 0; i * NL_DT < fuse; i++) {
+    vy -= 9.81 * NL_DT; const sp = Math.hypot(v, vy); if (sp <= 0.05) break;
+    const dy = vy / sp, t = dy < 0 && h >= 0 ? h / -dy : 1e9;
+    if (t > sp * NL_DT + 0.06) { r += v * NL_DT; h += vy * NL_DT; continue; }
+    const k = Math.max(0, t - 0.06); r += v / sp * k; h += dy * k; v *= 0.45; vy *= -0.27; // rebound を、真上を向いた面だけにした物（0.27 = 0.6 × 0.45）
+    if (Math.abs(vy) < 1.2) { vy = 0; v *= 0.6; if (Math.abs(v) < 0.3) break; }
+  }
+  _nf.r = r; _nf.h = h; return _nf;
+}
+// d m 先・高さ y の所に落ちる、投げる角度の答え: [低い山, 高い山]（平らな所の計算）。届かない所なら空。4m 手前までしか届かなければ、いちばん遠くへ飛ぶ角度。
+//  発煙弾は空中で煙が出ると役に立たないので、地面に着く角度だけ
+export function nadePitch(S, a, type, yaw, d, y) {
+  const f = (p) => { const q = nadeFlat(S, a, type, yaw, p, y); return q.h > 1 || q.h < -0.3 ? -1 : q.r; }; // -1: まだ空中・y の高さまで上がらない
+  let top = 0, far = -1; for (let p = 0.1; p < 1; p += 0.1) { const r = f(p); if (r > far) { far = r; top = p; } }
+  if (far < d - 4) return [];
+  if (far < d) return [top];
+  let lo = -1.1, hi = top; for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2; if (f(m) < d) lo = m; else hi = m; }
+  const L = [(lo + hi) / 2]; lo = top; hi = 1.4;
+  for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2; if (f(m) > d) lo = m; else hi = m; }
+  L.push((lo + hi) / 2); return L;
 }
 export function throwNade(S, a, type, power, ev, o = {}) {
   const eye = eyeOf(S, a);
