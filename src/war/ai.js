@@ -16,8 +16,8 @@ import { CALLIN, callinOK } from './callin.js';
 import { isLead } from './squad.js';
 import { DBNO, downSec } from '../engine/data/down.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
-import { buildWarNav, findWarPath, navCellOf, navCenter, NS } from './nav.js';
-import { bldOf, bldNav, navStep, navReady, cellOf, findInPath, packNavs, unpackNavs } from './inav.js';
+import { buildWarNav, findWarPath, navCellOf, navCenter, walk, NS } from './nav.js';
+import { bldOf, bldNav, navStep, navReady, cellOf, stairAt, findInPath, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET, nadeLand, nadePitch, THROW_PW } from '../engine/nades.js';
 import { waterHere } from '../engine/swim.js';
@@ -25,7 +25,7 @@ import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
 import { boxN } from './requests.js';
-import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo, vehHides } from './vehicles.js';
+import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo, vehHides, vehPush } from './vehicles.js';
 import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
@@ -161,12 +161,13 @@ function shoreOf(S, w, a, foe) {
   }
   return best;
 }
+const wasShot = (S, a) => !!a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < SEC(S, 4);
 // 水の中の動き。敵が見える・撃たれた（4 秒）: いちばん近い岸へ泳ぎ、足がついたら撃ちながら上がる。前は、撃てないのに泳ぐのをやめて、敵の方を向いて止まっていた
 //  1: この入力で決まり・2: 泳いでいて、敵は見えない（向かう先へ泳ぎ続ける）・0: 水の中でない
 function inWater(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax, stop = false) {
   const ai = a.ai; if (!a.swim && !ai.shore) return 0;
   const q = waterHere(w, a.x, a.z); if (!q || q.d <= WADE) { ai.shore = null; return 0; }
-  const hot = tgt || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < SEC(S, 4));
+  const hot = tgt || wasShot(S, a);
   if (a.swim) { ai.cov = null; ai.peek = null; ai.bound = null; if (!hot && !stop) { ai.shore = null; return 2; } }
   if (!ai.shore || S.t > ai.shore.until) { const p = shoreOf(S, w, a, tgt || ai.threat); ai.shore = p ? { ...p, until: S.t + SEC(S, 6) } : null; }
   if (!ai.shore) return a.swim ? 2 : 0;
@@ -379,7 +380,8 @@ function think(S, w, a, dt, ctx) {
   // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
   if (ai.tgt != null && a.ws.slot === 2 && (a.ws.gear === 'medkit' || a.ws.gear === 'aidkit' || (isBox(a.ws.gear) && !noAmmo(a, S.byId[ai.tgt]))) && handsFree(a)) { ai.care = null; ai.putBox = null; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 投げ物を手にしたまま、投げる途中ではなくなった（取り出している間に敵がまた見えた・投げるのをやめた）: 銃へ戻す。前は戻す所がなく、敵の前で撃たないまま立ち止まっていた（12-26）
-  if (a.ws.slot === 2 && (a.ws.gear === 'frag' || a.ws.gear === 'smoke') && S.t - (ai.nadeUse ?? -1e9) > 6 && handsFree(a) && (!ai.selT || S.t - ai.selT > SEC(S, 0.5))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
+  //  対人地雷・クレイモアも同じ（置く前に敵が見えた・行き先が変わった）
+  if (a.ws.slot === 2 && ((a.ws.gear === 'frag' || a.ws.gear === 'smoke') ? S.t - (ai.nadeUse ?? -1e9) > 6 : (a.ws.gear === 'apmine' || a.ws.gear === 'clay') && S.t - (ai.mineUse ?? -1e9) > 6) && handsFree(a) && (!ai.selT || S.t - ai.selT > SEC(S, 0.5))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 分隊長の要請（8 秒ごと。war/callin.js）
   if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
@@ -410,7 +412,7 @@ function think(S, w, a, dt, ctx) {
   //  敵を覚えていても、1.5 秒見えていなければ起こしに行く（前は 6 秒たつまで待ち、向かう人が決まっていても、ほとんど間に合わなかった）
   if (tgt && !fighting(S, a) && tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
   //  主の銃が空で敵が遠い: 撃ち合いを切って弾を足す（自分の箱を置くか、箱へ行く。前は、遠くの敵と拳銃で撃ち合い続けていた。第4段階）
-  if (tgt && noAmmo(a, tgt) && (toPlace(S, a, inp, ctx) || toAmmo(S, w, a, inp, ctx, sk, dt))) return inp;
+  if (tgt && !a.swim && noAmmo(a, tgt) && (toPlace(S, a, inp, ctx) || toAmmo(S, w, a, inp, ctx, sk, dt))) return inp; // 泳いでいる間は、岸へ（inWater）
   if (!tgt) {
     if (tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
     // 味方の要請（11-27 16:51。requests.js）: 弾薬箱を届ける・治しに行く・ついて行く・守る
@@ -591,7 +593,8 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (!w0) return false;
   const k = spareK(w0), empty = rounds(w0) === 0, dry = empty && rounds(w1) === 0;
-  if (k >= 0.9 || a.swim) { ai.boxGo = null; return false; }
+  if (k >= 0.9) { ai.boxGo = null; return false; }
+  if (a.swim && (ai.boxGo == null || wasShot(S, a))) return false; // 泳いでいる間は、新しい箱は選ばず、向かっていた箱へ泳ぎ続ける（前は箱を忘れて引き返し、岸でまた同じ箱を選ぶ、のくり返しだった。12-26）
   let box = ai.boxGo != null ? (S.ammo || []).find(b => b.id === ai.boxGo && b.left > 0) : null;
   // 時間がかかりすぎた（道がない・手が届かない）: その箱はしばらくあきらめる
   if (box && S.t > ai.boxTo) { ai.boxNo = box.id; ai.boxNoT = S.t + SEC(S, 30); box = null; }
@@ -976,6 +979,7 @@ function placeMineAt(S, a, inp, lx, lz, sk, dt) {
   const ai = a.ai, g = a.inv.gear.find(x => (x.id === 'clay' || x.id === 'apmine') && x.n > 0);
   if (!g) { ai.mineAt = ai.hold.until; return false; }
   if (keepOut(S, a.team, a.x, a.z)) { ai.mineAt = ai.hold.until; return false; } // 敵の本陣のまわりには置けない
+  ai.mineUse = S.t;
   const want = yawTo(lx - a.x, lz - a.z);
   inp.yaw = turnToward(a.yaw, want, sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; inp.mx = 0; inp.mz = 0; inp.stance = 1;
   if (a.ws.slot !== 2 || a.ws.gear !== g.id) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'gear', id: g.id }); } return true; }
@@ -1158,7 +1162,8 @@ function toHeal(S, w, a, inp, ctx, sk, dt) {
 // 傷ついた人（体力 70% まで・包帯のない出血）: 15m 以内に味方の置いたキットがあれば、そこへ行って使う
 function toKit(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai;
-  if (!needsKit(a) || a.swim) { ai.kitGo = null; return false; }
+  if (!needsKit(a)) { ai.kitGo = null; return false; }
+  if (a.swim && (ai.kitGo == null || wasShot(S, a))) return false; // toAmmo と同じ
   let k = ai.kitGo != null ? (S.ammo || []).find(b => b.id === ai.kitGo && b.left > 0) : null;
   if (!k) {
     ai.kitGo = null;
@@ -1401,23 +1406,39 @@ function pickExit(nav, px, pz, qx, qz) {
   for (const e of nav.exits) { const s = Math.hypot(e.x - px, e.z - pz) + Math.hypot(e.ix - qx, e.iz - qz) * 0.7; if (s < bs) { bs = s; best = e; } }
   return best;
 }
+// よけて歩く車: 止まっている車と残骸のうち、自分か行き先の 60m の中の物（橋の上と下は別）。道が長くても、近づけば作り直すので足りる
+function parked(S, a, to) {
+  const L = [];
+  for (const v of S.veh || []) {
+    const d = Math.hypot(v.x - a.x, v.z - a.z); if (Math.abs(v.spd) > 1 || Math.min(d, Math.hypot(v.x - to[0], v.z - to[1])) > 60 || Math.abs(v.y - a.y) > 3 + d * 0.15) continue;
+    L.push({ x: v.x, y: v.y, z: v.z, fx: Math.sin(v.yaw), fz: Math.cos(v.yaw), hw: VEH[v.type].W / 2, hl: VEH[v.type].L / 2 });
+  }
+  return L;
+}
+// 今いる所からの、建物の中の道。階段の途中なら、まず階段の上か下の端へ（着くまでが短い方）。
+//  前は、高さのいちばん近い階の、いちばん近い所から始めていて、手すりの向こうの点へまっすぐ押し続けた（12-26）
+function fromHere(ns, a, k) {
+  const E = stairAt(ns, a.x, a.y, a.z); if (!E) return findInPath(ns, cellOf(ns, a.x, a.y, a.z), k);
+  let best = null, bl = 1e9;
+  for (const e of E) { const P = e.k === k ? [] : findInPath(ns, e.k, k); if (!P) continue; let l = e.d, [x, z] = e.p; for (const q of P) { l += Math.hypot(q[0] - x, q[1] - z); [x, z] = q; } if (l < bl) { bl = l; best = [[e.p[0], e.p[1], 1], ...P]; } }
+  return best;
+}
 // 道を作る: 外どうしは外の格子。始まりか終わりが建物の中なら、中の格子と出入り口でつなぐ（出る→外→入る）。
 //  to: [x, z] か [x, z, 高さ]（2 階の窓など）。null: 建物の中の道がまだ作れない（次のステップで）
 function planPath(S, w, a, to, ctx) {
-  // 橋の下にいる（頭の上に板がある）なら、橋脚でふさがった地図で（外へ出てから橋を渡る）
-  const low = sx0 => sx0 && groundAt(w, a.x, a.z, a.y + 8) > a.y + 1.5;
-  const outP = (sx, sz, tx, tz) => { const q = findWarPath(ctx.nav, sx, sz, tx, tz, Math.min(24000, ctx.pathBudget), low(sx === a.x && sz === a.z)); ctx.pathBudget -= ctx.nav.lastExp || 0; return q || [[tx, tz]]; };
+  const cars = parked(S, a, to);
+  const outP = (sx, sz, tx, tz) => { const me = sx === a.x && sz === a.z, q = findWarPath(ctx.nav, sx, sz, tx, tz, Math.min(24000, ctx.pathBudget), me ? a.y : null, tx === to[0] && tz === to[1] ? to[2] ?? null : null, cars); ctx.pathBudget -= ctx.nav.lastExp || 0; return q || [[tx, tz]]; };
   const bs = bldOf(w, a.x, a.z), bt = bldOf(w, to[0], to[1]);
   if (!bs && !bt) return outP(a.x, a.z, to[0], to[1]);
   const ns = bs ? navFor(w, bs, ctx) : null, nt = bt ? (bt === bs ? ns : navFor(w, bt, ctx)) : null;
   if ((bs && !ns) || (bt && !nt)) return null;
   const ty = to.length > 2 && to[2] != null ? to[2] : bt ? bt.y : 0;
-  if (bs && bs === bt) return findInPath(ns, cellOf(ns, a.x, a.y, a.z), cellOf(ns, to[0], ty, to[1])) || [[to[0], to[1], 1]];
+  if (bs && bs === bt) return fromHere(ns, a, cellOf(ns, to[0], ty, to[1])) || [[to[0], to[1], 1]];
   const P = [];
   let sx = a.x, sz = a.z;
   if (bs) {
     const e = pickExit(ns, to[0], to[1], a.x, a.z);
-    if (e) { const ip = findInPath(ns, cellOf(ns, a.x, a.y, a.z), e.k); if (ip) P.push(...ip); P.push([e.ix, e.iz, 1], [e.x, e.z, 1]); sx = e.x; sz = e.z; }
+    if (e) { const ip = fromHere(ns, a, e.k); if (ip) P.push(...ip); P.push([e.ix, e.iz, 1], [e.x, e.z, 1]); sx = e.x; sz = e.z; }
   }
   if (bt) {
     const e = pickExit(nt, sx, sz, to[0], to[1]);
@@ -1515,7 +1536,7 @@ const ptOf = (c) => c.y != null ? [c.x, c.z, c.y] : [c.x, c.z];
 // 窓の見張りの場所に着いている
 
 // 抜け出す向き: 8 方向へ 1m ずつ 8m まで、足元が今の高さ ±0.6m のまま・壁に当たらない所までの長さ。いちばん長い向きの先
-function escapeDir(w, a) {
+function escapeDir(S, w, a) {
   let best = null, bl = 2;
   for (let k = 0; k < 8; k++) {
     const an = k * Math.PI / 4 + 0.3, dx = Math.sin(an), dz = Math.cos(an);
@@ -1523,7 +1544,7 @@ function escapeDir(w, a) {
     for (let r = 1; r <= 8; r++) {
       const x = a.x + dx * r, z = a.z + dz * r, g = groundAt(w, x, z, y + 0.7);
       if (!isFinite(g) || Math.abs(g - y) > 0.6) break;
-      pushOut(w, x, z, g + 0.3, g + 1.6, 0.3, _esc); if (_esc[2]) break;
+      pushOut(w, x, z, g + 0.3, g + 1.6, 0.3, _esc); if (_esc[2] || vehPush(S, x, z, g, g + 1.6, 0.3, _esc)) break;
       L = r; y = g;
     }
     if (L > bl) { bl = L; best = [a.x + dx * L, a.z + dz * L]; }
@@ -1535,6 +1556,9 @@ const _esc = [0, 0, 0];
 // 点へ歩く（道を作り、詰まったら乗り越え・横へずれる・作り直す）
 function moveToPoint(S, w, a, inp, to, ctx, sk, dt, o = {}) {
   const ai = a.ai;
+  // 遮蔽物で止まっていた間などは、「歩こうとしているのに進めない時間」に数えない（12-26）: 前は数えていて、4 秒より長く止まった後に歩き出すたびに、
+  //  すぐ「抜け出し」になり、行き先と関係のない、いちばん長く歩ける向きへ 2.5 秒歩いていた（抜け出しの 8 割。囲まれた所へ入りこむ元）
+  if (S.t - (ai.mvT ?? -1e9) > SEC(S, 0.5)) { ai.mv = null; ai.prog = null; } ai.mvT = S.t;
   // 抜け出し中（橋の下の溝など、道の点が上の段にあって進めない時）: 同じ高さで歩ける向きへ少し歩いてから道を作り直す
   if (ai.esc && S.t < ai.esc.until) {
     steerToward(a, inp, ai.esc.x, ai.esc.z, 1);
@@ -1551,8 +1575,14 @@ function moveToPoint(S, w, a, inp, to, ctx, sk, dt, o = {}) {
     if (np) { ai.path = np; ai.pi = 0; ai.pathTo = to.slice(); ai.pathT = S.t; ai.repath = false; } else ai.repath = true;
   }
   const P = ai.path || [to];
-  // 中の点（3つめが 1: 建物の中・出入り口）は 0.45m まで寄ってから次へ（角を切ると壁に引っかかる）
-  while (ai.pi < P.length - 1 && Math.hypot(P[ai.pi][0] - a.x, P[ai.pi][1] - a.z) < (P[ai.pi][2] ? 0.45 : 2.0)) ai.pi++;
+  // 中の点（3つめが 1: 建物の中・出入り口・塀のすき間）は 0.45m まで寄ってから次へ（角を切ると壁に引っかかる）。
+  //  それでも角に引っかかって進めなかった後（6 秒の間）は、0.2m まで寄る（階段の上の手すりの角で、押し続けていた。12-26）
+  //  0.2〜0.45m では、次の点の方へまっすぐ歩ける時だけ、次へ移る（踊り場の壁の端をこすって止まっていた。12-26）
+  while (ai.pi < P.length - 1) {
+    const q = P[ai.pi], n = P[ai.pi + 1], d = Math.hypot(q[0] - a.x, q[1] - a.z); if (d >= (q[2] ? 0.45 : q[3] || 2.0)) break; // q[3]: 車のそばの点
+    if (q[2] && d >= 0.2) { const l = Math.hypot(n[0] - a.x, n[1] - a.z), f = Math.min(1, 1.2 / Math.max(0.01, l)); if (S.t < (ai.tight || 0) || walk(w, a.x, a.z, a.y, a.x + (n[0] - a.x) * f, a.z + (n[1] - a.z) * f, 0.26) == null) break; }
+    ai.pi++;
+  }
   const p = P[Math.min(ai.pi || 0, P.length - 1)];
   if (o.face && !ai.lookLock) { inp.yaw = turnToward(a.yaw, yawTo(p[0] - a.x, p[1] - a.z), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.85; }
   steerToward(a, inp, p[0], p[1], 1);
@@ -1572,12 +1602,12 @@ function moveToPoint(S, w, a, inp, to, ctx, sk, dt, o = {}) {
   // 中の点のすぐそば（1m 以内）で 1.5 秒進めない（壁ぎわ・階段の端で 0.45m まで寄れない）: 次の点へ
   if (p[2] && dNow < 1.0 && ai.prog && ai.prog.P === P && ai.prog.pi === ai.pi && S.t - ai.prog.t > SEC(S, 1.5) && ai.pi < P.length - 1) { ai.pi++; ai.prog = null; }
   if (!want || (dNow < 0.8 && !p[2]) || !ai.prog || ai.prog.P !== P || ai.prog.pi !== ai.pi || dNow < ai.prog.d - 0.4) ai.prog = { P, pi: ai.pi, d: dNow, t: S.t };
-  else if (S.t - ai.prog.t > SEC(S, 4)) { ai.prog = null; ai.repath = true; ai.pi = Math.min((ai.pi || 0) + 1, P.length - 1); pushAct(inp, { a: 'vault' }); }
+  else if (S.t - ai.prog.t > SEC(S, 4)) { ai.prog = null; ai.repath = true; if (p[2]) ai.tight = S.t + SEC(S, 6); ai.pi = Math.min((ai.pi || 0) + 1, P.length - 1); pushAct(inp, { a: 'vault' }); }
   // 道が作り直され続けても、4 秒で 1.2m も動けていなければ（橋脚の角に向かって押し続ける など）: 抜け出す向きへ 2.5 秒歩く
   //  （8 方向で、同じ高さのまま歩ける距離がいちばん長い向き）
   if (!want) ai.mv = null;
   else if (!ai.mv || Math.hypot(a.x - ai.mv.x, a.z - ai.mv.z) > 1.2) ai.mv = { x: a.x, z: a.z, t: S.t };
-  else if (S.t - ai.mv.t > SEC(S, 4)) { ai.mv = null; ai.repath = true; const e = escapeDir(w, a); if (e) ai.esc = { x: e[0], z: e[1], until: S.t + SEC(S, 2.5) }; }
+  else if (S.t - ai.mv.t > SEC(S, 4)) { ai.mv = null; ai.repath = true; const e = escapeDir(S, w, a); if (e) ai.esc = { x: e[0], z: e[1], until: S.t + SEC(S, 2.5) }; }
 }
 
 // 乗り物の中の敵を狙う意味があるか: 外に出ている席は撃てる。中の席は、その車を傷められる物を持つ時だけ（RPG・銃座・砲。12.7mm と 25mm は戦車に効かない）。

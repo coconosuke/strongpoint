@@ -7,6 +7,7 @@
 // 作るのは、その建物が初めて要るとき。大きい建物（アパート・事務所）は 50〜150ms かかるので、ボットは少しずつ作る
 //  （navStep: 1 ステップに少しずつ。できるまでは外の道を使う）。bldNav はその場で全部作る（テスト・試合の前）
 import { groundAt, ceilAt, pushOut, raycast } from './world.js';
+import { walk } from './nav.js';
 import { M } from '../engine/data/materials.js';
 
 export const IS = 0.5;
@@ -142,6 +143,7 @@ function* build(ww, bd) {
     if (!(Math.abs(g - F0) < 0.45)) continue;
     pushOut(ww, ox, oz, g, g + 1.7, 0.3, _po); if (_po[2]) continue;
     const mx = x + e.n[0] * e.d, mz = z + e.n[1] * e.d; pushOut(ww, mx, mz, F0, F0 + 1.7, 0.24, _po); if (_po[2]) continue;
+    if (walk(ww, ox, oz, g, x, z, 0.28, 1.8, 0.06) == null || walk(ww, x, z, F0, ox, oz, 0.28, 1.8, 0.06) == null) continue; // 敷居や戸口のわきで、歩いては通れない所（12-26。前は、外の地面より 0.45m 高い敷居の戸口へ向かって、入れないまま繰り返した）
     exits.push({ k, x: ox, z: oz, ix: x, iz: z });
   }
   // 出入り口から歩いて行けないマス（上れない屋根の上・閉じた小部屋）は使わない（そこの窓を選ぶと着けない）
@@ -219,6 +221,16 @@ export function cellOf(nav, x, y, z) {
 }
 const ptOf = (nav, k) => { const c = k % nav.NC, i = c % nav.W, j = (c - i) / nav.W; return [nav.cx(i), nav.cz(j)]; };
 // 建物の中の A*（同じ高さは 8 方向・階段はつながり）。戻り値: 点の列 [[x, z, 1], ...]（1 = 中の点: 曲がり角で近くまで寄る）。届かなければ null
+// 階段の上（両端の間の線から 0.8m まで・高さの差が 0.45m まで）にいれば、その両端 [{ k: マス, p: 点, d: そこまでの長さ }, ...]。いなければ null
+export function stairAt(nav, x, y, z) {
+  for (const [a, L] of nav.links) for (const e of L) {
+    const la = Math.floor(a / nav.NC), lb = Math.floor(e.to / nav.NC); if (la >= lb) continue;
+    const [p, q] = [e.pts[0], e.pts[e.pts.length - 1]], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz) || 1e-6, t = ((x - p[0]) * dx + (z - p[1]) * dz) / (len * len);
+    if (t < 0 || t > 1 || Math.abs((x - p[0]) * dz - (z - p[1]) * dx) / len > 0.8 || Math.abs(nav.lv[la] + (nav.lv[lb] - nav.lv[la]) * t - y) > 0.45) continue;
+    return [{ k: a, p, d: t * len }, { k: e.to, p: q, d: (1 - t) * len }];
+  }
+  return null;
+}
 export function findInPath(nav, s, t, max = 6000) {
   if (s < 0 || t < 0) return null;
   const { W, NC, open, links, g, from, via, seen, closed } = nav;

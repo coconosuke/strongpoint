@@ -935,7 +935,7 @@ function gearInHand(S, w, a, dt, ev) {
   } else if (GEAR[id].kind === 'ammo') {
     // 弾薬箱: 足もとの前へ置く。残りがあれば持ったまま、なければ前の銃へ
     g.n--;
-    placeAmmo(S, a, id, ev);
+    placeAmmo(S, a, id, ev, w);
     if (g.n > 0) { ws.st = 'draw'; ws.t = 0.6; ws.gearTrig = true; }
     else { ws.next = ws.prev >= 0 ? ws.prev : 0; ws.st = 'holster'; ws.t = 0.35; }
   } else if (GEAR[id].kind === 'spray') {

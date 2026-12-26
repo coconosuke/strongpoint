@@ -4,7 +4,8 @@
 // 箱の中身は弾の数で数える: 大きい 244・小さい 150。
 // 中身がなくなるか、4 分で消える。置いた人以外に補給すると、置いた人に点（1本 10。推測）。
 import { magCap } from './actor.js';
-import { vehPlace } from '../war/vehicles.js';
+import { standAt, pushOut, STEP } from './world.js';
+import { vehPlace, vehPush, vehById, VEH } from '../war/vehicles.js';
 
 export const AMMOBOX = { big: 244, small: 150, r: 2.0, every: 0.8, life: 240, pts: 10, hp: 100, bullet: 25 };
 // 壊れる（12-04 12:33「弾薬箱とかも破壊可能に」）: 敵の弾 4 発（1 発 25。推測）か、近くの爆発で壊れる。味方の弾では壊れない
@@ -28,12 +29,33 @@ export const AIDKIT = { hp: 400, rate: 10, pts: 10 };
 //  包帯・投げ物は 1つ 25、RPG は 1 発 40。4 秒に1つ
 export const AIDBOX = { aid: 100, thr: 50, gad: 100, aidSmall: 40, cost: 25, rpg: 40, c4: 20, every: 4 };
 
-export function placeAmmo(S, a, id, ev) {
+// 箱を置く所（弾薬箱と医療キット。人もボットも同じ。12-26 19:29）: 足もとから前へ、地面づたいに 0.75m まで。高さは、置く所の地面（床・階段・低い段の上）。
+//  歩いて上がれない段・壁・塀・車か、歩いて下りられない段（どちらも 0.36m より大きい）が前にあれば、その手前に置く。塀の上や屋根の端でも、足もとの面の上に残る。
+//  前は、足の高さのまま 0.75m 先へ置いていた: 上り坂では地面に埋まり（25°より急だと、だれも使えない）、下り坂と段の端では宙に浮き、壁の前では壁の中に入った
+const _bs = [0, 0, 0], BOX_R = 0.2;
+export function boxSpot(S, w, a) {
+  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), g0 = standAt(w, a.x, a.z, a.y), L = [[a.x, g0 > -50 ? g0 : a.y, a.z]];
+  for (let k = 1; k <= 5; k++) {
+    const y = L[k - 1][1], x = a.x + fx * 0.15 * k, z = a.z + fz * 0.15 * k, g = standAt(w, x, z, y);
+    if (g < y - STEP - 0.02) { if (g > -50 && k > 1) L.pop(); break; } // 下の段: 端からはみ出さないよう、もう 1 つ手前
+    if (pushOut(w, x, z, g + STEP, g + 0.8, BOX_R, S.doors, -1, _bs)[2] || (S.veh && S.veh.length && vehPush(S, x, z, g, g + 0.8, BOX_R, _bs))) break;
+    L.push([x, g, z]);
+  }
+  return L[L.length - 1];
+}
+
+export function placeAmmo(S, a, id, ev, w = null) {
   const big = id === 'ammobig', kit = id === 'aidkit';
   const L = S.ammo || (S.ammo = []);
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
   const b = { id: (S.ammoN = (S.ammoN || 0) + 1), team: a.team, big, kit, aid: kit ? 0 : big ? AIDBOX.aid : AIDBOX.aidSmall, thr: big ? AIDBOX.thr : 0, gad: big ? AIDBOX.gad : 0, left: kit ? AIDKIT.hp : big ? AMMOBOX.big : AMMOBOX.small, x: a.x + fx * 0.75, y: a.y, z: a.z + fz * 0.75, yaw: a.yaw, t: S.t, by: a.id };
   if (S.veh && S.veh.length) vehPlace(S, b, a); // 車の上にも置ける（車といっしょに動く）
+  if (w) {
+    // 車体の中（ドアの横から、窓の下の面）になる時は、車に載せずに手前の地面へ
+    const v = b.onVeh != null ? vehById(S, b.onVeh) : null, p = b.lp;
+    if (v && VEH[v.type].hull.some(h => p[0] > h[0] && p[0] < h[3] && p[1] + 0.1 > h[1] && p[1] + 0.1 < h[4] && p[2] > h[2] && p[2] < h[5])) { b.onVeh = null; delete b.lp; delete b.lyaw; }
+    if (b.onVeh == null && !b.fall) [b.x, b.y, b.z] = boxSpot(S, w, a);
+  }
   L.push(b);
   if (ev) ev.push({ e: 'ammoBox', k: 'place', id: b.id, by: a.id, team: a.team, x: b.x, y: b.y, z: b.z, big, kit });
   return b;

@@ -263,6 +263,37 @@ export function probeHits(ww, x, z, y0, y1, r, ids, cyls) {
     }
   }
 }
+// 体（足の高さ y0・頭の高さ y1・半径 r）が何かに当たるか。数え方は pushOut と同じで、最初の 1 つで止める（道を作る時にたくさん調べるため）。
+//  頭が、橋の板や階段の裏につかえる所も数える（体の真ん中で見る。ceilAt と同じ）
+export function bodyHits(ww, x, z, y0, y1, r) {
+  if (x < 0.5 || z < 0.5 || x > ww.sx - 0.5 || z > ww.sz - 0.5) return true;
+  const i0 = Math.max(0, Math.floor((x - r) / G)), i1 = Math.min(ww.GW - 1, Math.floor((x + r) / G));
+  const j0 = Math.max(0, Math.floor((z - r) / G)), j1 = Math.min(ww.GD - 1, Math.floor((z + r) / G));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * ww.GW + i, B = ww.cellBox[k], Y = ww.cellCyl[k];
+    for (let n = 0; n < B.length; n++) {
+      const b = ww.boxes[B[n]]; if (!b.alive || b.y1 <= y0 + STEP || b.y0 >= y1) continue;
+      const dx = x - Math.max(b.x0, Math.min(x, b.x1)), dz = z - Math.max(b.z0, Math.min(z, b.z1)); if (dx * dx + dz * dz < r * r) return true;
+    }
+    for (let n = 0; n < Y.length; n++) {
+      const c = ww.cyls[Y[n]]; if (!c.alive || c.y1 <= y0 + STEP || c.y0 >= y1) continue;
+      const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < (r + c.r) * (r + c.r)) return true;
+    }
+  }
+  for (const id of ww.cellRamp[cellOfXZ(ww, x, z)] || []) {
+    const q = ww.ramps[id]; if (q.dead || x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue;
+    const h = rampH(q, x, z) - q.th; if (h > y0 + 0.1 && h < y1) return true;
+  }
+  return false;
+}
+// (x0, z0) で坂の板（テントの布・階段の裏）の下にいた人が、(x1, z1) でその板の上（足の高さ g）に出てしまうか。板のすそは低く、段のように上れることになるので、道では通さない
+export function upThrough(ww, x0, z0, y0, x1, z1, g) {
+  const L = ww.cellRamp[cellOfXZ(ww, x1, z1)]; if (L) for (const id of L) {
+    const r = ww.ramps[id]; if (r.dead || x1 < r.x0 || x1 > r.x1 || z1 < r.z0 || z1 > r.z1 || x0 < r.x0 || x0 > r.x1 || z0 < r.z0 || z0 > r.z1) continue;
+    if (Math.abs(rampH(r, x1, z1) - g) < 0.02 && rampH(r, x0, z0) - r.th > y0 + 0.1) return true;
+  }
+  return false;
+}
 export function pushOut(ww, x, z, y0, y1, r, out = [0, 0, 0]) {
   let px = x, pz = z, hit = 0;
   ww.stampN++;
