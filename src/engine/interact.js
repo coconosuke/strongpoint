@@ -1,6 +1,6 @@
 // 調べる・使う: 見ている物（扉・人・落ちている物・爆弾・壁）と、そのときできる操作。時間のかかる動作の進み。
-import { placeAmmo } from './ammobox.js';
-import { placeMine } from './mines.js';
+import { placeAmmo, boxSpot } from './ammobox.js';
+import { placeMine, MINE_D } from './mines.js';
 import { startDrag, stopDrag } from './drag.js';
 import { raycast, los, CS, LH, levelOfY, NB, isWallish, C, leafEnd, pushOut, rayBox } from './world.js';
 import { M, MATS } from './data/materials.js';
@@ -927,7 +927,8 @@ function gearInHand(S, w, a, dt, ev) {
     startDeploy(S, w, a, id, ev);
   } else if (GEAR[id].kind === 'mine') {
     // 対人地雷・クレイモア: 足もとの前へ置く。残りがあれば持ったまま、なければ前の銃へ。敵の本陣のまわりには置けない（war/base.js）
-    if (S.war && keepOut(S, a.team, a.x + Math.sin(a.yaw) * 0.8, a.z + Math.cos(a.yaw) * 0.8)) { ev.push({ e: 'deny', id: a.id, why: 'base' }); return; }
+    //  壁や段の手前になる時（ammobox.js の boxSpot）は、その所も見る
+    if (S.war && [[a.x + Math.sin(a.yaw) * MINE_D, 0, a.z + Math.cos(a.yaw) * MINE_D], boxSpot(S, w, a, MINE_D, id === 'atmine')].some(p => keepOut(S, a.team, p[0], p[2]))) { ev.push({ e: 'deny', id: a.id, why: 'base' }); return; }
     g.n--;
     placeMine(S, w, a, id, ev);
     if (g.n > 0) { ws.st = 'draw'; ws.t = 0.6; ws.gearTrig = true; }

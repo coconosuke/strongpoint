@@ -278,8 +278,11 @@ export function findWarPath(nav, sx, sz, tx, tz, max = 24000, sy = null, ty = nu
 function search(nav, sx, sz, tx, tz, max, sy, ty) {
   nav.lastExp = 0;
   // 行き先が、止まっている車の下になっている（前に選んだ物陰に戦車が止まった、など）: 車の、こちら側のわきへ。前は、着けない所を、毎回いちばん長く探していた
+  //  ふちから 1m までなら、そのふちの外へ（12-27。★21）: 車体のふちにかかって倒れた人や箱へ、車の反対側から近づいて、手が届かないまま立っていた
   if (CARS) for (const c of CARS) if (inCar(c, tx, tz, 0.05)) {
-    const p = sx - c.x, q = sz - c.z, u = Math.max(-c.hw - 0.5, Math.min(c.hw + 0.5, p * c.fz - q * c.fx)), v = Math.max(-c.hl - 0.5, Math.min(c.hl + 0.5, p * c.fx + q * c.fz));
+    const on = (x, z) => [(x - c.x) * c.fz - (z - c.z) * c.fx, (x - c.x) * c.fx + (z - c.z) * c.fz], [a, b] = on(tx, tz), da = c.hw - Math.abs(a), db = c.hl - Math.abs(b), H = c.hw + 0.5, K = c.hl + 0.5; let [u, v] = on(sx, sz);
+    if (Math.min(da, db) < 1) { u = a; v = b; if (da <= db) u = a < 0 ? -H : H; else v = b < 0 ? -K : K; }
+    u = Math.max(-H, Math.min(H, u)); v = Math.max(-K, Math.min(K, v));
     tx = c.x + u * c.fz + v * c.fx; tz = c.z - u * c.fx + v * c.fz; break;
   }
   let s = nodeAt(nav, sx, sz, sy), t = nodeAt(nav, tx, tz, ty), pre = null, post = null, fine = 0;
@@ -348,9 +351,12 @@ function search(nav, sx, sz, tx, tz, max, sy, ty) {
     const k = o ? o.c : nearNode(nav, tx, tz, ty, 12, gen); if (k < 0) break; if (run(k, -1, 200, true) && closed[s] !== gen) continue; // そこも囲まれている
     t = k; if (o) { post = o.pts.reverse(); post.push([tx, tz]); } else { [tx, tz] = navCenter(nav, cell(k)); post = null; } aim(); break;
   }
-  if (s !== t && run(s, t, max) && CARS && best !== t) {
+  //  いる所も同じ。着いた升目がまた囲まれていれば、その外の升目まで（8 回まで。12-27。★21）: 前は 2 回目でやめて、いる所で終わる道を返し、
+  //   戦車と柵の間などで、歩く操作も出さないまま 20 秒より長く立っていることがあった
+  if (s !== t && run(s, t, max) && CARS && best !== t) for (let i = 0; i < 8; i++) {
     const u = up[navCellOf(nav, tx, tz)], o = toOpen(nav, sx, sz, sy, tx, tz, true, 900, ty ?? (u ? nav.top[u - N] : null), gen); exp += nav.lastFine * 10;
-    if (o && o.goal) { nav.lastExp += exp; return o.pts; } if (o) { s = o.c; pre = o.pts; run(s, t, max); }
+    if (o && o.goal) { nav.lastExp += exp; return o.pts; } if (!o) break;
+    s = o.c; pre = o.pts; if (!run(s, t, max, true) || best === t) break;
   }
   nav.lastExp += exp; // 調べたマスの数（ai.js が 1 ステップの予算から引く）
   if (s === t) return [...(pre || []), ...(CARS && near[cell(s)] ? [mid(s)] : []), ...(post || [[tx, tz]])];

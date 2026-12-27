@@ -29,19 +29,30 @@ export const AIDKIT = { hp: 400, rate: 10, pts: 10 };
 //  包帯・投げ物は 1つ 25、RPG は 1 発 40。4 秒に1つ
 export const AIDBOX = { aid: 100, thr: 50, gad: 100, aidSmall: 40, cost: 25, rpg: 40, c4: 20, every: 4 };
 
-// 箱を置く所（弾薬箱と医療キット。人もボットも同じ。12-26 19:29）: 足もとから前へ、地面づたいに 0.75m まで。高さは、置く所の地面（床・階段・低い段の上）。
+// 物を置く所（弾薬箱・医療キット 12-26 19:29、地雷・クレイモア 12-27 05:02。人もボットも同じ）: 足もとから前へ、地面づたいに D（箱 0.75m・地雷 0.8m）まで。高さは、置く所の地面（床・階段・低い段の上）。
 //  歩いて上がれない段・壁・塀・車か、歩いて下りられない段（どちらも 0.36m より大きい）が前にあれば、その手前に置く。塀の上や屋根の端でも、足もとの面の上に残る。
-//  前は、足の高さのまま 0.75m 先へ置いていた: 上り坂では地面に埋まり（25°より急だと、だれも使えない）、下り坂と段の端では宙に浮き、壁の前では壁の中に入った
+//  対戦車地雷（under）だけは、車のそばでの置き方が前のまま（止まっている車の下へ差し込んで壊す使い方を残す）
+//  前は、足の高さのまま前へ置いていた: 上り坂では地面に埋まり（25°より急だと、箱はだれも使えず、地雷は爆発しても傷つかない）、下り坂と段の端では宙に浮き、壁の前では壁の中に入った
 const _bs = [0, 0, 0], BOX_R = 0.2;
-export function boxSpot(S, w, a) {
-  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), g0 = standAt(w, a.x, a.z, a.y), L = [[a.x, g0 > -50 ? g0 : a.y, a.z]];
+export function boxSpot(S, w, a, D = 0.75, under = false) {
+  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), st = D / 5, g0 = standAt(w, a.x, a.z, a.y), L = [[a.x, g0 > -50 ? g0 : a.y, a.z]];
   for (let k = 1; k <= 5; k++) {
-    const y = L[k - 1][1], x = a.x + fx * 0.15 * k, z = a.z + fz * 0.15 * k, g = standAt(w, x, z, y);
+    const y = L[k - 1][1], x = a.x + fx * st * k, z = a.z + fz * st * k, g = standAt(w, x, z, y);
     if (g < y - STEP - 0.02) { if (g > -50 && k > 1) L.pop(); break; } // 下の段: 端からはみ出さないよう、もう 1 つ手前
-    if (pushOut(w, x, z, g + STEP, g + 0.8, BOX_R, S.doors, -1, _bs)[2] || (S.veh && S.veh.length && vehPush(S, x, z, g, g + 0.8, BOX_R, _bs))) break;
+    if (pushOut(w, x, z, g + STEP, g + 0.8, BOX_R, S.doors, -1, _bs)[2] || (!under && S.veh && S.veh.length && vehPush(S, x, z, g, g + 0.8, BOX_R, _bs))) break;
     L.push([x, g, z]);
   }
   return L[L.length - 1];
+}
+
+// 前へ D の所に作った物 o を、車の上か、置ける所（boxSpot）へ
+export function putAt(S, w, a, o, D = 0.75, under = false) {
+  if (S.veh && S.veh.length) vehPlace(S, o, a); // 車の上にも置ける（車といっしょに動く）
+  if (!w) return;
+  // 車体の中（ドアの横から、窓の下の面）になる時は、車に載せずに手前の地面へ
+  const v = o.onVeh != null ? vehById(S, o.onVeh) : null, p = o.lp;
+  if (!under && v && VEH[v.type].hull.some(h => p[0] > h[0] && p[0] < h[3] && p[1] + 0.1 > h[1] && p[1] + 0.1 < h[4] && p[2] > h[2] && p[2] < h[5])) { o.onVeh = null; delete o.lp; delete o.lyaw; }
+  if (o.onVeh == null && !o.fall) [o.x, o.y, o.z] = boxSpot(S, w, a, D, under);
 }
 
 export function placeAmmo(S, a, id, ev, w = null) {
@@ -49,13 +60,7 @@ export function placeAmmo(S, a, id, ev, w = null) {
   const L = S.ammo || (S.ammo = []);
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
   const b = { id: (S.ammoN = (S.ammoN || 0) + 1), team: a.team, big, kit, aid: kit ? 0 : big ? AIDBOX.aid : AIDBOX.aidSmall, thr: big ? AIDBOX.thr : 0, gad: big ? AIDBOX.gad : 0, left: kit ? AIDKIT.hp : big ? AMMOBOX.big : AMMOBOX.small, x: a.x + fx * 0.75, y: a.y, z: a.z + fz * 0.75, yaw: a.yaw, t: S.t, by: a.id };
-  if (S.veh && S.veh.length) vehPlace(S, b, a); // 車の上にも置ける（車といっしょに動く）
-  if (w) {
-    // 車体の中（ドアの横から、窓の下の面）になる時は、車に載せずに手前の地面へ
-    const v = b.onVeh != null ? vehById(S, b.onVeh) : null, p = b.lp;
-    if (v && VEH[v.type].hull.some(h => p[0] > h[0] && p[0] < h[3] && p[1] + 0.1 > h[1] && p[1] + 0.1 < h[4] && p[2] > h[2] && p[2] < h[5])) { b.onVeh = null; delete b.lp; delete b.lyaw; }
-    if (b.onVeh == null && !b.fall) [b.x, b.y, b.z] = boxSpot(S, w, a);
-  }
+  putAt(S, w, a, b);
   L.push(b);
   if (ev) ev.push({ e: 'ammoBox', k: 'place', id: b.id, by: a.id, team: a.team, x: b.x, y: b.y, z: b.z, big, kit });
   return b;

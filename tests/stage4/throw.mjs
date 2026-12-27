@@ -13,7 +13,7 @@ import { park } from '../lib/park.mjs';
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 const _t = [0, 0, 0], sec = (n) => +(n / 60).toFixed(2), f1 = (v) => (v == null ? '-' : v.toFixed(1));
 
-function arena(size = 'medium') {
+export function arena(size = 'medium') {
   const G = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 7, roster: [], per: 6 }), { S, w } = G; park(G); step(G, {});
   const AI = new Map(); S.actors.forEach((a, i) => { AI.set(a.id, [a.ai, a.pid]); a.ai = null; a.pid = 100 + i; });
   const full = (a) => Object.assign(a, { hp: 100, maxHp: 100, alive: true, dead: false, down: false, dbno: 0, dbnoCount: 0, bleed: 0, stun: 0, flinch: 0, supp: 0, deaf: 0, spawnProt: 0, hqProt: 0, act: null, vault: null, oob: 0, pitch: 0, st: 0, stance: 0, stateT: 0 });
@@ -27,7 +27,7 @@ function arena(size = 'medium') {
   const clear = () => { S.nades.length = 0; S.bullets.length = 0; S.blasts.length = 0; S.clouds.length = 0; S.m.respawn.length = 0; S.veh.length = 0; for (const a of S.actors) a.veh = null; };
   clear(); return { G, S, w, m: S.m, put, go, cls, full, only, wake, sleep, clear, R: w.areas[size].rect };
 }
-const clearAt = (X, x, z, r = 0.5) => { const { w, m, R } = X, y = heightAt(w, x, z); if (x < R[0] + 30 || x > R[2] - 30 || z < R[1] + 30 || z > R[3] - 30 || m.hq.some(h => Math.hypot(h[0] - x, h[1] - z) < 190) || w.waterAt(x, z) != null) return false; pushOut(w, x, z, y + 0.4, y + 3, r, _t); return !_t[2]; };
+export const clearAt = (X, x, z, r = 0.5) => { const { w, m, R } = X, y = heightAt(w, x, z); if (x < R[0] + 30 || x > R[2] - 30 || z < R[1] + 30 || z > R[3] - 30 || m.hq.some(h => Math.hypot(h[0] - x, h[1] - z) < 190) || w.waterAt(x, z) != null) return false; pushOut(w, x, z, y + 0.4, y + 3, r, _t); return !_t[2]; };
 // 投げる人の所 (x, z) から向き k の先 len m まで、間に物がなく、投げた物の通る高さまで空いている所。fl: 高さの差の決まり
 function lane(X, x, z, k, len, fl) {
   const { w } = X, y = heightAt(w, x, z), ux = Math.sin(k), uz = Math.cos(k);

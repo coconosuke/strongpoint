@@ -17,10 +17,10 @@ import { isLead } from './squad.js';
 import { DBNO, downSec } from '../engine/data/down.js';
 import { los as wLos, heightAt, ceilAt, groundAt, pushOut } from './world.js';
 import { buildWarNav, findWarPath, navCellOf, navCenter, walk, NS } from './nav.js';
-import { bldOf, bldNav, navStep, navReady, cellOf, stairAt, findInPath, packNavs, unpackNavs } from './inav.js';
+import { bldOf, bldNav, navStep, navReady, cellOf, stairAt, findInPath, cellPt, packNavs, unpackNavs } from './inav.js';
 import { hrand } from '../engine/rng.js';
 import { smokeBetween, ROCKET, nadeLand, nadePitch, THROW_PW } from '../engine/nades.js';
-import { waterHere } from '../engine/swim.js';
+import { waterHere, SWIM } from '../engine/swim.js';
 import { needsCare, medReach, personPoint, reachOK } from '../engine/interact.js';
 import { canUse, needsKit } from '../engine/usebox.js';
 import { canSupply } from '../engine/ammobox.js';
@@ -32,6 +32,7 @@ import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
 
 export const SQUAD = 8; // 分隊の人数
 const SCAN_EVERY = 6;             // 見回す間隔（ステップ）
+const KEEP_D = 2 / 3, KEEP_T = 0.3; // 狙う相手を替えない決まり（scan）: 近さの割合・見えなくなってからの秒
 const G = 9.81;
 // 武器の種類ごとの交戦距離 [近い, ちょうどよい, 遠い]
 const RANGE = { smg: [0, 40, 110], pistol: [0, 25, 70], shotgun: [0, 15, 40], rifle: [0, 70, 220], lmg: [0, 70, 240], dmr: [20, 120, 320], sniper: [40, 220, 500] };
@@ -365,7 +366,8 @@ function think(S, w, a, dt, ctx) {
     if (a.act.kind === 'box') {
       if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
       const b = ai.tgt != null && S.t - (ai.seenT ?? -1e9) < SEC(S, 1) ? S.byId[ai.tgt] : null, sup = a.act.k === 'supply', k = sup ? spareK(a.inv.w[0]) : 1;
-      if ((b && !(k < 0.25 && farFoe(a, b))) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3) || (sup && k >= 0.9)) pushAct(inp, { a: 'cancel' });
+      //  弾の箱へ向かう時と同じく、遠い敵が一瞬見えただけ・遠すぎて撃たない時も続ける（やめてはまた使い始める、のくり返しにしない）
+      if ((b && !(k < 0.25 && farFoe(a, b)) && !(sup && onBox(S, a, b) && (glimpse(S, a) || tooFar(S, a, b)))) || (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3) || (sup && k >= 0.9)) pushAct(inp, { a: 'cancel' });
     }
     return inp;
   }
@@ -385,7 +387,7 @@ function think(S, w, a, dt, ctx) {
   // 分隊長の要請（8 秒ごと。war/callin.js）
   if ((S.t + a.id * 7) % SEC(S, 8) === 0 && isLead(S, a)) leaderCalls(S, w, a, inp, ctx);
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
-  if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 6))) { if (!tgt.alive || tgt.down) { ai.tgtPos = null; ai.tgtId = null; ai.flank = null; } ai.tgt = null; tgt = null; }
+  if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 6))) { if (!tgt.alive || tgt.down) { ai.tgtPos = null; ai.tgtId = null; ai.flank = null; ai.boxFirst = null; } ai.tgt = null; tgt = null; }
   const [, rEff, rMax] = rangeOf(a);
   // 撃たれた: 撃った方を覚えて、遮蔽物へ
   if (a.lastHit && a.lastHit.by >= 0 && S.t - a.lastHit.t < 3 && ai.hitSeen !== a.lastHit.t) {
@@ -410,11 +412,16 @@ function think(S, w, a, dt, ctx) {
 
   // ---- 倒れた仲間を起こす・自分の手当て（敵が見えていないとき）
   //  敵を覚えていても、1.5 秒見えていなければ起こしに行く（前は 6 秒たつまで待ち、向かう人が決まっていても、ほとんど間に合わなかった）
-  if (tgt && !fighting(S, a) && tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
+  //  弾が尽きた人（out）の用事は 1 つずつ（12-27。★19）: 起こしに行く途中は、遠い敵が一瞬見えただけで箱へ替えない。敵が見えて箱へ向かい始めたら（boxFirst）、その敵が倒れるか、弾を足すまで、起こしに戻らない。
+  //   前は、敵が見え隠れするたびに行き先が入れ替わり、箱にも、倒れた味方にも着けなかった
+  const out = !!tgt && noAmmo(a, tgt), toBox = ai.boxFirst != null && ai.boxFirst === ai.boxGo && S.t <= ai.boxTo && rounds(a.inv.w[0]) === 0;
+  if (tgt && !toBox && (!fighting(S, a) || (out && ai.reviving != null && quiet(S, a, tgt) && glimpse(S, a))) && tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
   //  主の銃が空で敵が遠い: 撃ち合いを切って弾を足す（自分の箱を置くか、箱へ行く。前は、遠くの敵と拳銃で撃ち合い続けていた。第4段階）
-  if (tgt && !a.swim && noAmmo(a, tgt) && (toPlace(S, a, inp, ctx) || toAmmo(S, w, a, inp, ctx, sk, dt))) return inp; // 泳いでいる間は、岸へ（inWater）
+  if (out && !a.swim && (toPlace(S, a, inp, ctx) || toAmmo(S, w, a, inp, ctx, sk, dt))) { if (ai.boxGo != null) { ai.reviving = null; ai.boxFirst = ai.boxGo; } return inp; } // 泳いでいる間は、岸へ（inWater）
+  //  弾の箱へ向かい始めていたら、遠い敵が一瞬見えただけでは戻らない（12-27 05:02。onBox）。前は、物陰へ戻って 3〜6 秒待ち、また一歩出て同じ敵が見える、をくり返した
+  if (tgt && onBox(S, a, tgt) && glimpse(S, a) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
   if (!tgt) {
-    if (tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
+    if (!toBox && tryRevive(S, w, a, inp, ctx, sk, dt)) return inp;
     // 味方の要請（11-27 16:51。requests.js）: 弾薬箱を届ける・治しに行く・ついて行く・守る
     if (!ai.req) bringAmmo(S, a, ctx);
     if (ai.req && serveReq(S, w, a, inp, ctx, sk, dt)) return inp;
@@ -437,7 +444,7 @@ function think(S, w, a, dt, ctx) {
   if (wet === 1) return inp;
   // ---- 撃ち合い
   if (wet) { /* 泳いでいる: 撃てないので、向かう先へ泳ぎ続ける */ }
-  else if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax)) return inp; }
+  else if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) || (onBox(S, a, tgt) && toAmmo(S, w, a, inp, ctx, sk, dt))) return inp; } // 遠すぎて撃たずに進む時は、目標の拠点より先に、向かっていた箱へ
   else if (ai.tgtPos && S.t - (ai.seenT ?? -1e9) < SEC(S, ai.clearing != null ? 22 : 9) && ai.tgtId != null) { if (lost(S, w, a, inp, ctx, sk, dt)) return inp; }
   else if (ai.look && S.t - ai.lookT < SEC(S, 1.5)) { const e = eyeAI(S, a); inp.yaw = turnToward(a.yaw, yawTo(ai.look[0] - e[0], ai.look[2] - e[2]), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; ai.lookLock = true; }
 
@@ -493,8 +500,9 @@ function boardThink(S, w, a, inp, ctx, sk, dt) {
   let seat = ai.wheel ? 0 : D.seats.findIndex((s, i) => s.gun && v.seats[i] == null);
   if (seat < 0) seat = D.seats.findIndex((s, i) => i > 0 && v.seats[i] == null);
   if (seat < 0) { ai.board = null; return false; }
-  const s = D.seats[seat], dx = s.door[0], dz = s.door[1];
-  const px = v.x + dz * Math.sin(v.yaw) + dx * Math.cos(v.yaw), pz = v.z + dz * Math.cos(v.yaw) - dx * Math.sin(v.yaw);
+  //  乗る口の前がほかの車でふさがっていれば、反対側・前・後ろから（車体から 2.6m までなら、人もどこからでも乗れる。12-27。★21）。前は、着けない口の近くで、車がいなくなるまで立っていた
+  const s = D.seats[seat], at = (dx, dz) => [v.x + dz * Math.sin(v.yaw) + dx * Math.cos(v.yaw), v.z + dz * Math.cos(v.yaw) - dx * Math.sin(v.yaw)];
+  const DP = [at(s.door[0], s.door[1]), at(-s.door[0], s.door[1]), at(0, D.L / 2 + 0.6), at(0, -D.L / 2 - 0.6)], [px, pz] = DP.find(p => !underCar(S, p[0], p[1], v)) || DP[0];
   if (Math.hypot(px - a.x, pz - a.z) < 1.6 || Math.hypot(v.x - a.x, v.z - a.z) < D.L / 2 + 0.9) { pushAct(inp, { a: 'vehIn', id: v.id, seat }); ai.board = null; return true; }
   moveToPoint(S, w, a, inp, [px, pz, v.y], ctx, sk, dt, { sprint: Math.hypot(px - a.x, pz - a.z) > 8, face: true });
   return true;
@@ -589,6 +597,13 @@ function ammoSwitch(S, a, inp, tgt) {
 }
 // 弾を補給する（人と同じ操作。usebox.js）: 予備が半分以下なら 12m、1/4 以下なら 45m、主の銃が空なら 100m、主副とも空なら 150m までの味方の弾薬箱・補給物資へ行き、
 //  そばで使って 9 割まで満ちたら離れる（自分の箱がある人は 12m まで。遠ければ自分の箱を置く）。主副とも空で箱がなければ、味方に「弾薬をくれ」と頼み（20 秒ごと。人の要請と同じ）、届けに来る人が近くまで来たら止まって待つ
+//  川に沈んで、そば（1.6m）に足のつく所もない箱（川へ落ちた補給物資）は選ばない（12-27。★20）: 泳いでいる間は手が使えず、だれも使えない。前は、上に浮かんだまま、時間切れまで止まった
+const sunk = (w, b) => {
+  const deep = (x, z) => { const q = waterHere(w, x, z); return !!q && q.d >= SWIM.leave && b.y < q.wl + 0.5; }; // 橋の上の箱は、川に沈んでいない
+  if (!deep(b.x, b.z)) return false;
+  for (let k = 0; k < 8; k++) if (!deep(b.x + Math.sin(k * Math.PI / 4) * 1.6, b.z + Math.cos(k * Math.PI / 4) * 1.6)) return false;
+  return true;
+};
 function toAmmo(S, w, a, inp, ctx, sk, dt) {
   const ai = a.ai, w0 = a.inv.w[0], w1 = a.inv.w[1];
   if (!w0) return false;
@@ -603,7 +618,7 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
     let bd = dry ? 150 : empty ? 100 : k <= 0.25 ? 45 : k <= 0.5 ? 12 : 0;
     if (boxN(a)) bd = Math.min(bd, 12); // 自分の箱があれば、それを置く（toPlace）
     if (!bd) return false;
-    for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || (b.id === ai.boxNo && S.t < ai.boxNoT) || !canSupply(a, b)) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6) { bd = d; box = b; } }
+    for (const b of S.ammo || []) { if (b.team !== a.team || b.kit || (b.id === ai.boxNo && S.t < ai.boxNoT) || !canSupply(a, b)) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && Math.abs(b.y - a.y) < 6 && !sunk(w, b)) { bd = d; box = b; } }
     if (!box) {
       if (!dry) return false;
       if (!(S.t < ai.askT)) { ai.askT = S.t + SEC(S, 20); pushAct(inp, { a: 'req', k: 'ammo' }); }
@@ -695,6 +710,16 @@ function toRepair(S, w, a, inp, ctx, sk, dt) {
   return true;
 }
 
+// 撃たずに進む敵: 交戦距離の外（ときどき止まって撃つ）。遠い敵（ちょうどよい距離の 2 倍より先）は、撃たれていなければ、3秒ごとに半分だけ止まって撃ち、ほかは目標へ進む
+//  （遠くの敵に足を止めて撃ち合い続けると、拠点の取り合いが進まず当たりも少ない。11-19 の調整）
+function tooFar(S, a, b) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z), [, rEff, rMax] = rangeOf(a);
+  return d > rMax || (d > rEff * 2 && !(a.lastHit && S.t - a.lastHit.t < SEC(S, 4)) && hrand(a.id, Math.floor(S.t / SEC(S, 3)), 5) >= 0.5);
+}
+// quiet: 見えた敵が遠く（30m より）、撃たれていない（当たった・弾がそばを通った）。glimpse: 敵が見えているのが、まだ 1 秒より短い。onBox: 弾の箱へ向かう途中（時間切れの前・起こしに行く途中ではない）で、敵は quiet
+const quiet = (S, a, b) => farFoe(a, b) && !wasShot(S, a) && !((a.supp || 0) > 0.3);
+const glimpse = (S, a) => a.ai.seenT - (a.ai.see0 ?? -1e9) < SEC(S, 1);
+const onBox = (S, a, b) => a.ai.boxGo != null && S.t <= a.ai.boxTo && a.ai.reviving == null && !a.swim && quiet(S, a, b);
 // ---- 撃ち合い（見えている敵）。true: この入力で決まり
 function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
   const ai = a.ai;
@@ -702,12 +727,7 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
   const visible = S.t - ai.seenT < SCAN_EVERY * 2;
   const ready = S.t >= (ai.reactAt || 0);
   ai.tgtPos = [tgt.x, tgt.y, tgt.z]; ai.tgtId = tgt.id; ai.clearing = null;
-  // 遠すぎる敵（交戦距離の外）は撃たずに進む（ときどき止まって撃つ）
-  if (d > rMax) return false;
-  // 遠い敵（ちょうどよい距離の 2 倍より先）: 撃たれていなければ、3秒ごとに半分だけ止まって撃ち、ほかは目標へ進む
-  //  （遠くの敵に足を止めて撃ち合い続けると、拠点の取り合いが進まず当たりも少ない。11-19 の調整）
-  const shotAt = a.lastHit && S.t - a.lastHit.t < SEC(S, 4);
-  if (d > rEff * 2 && !shotAt && hrand(a.id, Math.floor(S.t / SEC(S, 3)), 5) >= 0.5) return false;
+  if (tooFar(S, a, tgt)) return false;
   const err = aimAtTgt(S, a, inp, visible ? tgt : null, sk, dt, visible);
   // 遮蔽物: 撃たれた・開けた所に立っている・前の遮蔽物が向きに合わない → 探す（2.5秒ごと）
   const cvNow = ai.cov && (ai.cov.win ? covAt(ai.cov, a) : ai.cov.k === navCellOf(ctx.nav, a.x, a.z)) ? covKind(ctx, ai.cov, tgt.x, tgt.z) : 0;
@@ -998,6 +1018,11 @@ function spotIn(S, w, a, f) {
   return [f.x, f.z];
 }
 
+// (x, z) が、止まっている車（not のほか）の下か、体が立てないほど近い所か
+const underCar = (S, x, z, not = null) => (S.veh || []).some(v => {
+  if (v === not || Math.abs(v.spd) > 1) return false; const D = VEH[v.type], dx = x - v.x, dz = z - v.z, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  return Math.abs(dx * fz - dz * fx) < D.W / 2 + 0.3 && Math.abs(dx * fx + dz * fz) < D.L / 2 + 0.3;
+});
 // ---- 遮蔽物を探す: まわりのマスを点数で比べる（敵の向きの遮蔽物・近さ・ちょうどよい距離・仲間から離れる・取られていない）
 // o: { R: 探す半径, center: 探す中心（なければ自分）, pref: ちょうどよい距離（0 で見ない）, goal: 進む先（近づく方が少しよい）, spread: 仲間との間 }
 function findCover(S, w, a, ctx, tx, tz, o = {}) {
@@ -1030,7 +1055,7 @@ function findCover(S, w, a, ctx, tx, tz, o = {}) {
   // 上位3つだけ、撃てるか（低い物は立って上から・高い物は横から）を見通しで確かめる
   const ty = heightAt(w, tx, tz) + 1.3; let first = null, tried = 0;
   for (const c of cand) {
-    if (deepAt(w, c.x, c.z)) continue; // 水の中の物陰は選ばない（撃てない）
+    if (deepAt(w, c.x, c.z) || underCar(S, c.x, c.z)) continue; // 水の中の物陰は選ばない（撃てない）。止まっている車の下も（着けない。12-27。★21）
     if (++tried > 3) break; first = first || c;
     const gy = heightAt(w, c.x, c.z);
     if (c.kind === 1 || c.kind === 0) { if (wLos(w, c.x, gy + 1.55, c.z, tx, ty, tz)) return { ...c, side: 1 }; continue; }
@@ -1417,10 +1442,12 @@ function parked(S, a, to) {
 }
 // 今いる所からの、建物の中の道。階段の途中なら、まず階段の上か下の端へ（着くまでが短い方）。
 //  前は、高さのいちばん近い階の、いちばん近い所から始めていて、手すりの向こうの点へまっすぐ押し続けた（12-26）
-function fromHere(ns, a, k) {
-  const E = stairAt(ns, a.x, a.y, a.z); if (!E) return findInPath(ns, cellOf(ns, a.x, a.y, a.z), k);
+//  今いるマスのまん中から見通せても、今いる所からは壁の角に当たる時は、まずマスのまん中へ（12-27。★22）
+function fromHere(w, ns, a, k) {
+  const E = stairAt(ns, a.x, a.y, a.z);
+  if (!E) { const c = cellOf(ns, a.x, a.y, a.z), P = findInPath(ns, c, k); if (P && walk(w, a.x, a.z, a.y, P[0][0], P[0][1], 0.26) == null) P.unshift([...cellPt(ns, c), 1]); return P; }
   let best = null, bl = 1e9;
-  for (const e of E) { const P = e.k === k ? [] : findInPath(ns, e.k, k); if (!P) continue; let l = e.d, [x, z] = e.p; for (const q of P) { l += Math.hypot(q[0] - x, q[1] - z); [x, z] = q; } if (l < bl) { bl = l; best = [[e.p[0], e.p[1], 1], ...P]; } }
+  for (const e of E) { const P = e.k === k ? [] : findInPath(ns, e.k, k); if (!P) continue; let l = e.d, [x, z] = e.p; for (const q of P) { l += Math.hypot(q[0] - x, q[1] - z); [x, z] = q; } if (l < bl) { bl = l; best = [[e.p[0], e.p[1], 1], [...cellPt(ns, e.k), 1], ...P]; } }
   return best;
 }
 // 道を作る: 外どうしは外の格子。始まりか終わりが建物の中なら、中の格子と出入り口でつなぐ（出る→外→入る）。
@@ -1433,12 +1460,12 @@ function planPath(S, w, a, to, ctx) {
   const ns = bs ? navFor(w, bs, ctx) : null, nt = bt ? (bt === bs ? ns : navFor(w, bt, ctx)) : null;
   if ((bs && !ns) || (bt && !nt)) return null;
   const ty = to.length > 2 && to[2] != null ? to[2] : bt ? bt.y : 0;
-  if (bs && bs === bt) return fromHere(ns, a, cellOf(ns, to[0], ty, to[1])) || [[to[0], to[1], 1]];
+  if (bs && bs === bt) return fromHere(w, ns, a, cellOf(ns, to[0], ty, to[1])) || [[to[0], to[1], 1]];
   const P = [];
   let sx = a.x, sz = a.z;
   if (bs) {
     const e = pickExit(ns, to[0], to[1], a.x, a.z);
-    if (e) { const ip = fromHere(ns, a, e.k); if (ip) P.push(...ip); P.push([e.ix, e.iz, 1], [e.x, e.z, 1]); sx = e.x; sz = e.z; }
+    if (e) { const ip = fromHere(w, ns, a, e.k); if (ip) P.push(...ip); P.push([e.ix, e.iz, 1], [e.x, e.z, 1]); sx = e.x; sz = e.z; }
   }
   if (bt) {
     const e = pickExit(nt, sx, sz, to[0], to[1]);
@@ -1634,9 +1661,16 @@ function scan(S, w, a, ctx, sk) {
     cand.push([d, b]);
   }
   cand.sort((p, q) => p[0] - q[0]);
-  let found = null, n = 0;
+  // 今の相手（c0）が見えている間は、近さが同じくらいの敵（今の相手までの 2/3 より近くはない）が見えても、狙う相手を替えない（12-27 05:02）。
+  //  前は、いつも見えた中でいちばん近い敵へ替えていた: 身を乗り出す・向きを変えるだけで見える敵が入れ替わり、替えるたびに撃ち始めるまでの待ち（reactAt）が
+  //  やり直しになって、撃たないまま止まることがあった。見えなくなって 0.3 秒までも、替えない。
+  //  銃で撃てない相手（戦車・装甲車の中）と、足を止めて撃つには遠い相手（ちょうどよい距離の 2 倍より先）からは、撃てる敵へ替える。砲口がふさがっている間は、前のとおり近い順
+  const c0 = ai.tgt != null ? S.byId[ai.tgt] : null, dc = c0 ? Math.hypot(c0.x - a.x, c0.z - a.z) : 0, dF2 = rangeOf(a)[1] * 2;
+  const keep = !!c0 && c0.alive && !c0.down && S.t - (ai.blkT ?? -1e9) > SEC(S, 0.5), hard = (b) => !!b.veh && hardVeh(S, b);
+  const better = (b, d) => d < dc * KEEP_D || (!a.veh && ((dc > dF2 && d <= dF2) || (hard(c0) && !hard(b))));
+  let found = null, alt = null, n = 0;
   for (const [d, b] of cand) {
-    if (n >= 4) break;
+    if (n >= 4 || alt) { if (!keep) break; if (b !== c0) continue; }
     const ang = Math.abs(angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw));
     // 聞こえる: 撃った音（90m まで）・走る足音（16m まで）
     const heard = (b.fireK || 0) > 0.2 && d < 90, steps = !heard && d < 16 && (b.spd || 0) > 3.2 && b.ground !== false;
@@ -1688,9 +1722,12 @@ function scan(S, w, a, ctx, sk) {
     k *= 1 - sm;
     r.det = Math.min(1.5, r.det + k * SCAN_EVERY * S.dt * 2.4);
     r.t = S.t;
-    if (r.det >= 1) { found = b; break; }
+    if (r.det >= 1) { if (b === c0 || !keep || better(b, d)) { found = b; break; } alt = b; }
   }
+  if (alt && !found && S.t - (ai.seenT ?? -1e9) > SEC(S, KEEP_T)) found = alt;
+  else if (alt && found !== alt) tellSquad(S, a, alt); // 狙わなくても、見えた敵は分隊に伝える
   if (found) {
+    if (S.t - (ai.seenT ?? -1e9) > SEC(S, 0.5)) ai.see0 = S.t; // 敵が見え始めた時（だれでも。0.5 秒より長くとぎれたら、始めから）
     // 撃ち返すまで: 人ごとの反応に、遠いほど長い間（狙いを合わせる。200m で +0.5 秒）
     if (ai.tgt !== found.id) { const dF = Math.hypot(found.x - a.x, found.z - a.z); ai.tgt = found.id; ai.reactAt = S.t + Math.round((sk.react[0] + (sk.react[1] - sk.react[0]) * hrand(a.id, S.t, 21) + Math.min(1.2, Math.max(0, dF - 60) / 280)) / S.dt); }
     ai.seenT = S.t; ai.tgtPos = [found.x, found.y, found.z]; ai.tgtId = found.id;

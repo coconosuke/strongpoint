@@ -6,7 +6,8 @@
 // 11-27: 撃たれると爆発する（どちらの側の弾でも）。爆発の届く距離 対人地雷 人 5m・クレイモア 人 4m、
 //  まわりの爆発物を誘爆させる距離（Triggerable）対人地雷 8m・クレイモア 4m・C4 5m。置いておけるのは 1 人 4 つまで（5 つ目で古い物が消える）。
 //  クレイモアのダメージは人 200。置いた人が死んでも残る。作動までの時間・扇の角度は推測
-import { vehPlace, toLocal, VEH } from '../war/vehicles.js';
+import { toLocal, VEH } from '../war/vehicles.js';
+import { putAt } from './ammobox.js';
 const D = Math.PI / 180;
 export const MINE = {
   apmine: { arm: 1.5, r: 1.0, trig: 8, blast: { r: 5, dmg: 400, fall: 2.0 } },
@@ -19,18 +20,17 @@ export const MINE = {
 // 爆発物ごとの、まわりの爆発物を誘爆させる距離（wiki の Triggerable）。ほかの爆発（手榴弾・RPG）は推測で届く距離の半分（3m まで）
 export const TRIG = { c4: 5 };
 
-export function placeMine(S, w, a, id, ev, groundY) {
-  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-  const x = a.x + fx * 0.8, z = a.z + fz * 0.8;
-  const y = groundY ? groundY(x, z, a.y) : a.y;
-  const m = { id: (S.mineN = (S.mineN || 0) + 1), kind: id, team: a.team, by: a.id, x, y, z, yaw: a.yaw, t: S.t, armAt: S.t + Math.round(MINE[id].arm / S.dt) };
-  if (S.veh && S.veh.length) vehPlace(S, m, a); // 車の上にも置ける（車といっしょに動く）
+// 置く所は、弾薬箱と同じ決まり（ammobox.js の boxSpot。12-27 05:02）。前は足の高さのまま 0.8m 先へ置いていて、上り坂では土に埋まり、爆発しても傷つかなかった
+export const MINE_D = 0.8;
+export function placeMine(S, w, a, id, ev) {
+  const m = { id: (S.mineN = (S.mineN || 0) + 1), kind: id, team: a.team, by: a.id, x: a.x + Math.sin(a.yaw) * MINE_D, y: a.y, z: a.z + Math.cos(a.yaw) * MINE_D, yaw: a.yaw, t: S.t, armAt: S.t + Math.round(MINE[id].arm / S.dt) };
+  putAt(S, w, a, m, MINE_D, id === 'atmine');
   const L = S.mines || (S.mines = []);
   L.push(m);
   // 1 人 4 つまで（種類ごと）。5 つ目を置くと、いちばん古い物が消える
   const mine = L.filter(q => q.by === a.id && q.kind === id);
   if (mine.length > MINE.max) { const old = mine[0]; L.splice(L.indexOf(old), 1); if (ev) ev.push({ e: 'mine', k: 'gone', id: old.id, kind: id }); }
-  if (ev) ev.push({ e: 'mine', k: 'place', id: m.id, by: a.id, kind: id, x, y, z });
+  if (ev) ev.push({ e: 'mine', k: 'place', id: m.id, by: a.id, kind: id, x: m.x, y: m.y, z: m.z });
   return m;
 }
 

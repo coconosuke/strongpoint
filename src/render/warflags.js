@@ -184,6 +184,13 @@ WarFlags.prototype._drawRallies = function (f) {
   gl.uniform3f(P.u.uTint, 1, 1, 1);
   if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, -1);
 };
+// 坂に置いた箱・地雷は、地面の傾きに沿わせる（真ん中の高さは地面と同じ。平らなままだと、山側の半分が土の中に見える）。床・階段・車の上では平ら。k: 大きさ
+function lean(M, W, q, k) {
+  if (!W || !(Math.abs(heightAt(W, q.x, q.z) - q.y) < 0.03)) return;
+  const gx = (heightAt(W, q.x + 0.25, q.z) - heightAt(W, q.x - 0.25, q.z)) * 2, gz = (heightAt(W, q.x, q.z + 0.25) - heightAt(W, q.x, q.z - 0.25)) * 2;
+  const l = 1 / Math.hypot(gx, 1, gz), ux = -gx * l, uy = l, uz = -gz * l, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), up = gx * fx + gz * fz, m = 1 / Math.hypot(1, up), zx = fx * m, zy = up * m, zz = fz * m;
+  M[0] = (uy * zz - uz * zy) * k; M[1] = (uz * zx - ux * zz) * k; M[2] = (ux * zy - uy * zx) * k; M[4] = ux * k; M[5] = uy * k; M[6] = uz * k; M[8] = zx * k; M[9] = zy * k; M[10] = zz * k;
+}
 WarFlags.prototype._drawMags = function (f, D, box) {
   const r = this.r, gl = this.gl, P = r.P.world, M = this.M;
   r._bindLight(P, f);
@@ -198,13 +205,7 @@ WarFlags.prototype._drawMags = function (f, D, box) {
     if (!box && q.y0 != null && S) { const t = Math.max(0, (S.t - q.t) * S.dt), h = (q.y0 - q.y) - 4.9 * t * t; if (h > 0) { y += h; roll = (1 - h / (q.y0 - q.y)) * 2.2; } }
     const k = box && !q.big && !q.kit ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
     M.fill(0); M[0] = c; M[2] = -s; M[5] = k; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = y; M[14] = q.z;
-    // 坂に置いた箱は、地面の傾きに沿わせる（真ん中の高さは地面と同じ。平らなままだと、山側の半分が土の中に見える）。床・階段・車の上では平ら
-    const W = box && q.onVeh == null ? this.ww : null;
-    if (W && Math.abs(heightAt(W, q.x, q.z) - q.y) < 0.03) {
-      const gx = (heightAt(W, q.x + 0.25, q.z) - heightAt(W, q.x - 0.25, q.z)) * 2, gz = (heightAt(W, q.x, q.z + 0.25) - heightAt(W, q.x, q.z - 0.25)) * 2;
-      const l = 1 / Math.hypot(gx, 1, gz), ux = -gx * l, uy = l, uz = -gz * l, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), up = gx * fx + gz * fz, m = 1 / Math.hypot(1, up), zx = fx * m, zy = up * m, zz = fz * m;
-      M[0] = (uy * zz - uz * zy) * k; M[1] = (uz * zx - ux * zz) * k; M[2] = (ux * zy - uy * zx) * k; M[4] = ux * k; M[5] = uy * k; M[6] = uz * k; M[8] = zx * k; M[9] = zy * k; M[10] = zz * k;
-    }
+    if (box && q.onVeh == null) lean(M, this.ww, q, k);
     if (roll) { const cr = Math.cos(roll), sr = Math.sin(roll); for (let i = 0; i < 3; i++) { const a = M[4 + i], b = M[8 + i]; M[4 + i] = cr * a + sr * b; M[8 + i] = -sr * a + cr * b; } }
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     drawMesh(gl, box ? (q.kit ? this.kitMesh : this.ammoMesh) : q.n > 0 ? this.magMesh : this.mag0Mesh);
@@ -224,6 +225,7 @@ WarFlags.prototype._drawMines = function (f, L) {
     if (Math.hypot(q.x - r.camPos[0], q.z - r.camPos[2]) > 60) continue;
     const c = Math.cos(q.yaw), s = Math.sin(q.yaw);
     M.fill(0); M[0] = c; M[2] = -s; M[5] = 1; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = q.y + 0.005; M[14] = q.z;
+    if (q.onVeh == null) lean(M, this.ww, q, 1);
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     drawMesh(gl, q.kind === 'clay' ? this.clayMesh : q.kind === 'atmine' ? this.atMesh : this.apMesh);
   }

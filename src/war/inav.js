@@ -219,7 +219,7 @@ export function cellOf(nav, x, y, z) {
   const l = nav.lvOf(y) >= 0 ? nav.lvOf(y) : (() => { let b = 0, bd = 1e9; for (let i = 0; i < nav.L; i++) { const d = Math.abs(nav.lv[i] - y); if (d < bd) { bd = d; b = i; } } return b; })();
   return nav.nearOpen(l, x, z, 4);
 }
-const ptOf = (nav, k) => { const c = k % nav.NC, i = c % nav.W, j = (c - i) / nav.W; return [nav.cx(i), nav.cz(j)]; };
+export const cellPt = (nav, k) => { const c = k % nav.NC, i = c % nav.W, j = (c - i) / nav.W; return [nav.cx(i), nav.cz(j)]; };
 // 建物の中の A*（同じ高さは 8 方向・階段はつながり）。戻り値: 点の列 [[x, z, 1], ...]（1 = 中の点: 曲がり角で近くまで寄る）。届かなければ null
 // 階段の上（両端の間の線から 0.8m まで・高さの差が 0.45m まで）にいれば、その両端 [{ k: マス, p: 点, d: そこまでの長さ }, ...]。いなければ null
 export function stairAt(nav, x, y, z) {
@@ -276,14 +276,15 @@ export function findInPath(nav, s, t, max = 6000) {
     const nx = cells[a + 1];
     if (Math.floor(nx / NC) !== Math.floor(cells[a] / NC)) {
       const e = links.get(cells[a])[via[nx]]; for (const p of e.pts) pts.push([p[0], p[1], 1]);
-      a++; continue;
+      //  階段を抜けた先のマスのまん中まで行ってから曲がる（12-27。★22）: 次の点を見通すのは、このマスから。前は階段の端の点からすぐ曲がり、壁の角や手すりを押し続けることがあった
+      a++; { const p = cellPt(nav, cells[a]); pts.push([p[0], p[1], 1]); } continue;
     }
     let b = a + 1;
     while (b + 1 < cells.length && Math.floor(cells[b + 1] / NC) === Math.floor(cells[a] / NC) && lineIn(nav, cells[a], cells[b + 1])) b++;
-    const p = ptOf(nav, cells[b]); pts.push([p[0], p[1], 1]);
+    const p = cellPt(nav, cells[b]); pts.push([p[0], p[1], 1]);
     a = b;
   }
-  if (!pts.length) { const p = ptOf(nav, t); pts.push([p[0], p[1], 1]); }
+  if (!pts.length) { const p = cellPt(nav, t); pts.push([p[0], p[1], 1]); }
   return pts;
 }
 function lineIn(nav, a, b) {
@@ -294,9 +295,10 @@ function lineIn(nav, a, b) {
   let err = dx - dy, guard = 0;
   while (guard++ < 200) {
     if (!open[l * NC + y0 * W + x0]) return false;
-    // 太さ: 斜めに進む時は両脇も空いていること
     if (x0 === x1 && y0 === y1) return true;
     const e2 = 2 * err;
+    // 太さ: 斜めに進む時は両脇も空いていること（12-27。★22。前は書いてあるだけで、見ていなかった）
+    if (e2 > -dy && e2 < dx && (!open[l * NC + y0 * W + x0 + sx] || !open[l * NC + (y0 + sy) * W + x0])) return false;
     if (e2 > -dy) { err -= dy; x0 += sx; }
     if (e2 < dx) { err += dx; y0 += sy; }
   }
