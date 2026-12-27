@@ -5,7 +5,7 @@
 //  橋とその前後、横に 1 台分の空きがない道では、止まって撃たない・下がらない・降ろさない（後ろの車が通れなくなる）
 import { VEH, kindOf } from './vehicles.js';
 import { garList, slotState, freeFor } from './garage.js';
-import { askPath, askMan, driveAlong, followMan, parkSpot, inWay, stoppedCars } from './drive.js';
+import { askPath, askMan, driveAlong, followMan, parkSpot, inWay, stoppedCars, carBlock } from './drive.js';
 import { homeArea } from './base.js';
 
 const BOT_WAIT = { tank: 60, apc: 60, armed: 20, car: 20, quad: 20 };
@@ -42,6 +42,21 @@ export const needGunner = (v) => VEH[v.type].seats.some((s, i) => i > 0 && s.gun
 // これから 8 秒のうちに出撃する分隊のボット
 function waiting(S, a) { let n = 0; for (const r of S.m.respawn) { const b = S.byId[r.id]; if (b && b !== a && b.pid == null && b.team === a.team && b.squad === a.squad && b.dead && r.at - S.t < sec(S, 8)) n++; } return n; }
 
+// 6m進んだら別の場所。切り返しと10秒判定が同時でも1回だけ数える。
+function giveUpCar(S, v, D) {
+  if (D.retryT === S.t) return false;
+  D.retryT = S.t;
+  D.tries = (D.tries || 0) + 1;
+  if (!carBlock(S, v, D)) D.jam = null;
+  else {
+    if (!D.jam || Math.hypot(v.x - D.jam.x, v.z - D.jam.z) > 6) D.jam = {x: v.x, z: v.z, n: 0};
+    D.jam.n++;
+  }
+  if (D.tries <= 9 && (!D.jam || D.jam.n < 3)) return false;
+  v.noB = S.t + sec(S, 120);
+  return true;
+}
+
 // 運転席のボットの 1 こま。goal: 分隊の目標・foe: 乗っている人が見ている敵 { d }（なければ null）。戻り値: 'exit' なら降りる
 //  D（ai.drv）: { v 車, ph 今していること, t 始めた時刻, g 目標, path 道, i 道の上の所, q 頼んでいる道の番号 }
 export function driverThink(S, w, a, v, inp, dt, goal, foe) {
@@ -67,7 +82,7 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const ask = () => {
     // 前に着けなかった所は、覚えてある「いちばん近づける所」へ
     const t = D.ret || g, rk = D.ret ? null : `${v.type}:${a.team}:${g.id}`, r = rk && S.m.reach && S.m.reach[rk], ps = !r && !D.ret && fight ? parkSpot(S, w, v, g) : null; D.g = key; D.i = 0; D.path = null; D.man = null; D.side = 0; D.part = !!r || !!(ps && ps[2]);
-    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v), nb: fight ? 0 : 1 }); D.qT = S.t;
+    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v, D.tries > 0), nb: fight ? 0 : 1 }); D.qT = S.t;
   };
   if (D.none) { (S.m.noRoad || (S.m.noRoad = {}))[a.team + k + g.id] = S.t + sec(S, 90); D.none = false; v.noB = S.t + sec(S, 120); return 'exit'; } // 道がない
   if (D.g !== key || (!D.path && D.q == null)) { if (D.g !== key) { D.av = null; D.again = 0; } ask(); if (D.ph === 'guard') to('go'); }
@@ -109,10 +124,10 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   // 目標のすぐ近く（拠点の円の外 45m まで）で詰まったら、そこで着いたことにする
   if (!D.ret && dG < g.r + 45 && (D.nst || 0) > (D.nst0 || 0)) { D.part = true; D.nst0 = D.nst; to(fight ? 'guard' : 'drop'); return null; }
   if (r === 'lost' || D.waitT > 5 || (D.nst || 0) > (D.nst0 || 0) + 1) {
-    if ((S.t - (D.qT ?? -1e9)) * S.dt > 2) { D.nst0 = D.nst || 0; D.waitT = 0; D.tries = (D.tries || 0) + 1; if (D.tries > 9) { v.noB = S.t + sec(S, 120); return 'exit'; } ask(); }
+    if ((S.t - (D.qT ?? -1e9)) * S.dt > 2) { D.nst0 = D.nst || 0; D.waitT = 0; if (giveUpCar(S, v, D)) return 'exit'; ask(); }
   }
   // 10 秒で 6m も進めていなければ、詰まりと数える（下がっては同じ所へ戻る時）
-  if (!D.mk || Math.hypot(v.x - D.mk[0], v.z - D.mk[1]) > 6) D.mk = [v.x, v.z, S.t]; else if ((S.t - D.mk[2]) * S.dt > 10 && !D.ret) { D.mk = null; D.tries = (D.tries || 0) + 1; if (D.tries > 9) { v.noB = S.t + sec(S, 120); return 'exit'; } (D.av || (D.av = [])).push([v.x + Math.sin(v.yaw) * 5, v.z + Math.cos(v.yaw) * 5, 5, 14]); D.rev = 2; D.revS = S.t % 2 ? 1 : -1; ask(); }
+  if (!D.mk || Math.hypot(v.x - D.mk[0], v.z - D.mk[1]) > 6) D.mk = [v.x, v.z, S.t]; else if ((S.t - D.mk[2]) * S.dt > 10 && !D.ret) { D.mk = null; if (giveUpCar(S, v, D)) return 'exit'; (D.av || (D.av = [])).push([v.x + Math.sin(v.yaw) * 5, v.z + Math.cos(v.yaw) * 5, 5, 14]); D.rev = 2; D.revS = S.t % 2 ? 1 : -1; ask(); }
   return null;
 }
 // 下がる先: いちばん近い、奪われかけていない自分の拠点（今の目標より後ろ）か、本陣

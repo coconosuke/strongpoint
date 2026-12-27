@@ -255,7 +255,7 @@ function manOpen(S, w, q) {
   // 道の点までの長さと向き
   T.L = [0]; for (let i = 1; i < q.P.length; i++) T.L.push(T.L[i - 1] + Math.hypot(q.P[i][0] - q.P[i - 1][0], q.P[i][1] - q.P[i - 1][1]));
   T.H = q.P.map((p, i) => { const a = q.P[Math.max(0, i - 1)], b = q.P[Math.min(q.P.length - 1, i + 1)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); });
-  T.k0 = T.L.findIndex(l => l >= 7); if (T.k0 < 0 || q.P.length < 4) { T.res = null; return T; }
+  T.k0 = T.L.findIndex(l => l >= 7); if (!q.escape && (T.k0 < 0 || q.P.length < 4)) { T.res = null; return T; }
   // まわり 26m の物（切り返しは遅いので、ふだん倒して通る柱なども、よける物に数える）
   const ids = [], cyl = [], y = deckTop(w, x, z), cap = Math.min(CAP[classOf(q.type)], vehMass(q.type) * 0.6), box = [], cy = []; probeHits(w, x, z, y + 0.2, y + D.H, 26, ids, cyl);
   for (const id of new Set(ids)) { const b = w.boxes[id]; if (planNeed(w, b) > cap) box.push(b); } for (const id of new Set(cyl)) { const c = w.cyls[id]; if (planCyl(c) > cap) cy.push(c); }
@@ -269,7 +269,7 @@ function manRun(T, max) {
   const key = (x, z, h) => (Math.round((x - X0) / 0.5) + 200) * 1000 * TH + (Math.round((z - Z0) / 0.5) + 200) * TH + ((Math.round(h / (Math.PI * 2 / TH)) % TH) + TH) % TH;
   const up = (i) => { while (i > 0) { const p = (i - 1) >> 1; if (N[Q[p]].f <= N[Q[i]].f) break; const t = Q[p]; Q[p] = Q[i]; Q[i] = t; i = p; } }, down = () => { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= Q.length) break; if (c + 1 < Q.length && N[Q[c + 1]].f < N[Q[c]].f) c++; if (N[Q[c]].f >= N[Q[i]].f) break; const t = Q[c]; Q[c] = Q[i]; Q[i] = t; i = c; } };
   // 残りの見積もり: 道の k0 番目より先の、いちばん近い点まで。向きのちがいは、曲がるのに要る長さで数える
-  const left = (x, z, h) => { let b = 1e9; for (let i = k0; i < P.length; i++) { const d = Math.hypot(P[i][0] - x, P[i][1] - z), a = Math.abs(wrap(h - H[i])), e = Math.max(d, Math.min(a, Math.PI - a + 0.6) * R * 0.7) + (i - k0) * 0.1; if (e < b) b = e; } return b; };
+  const left = (x, z, h) => { if (T.escape) return 10 - Math.hypot(x - X0, z - Z0); let b = 1e9; for (let i = k0; i < P.length; i++) { const d = Math.hypot(P[i][0] - x, P[i][1] - z), a = Math.abs(wrap(h - H[i])), e = Math.max(d, Math.min(a, Math.PI - a + 0.6) * R * 0.7) + (i - k0) * 0.1; if (e < b) b = e; } return b; };
   const goal = (x, z, h) => { for (let i = k0; i < P.length; i++) { const dx = P[i][0] - x, dz = P[i][1] - z; if (dx * dx + dz * dz > 1.2) continue; const a = Math.abs(wrap(h - H[i])); if (a < 0.24) return 1; if (a > Math.PI - 0.24 && L[i] > 9) return -1; } return 0; };
   const add = (ci, c, x, z, h, s, k, cost) => {
     const K = key(x, z, h); if (shut.has(K)) return; const ck = cellAt(g, x, z); if (ck < 0 || Math.hypot(x - X0, z - Z0) > 22) return; const q2 = cell2(g, ck); if (!g.deck[q2] && m.haz[q2] < 1) return;
@@ -281,7 +281,8 @@ function manRun(T, max) {
     if (!Q.length) { T.res = null; return; }
     const ci = Q[0], c = N[ci], l = Q.pop(); if (Q.length) { Q[0] = l; down(); }
     const K = key(c.x, c.z, c.h); if (shut.has(K)) { n--; continue; } shut.add(K); T.exp++;
-    if (ci && c.s !== 0 && goal(c.x, c.z, c.h)) { const O = []; for (let i = ci; i >= 0; i = N[i].p) O.push([Math.round(N[i].x * 100) / 100, Math.round(N[i].z * 100) / 100, Math.round(N[i].h * 1000) / 1000, N[i].s]); O.reverse(); O[0][3] = O[1][3]; T.res = O; return; }
+    if (T.escape && Math.hypot(c.x - X0, c.z - Z0) >= 10) { T.res = true; return; }
+    if (!T.escape && ci && c.s !== 0 && goal(c.x, c.z, c.h)) { const O = []; for (let i = ci; i >= 0; i = N[i].p) O.push([Math.round(N[i].x * 100) / 100, Math.round(N[i].z * 100) / 100, Math.round(N[i].h * 1000) / 1000, N[i].s]); O.reverse(); O[0][3] = O[1][3]; T.res = O; return; }
     for (const s of [1, -1]) for (const k of [0, 0.5, -0.5, 1, -1]) { const h1 = c.h + s * k * ds / R, hm = (c.h + h1) / 2; add(ci, c, c.x + Math.sin(hm) * ds * s, c.z + Math.cos(hm) * ds * s, h1, s, k, s > 0 ? ds * (1 + 0.1 * Math.abs(k)) : ds * (1.4 + 0.1 * Math.abs(k))); }
     if (D.tracked) for (const k of [1, -1]) add(ci, c, c.x, c.z, c.h + k * Math.PI * 2 / TH, 0, 0, 0.5);
   }
@@ -399,7 +400,7 @@ export function driveAlong(S, w, v, D, inp, dt, o = {}) {
     if (u) { brake(); return 'wait'; }
     inp.mx = clamp(e * 1.6, -0.7, 0.7); inp.mz = v.spd > 0.3 ? -1 : -v.spd < Math.min(V.vrev * 0.8, Math.abs(e) > 0.4 ? 2 : 6) ? -0.9 : 0;
     if (sp < 0.4) D.stuck = (D.stuck || 0) + dt; else D.stuck = Math.max(0, (D.stuck || 0) - dt * 2);
-    if (D.stuck > 2.5) { D.stuck = 0; D.nst = (D.nst || 0) + 1; D.bk = 0; }
+    if (D.stuck > 2.5) { D.stuck = 0; D.nst = (D.nst || 0) + 1; D.blockBackT = S.t; D.bk = 0; }
     return bd > 12 ? 'lost' : 'go';
   }
   D.bk = 0;
@@ -524,6 +525,32 @@ function crossOff(P, i, v) {
   const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   return ((v.x - a[0]) * -(b[1] - a[1]) + (v.z - a[1]) * (b[0] - a[0])) / l;
 }
+// 乗る前は切り返しと同じ車体と地形で、前後どちらにでも10m抜けられるか。
+// 渋滞の列は固定物にしない。近くに停車がなければ探索は不要。
+export function canDepart(S, w, v) {
+  const car = stoppedCars(S, v, true);
+  if (!car || !car.some(c => Math.hypot(c[0] - v.x, c[1] - v.z) < 10)) return true;
+  if (v.depart && S.t < v.depart.until) return v.depart.ok;
+  // まだ調べていない車は候補から外さず、乗る操作だけを次のこままで待つ。
+  if (S.m.departT === S.t) return null;
+  S.m.departT = S.t;
+  const T = manOpen(S, w, {type: v.type, s: [v.x, v.z, v.yaw], P: [], car, escape: true});
+  T.escape = true;
+  manRun(T, 320);
+  // 上限までに出口を確認できない時も、いったん乗車を見送る。
+  const ok = T.res === true;
+  v.depart = {ok, until: S.t + Math.round(2 / S.dt)};
+  return ok;
+}
+
+// 道を頼み直すきっかけが、動かない車か、自車より重い車かを判定する。
+export function carBlock(S, v, D) {
+  const u = blockedBy(S, v, D.bk || D.blockBackT === S.t ? -1 : 1, 3);
+  if (!u || Math.abs(u.spd || 0) > 0.4) return false;
+  const driver = S.byId[u.seats[0]], ph = driver?.ai?.drv?.ph;
+  return u.dead || u.seats[0] == null || ph === 'guard' || ph === 'rest' || vehMass(u.type) > vehMass(v.type);
+}
+
 // 車 v の前（sg 1）・後ろ（-1）の gap m に、ほかの車がいるか
 function blockedBy(S, v, sg, gap) {
   const V = VEH[v.type];
