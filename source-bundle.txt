@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2026-12-28T02:51:03.981Z）
+STRONGPOINT ソース一式（2026-12-28T18:53:56.004Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 349144
+@@@@ FILE DESIGN.md text 350853
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -92,7 +92,7 @@ STRONGPOINT ソース一式（2026-12-28T02:51:03.981Z）
 - **古い保存**（0.1.136で実装。`src/war/classes.js` の `migrateWar`）: 兵科が分隊長の保存は突撃へ移す（突撃の欄が空なら、突撃でも使える物だけ一度写す）。分隊長の銃・副武器・道具の保存は消さずに残し、選ぶ対象から外す。SCAR-Hは偵察の銃にする。
 - **チケット**（文言は0.1.137で直した）: 規則は今のまま。文言は「チケットは出撃が成立したときに1減る。蘇生なら消費しない。拠点の過半数を保有すると、相手のチケットが拠点数の差に応じて減る。」出撃を遅らせる行動への対策は入れず、測る項目を第9段階へ渡す。
 - **弾倉と所持数**: 銃ごとの本数は今のまま（予備5の銃も5）で、一律には増やさない。機関銃は補給を変えた後の実測で不足が出た時だけ、本人の実機での感触も合わせて見直す（「M249の基本装備は約1,000発」は裏付けのない数字なので根拠にしない）。測り直しは「補給を変える → 測る → 比べる」の順で、役職に分けた後にも測る。装備で予備を増やす仕組みは兵科の見直しと一緒に検討し、今回は入れない。**0.1.144で測り直して、機関銃も小銃も今の本数のまま**（援護の弾切れの時間は、東西の入れ替えも入れた4つの組とも全体の平均より短い）。
-- **補給**（0.1.139で実装。`src/engine/usebox.js`・`ammobox.js`。資材は第5段階）: 弾薬箱・補給物資の近くで文脈ボタンが補給の絵に変わり、押して始める。撃つ・走るとやめる。補給中は撃てず、終わった瞬間にも発砲しない。何を入れるかは手に持っている銃から自動で、メニューは出さない（重い箱・補給物資は 弾 → 包帯 → 投げ物 → RPG → C4・地雷 → 資材 の順）。落ちた弾倉は歩いて拾う。ボットも同じ手順で、主副とも空のまま40秒で弾を足す例外はなくす。
+- **補給**（0.1.139で実装。`src/engine/usebox.js`・`ammobox.js`。資材は第5段階）: 弾薬箱・補給物資の近くで文脈ボタンが補給の絵に変わり、押して始める。撃つ・走るとやめる。補給中は撃てず、終わった瞬間にも発砲しない。何を入れるかは手に持っている銃から自動で、メニューは出さない（重い箱・補給物資は 弾 → 包帯 → 投げ物 → RPG → C4・地雷 → 資材 の順）。0.1.156から、落ちた弾倉は近づくだけでは拾わず、文脈ボタンで拾う。ボットも同じ手順で、主副とも空のまま40秒で弾を足す例外はなくす。
 - **リロード**（0.1.140で実装。`src/engine/weapon.js` の `swapTime`・`startConsol`、`src/app/game.js`、`src/ui/input.js`）: 1回押すと普通、2回押すと弾倉を落とす、長押しでまとめる（まとめる入口はここだけ）。弾の欄は見るだけで、押しても何も起きない（0.1.147。0.1.140〜0.1.146は、押すと弾倉の残りがログに出た）。弾倉が空なら普通のリロードでも落とす速さ。弾が残っている時はしまう時間0.40秒を足す（重ければ0.25秒と比べる）。筒に込める銃・リボルバー・中折れ式は対象外。まとめられない時は普通のリロードを続け、どちらもできなければ何もしない。設定「リロード（1回押し）」は画面から外して保存値は休眠、2回押しの間は残す。建築の位置決めの間は回転だけに使う。
 - **弾倉をまとめる動作**（12-25 01:38の指示。0.1.147で実装。`src/engine/weapon.js` の `CONSOL`・`stepConsol`、`src/render/viewmodel.js` の `_consol`、`src/render/handmag.js`）: ベストから弾倉を2本出し、いちばん多い弾倉へ、少ない弾倉から1発ずつ移して、しまう。手・銃・弾倉・移す弾が見える。長さは **0.9＋弾1発0.3＋弾倉を1本替えるごとに0.5＋0.6秒**（8発で3.9秒、30発で10.5秒）。弾は1発ごとに本当に移り、途中でやめたら移した分だけが残る。間は撃てない・走れない・歩きは0.8倍。撃つ・構える・走り直す・リロード・持ち替え・近接などでやめ、銃を上げる0.35秒の後に撃てる。**銃に入っている弾倉は使わない**（いつやめても撃てるように。12-25 10:18に承認。長さ・歩く速さ・音の聞こえる7mと10mも今のまま）。まとめている間も、弾の欄の字はいつもと同じ「AUTO」など（0.1.148）。弾倉を調べる動作は足さない。ベルトの銃は5発ずつ、挿弾子の銃は挿弾子から挿弾子へ。筒に1発ずつ込める銃は、まとめる物がないので対象外。車の運転・銃座・砲・車長の席ではできない。ボットはまとめない（前と同じ）。数字の理由は[調査記録](STAGE4-RESEARCH-9.md)。
 - **要請の権限（実装は第5段階）**: 土のうは全員、HESCOは援護だけ（役職は問わない）。建築は各自の資材（再出撃の時に1未満なら1まで補い、上限は兵科の上限。補充は重い弾薬箱と補給の投下だけで、小さい弾薬箱では補充しない）。補給の投下は分隊員なら誰でも（分隊ポイント・待ち時間は分隊で共通）。爆撃・ビーコン・目標の指定は分隊長だけで、目標の指定は今の操作のまま（ホイールには足さない）。建てた物には分隊とチームの上限を設け、時間をかけて建てる・味方が解体できる仕組みと一緒に入れる。無線機のホイールは全員が開け（分隊長以外にもボタンが1つ増えることは本人了解済み）、中身は役職と兵科で絞り、費用の種類は絵で分ける。見出しは短い「要請」と絵・費用・待ち時間だけ。費用・上限・補充の初期値は実装前調査のQ6。
@@ -129,6 +129,14 @@ STRONGPOINT ソース一式（2026-12-28T02:51:03.981Z）
 - **引きずりの届く距離**: 倒れた味方の胸が自分から1.8m以内で、間に物がない時に始められる（`src/engine/interact.js` の `personPoint` で測る）。1.3m先に立っていた人は、倒れる向きによって胸がその外へ出る（16方向のうち9方向）。その時は近づいてつかむ。これは不具合ではなく仕様。
 - **第4段階に入れない項目**（12-23 16:32）: 倒れた後の観戦は第9段階、試合の流れと結果画面は今の実装で足りる（終盤の音や演出は第6段階）、戦績と記録は第9段階で置き場を決めて第10段階まで、分隊の移動とチーム選びは第9段階。
 - **公開と、実機の後に決める物**（12-25 00:12）: 0.1.146をmainへ公開し、審査は並べて進める。審査で見つかった物は次の版で直す。**0.1.134へ戻すのは**、起動できない・保存が壊れる・64人で明らかに引っかかる・出撃や撃つ操作ができない・本陣や乗り物の規則で試合が止まる、のどれかが起きた時（数字の好みや、勝ち負けの片寄りだけでは戻さない）。ボットが戦車と装甲車を選ぶまでの待ちは**60秒のまま**。実機で「乗りたい時に乗れない」が何回起きるかを見てから、3分にするか・128人の台数を増やすか・壊れた後の待ちを短くするかを決める。128人の戦車は1チーム1台のまま（足りないと感じたら、その時に2台を試す）。3秒の保護・本陣の円130m／150m・放置90秒などの数字も、実機で見るまで変えない。mainへ出す目安（12-25 10:18）は、起動・保存・重さ・出撃・撃つ操作が0.1.146と同じで、困る所がないこと。弾倉をまとめる長さの好みだけなら、数字を直した次の版で出す。64人の西側の有利・起こされた割合・頭の即死の多さ・ビーコンの出にくさ・戦車の強さは、実機と人の撃ち方を見てから決める。出口が大通り1本に寄る問題は第6段階、丘の拠点への道・坂で止まる車・橋は第5・6段階へ渡す。
+
+### 作業18（0.1.156、COMPAT 9）
+
+- 弾倉は落ちた位置の床面の高さに置く。地形では傾きと底板の四隅も確認する。持っている銃と同じ弾入りを2m以内で文脈ボタンから回収。満杯なら手持ちの最少より多い物とだけ交換する。過去の自動回収の記述はこれで更新する。
+- 死亡時の描画では伏せから二度倒さず、斜面に沿わせる。LAV-25・BTR-82の兵員席は室内から見る。運転・砲の視点とは分ける。
+- 交代可能な味方AIの席は既存の座席図に水色の双方向矢印。0.6秒長押し。人間の席は対象外。空席への通常操作は維持する。乗車中は互いの席を交換し、運転席を受け取る場合だけ停車を待つ。
+- 車外では車体から2.2m以内で押し始め、実際に乗る直前も同じ距離と遮蔽を確認する。要求中は黄色。AI運転中は交差点・橋・敵の射線・被弾直後を避けて減速。安全な停車場所を待つ上限10秒、停止後の合流待ちも最大10秒。同じ車への同時要求は1件、同じ人の次の車外要求は受付から30秒後。人間が運転中は強制制動なし、秒速0.5m以下に限る。空いた同乗席にAIを移し、空きがなければ安全な横に降ろす。安全に降りられなければ交代しない。
+- 作業17の車両詰まり判定を残し、途中で終わった道で遠方を守り続ける場合や、探索の列から依頼が消えた場合も進路を再確認する。戦闘・乗車待ち・修理待ちと、交代用の停車は区別する。
 
 ## 第5段階 T40 要請のプレビューと無線演出
 
@@ -1275,7 +1283,7 @@ export class Diagnostics {
   }
 }
 
-@@@@ FILE src/app/game.js text 292441
+@@@@ FILE src/app/game.js text 293800
 // 1回の試合: エンジンを進め、入力を命令にし、出来事を音・効果・HUDへ。カメラ（一人称）と描画。
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
@@ -1330,7 +1338,7 @@ import { isLead, leadGen } from '../war/squad.js';
 import { leadIcon, srcIcon } from '../ui/icons.js';
 import { warPrefs, gunRow, attRows, melRow, gadRow, gunStats } from '../ui/lodata.js';
 import { MELEE_W, MELEE_SLOT, MELEE_IDS } from '../engine/data/melee.js';
-import { VEH, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
+import { VEH, outsideCar, canSwapSeat, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
 import { kindView } from '../war/garage.js';
 import { TK } from '../engine/takedown.js';
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -1823,7 +1831,22 @@ export class Match {
         case 'veh': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: p.veh ? 'vehOut' : 'vehIn' }); } break;
         // 席の一覧の札: その席へ
         case 'seat0': case 'seat1': case 'seat2': case 'seat3': case 'seat4': case 'seat5': case 'seat6': case 'seat7': case 'seat8':
-          if (k === 'down' && this.S.war && p.alive && p.veh) { const i = +b.slice(4); if (i !== p.veh.seat) this.acts.push({ a: 'vehSeat', seat: i }); } break;
+          if (k === 'long' && this._seatPress?.seat === +b.slice(4) && this._seatPress.pid === e.pid) {
+            const { seat, v, from, other } = this._seatPress;
+            this.acts.push({ a: from < 0 ? 'callSeat' : 'vehSeat', seat, swap: true, v, from, other });
+            this._seatPress = null;
+          }
+          if (k === 'down' && this.S.war && p.alive) {
+            const i = +b.slice(4), v = p.veh ? vehById(this.S, p.veh.id) : outsideCar(this.S,p);
+            this._seatPress = null;
+            if (v && v.seats[i] != null) {
+              if (canSwapSeat(this.S, v, p, i)) {
+                this._seatPress = { pid: e.pid, v: v.id, other: v.seats[i], from: p.veh?.seat ?? -1, seat: i };
+                if (!p.veh) this.acts.push({ a:'callSeat', start:true, v:v.id, other:v.seats[i], seat:i });
+              }
+            } else if (p.veh && i !== p.veh.seat) this.acts.push({ a: 'vehSeat', seat: i });
+          }
+          break;
 
         // 視点: 車の外から ↔ 自分の目（運転・車の中の席）
         // 視点: 車の外から・自分の目の切り替え。戦車の車長は熱線の像の切り替え
@@ -3218,10 +3241,21 @@ export class Match {
         prof: profOf(D.cat || 'ground', !!(s && s.drive)), drive: !!(s && s.drive),
         // 席の見取り図: 車の大きさ・席の場所（+x 左・+z 前）・役割（運転・撃つ・車長・自分の銃・守られる）・乗っている人
         L: D.L, W: D.W, vtype: v.type,
-        seats: D.seats.map((q, i) => { const b = v.seats[i] != null ? S.byId[v.seats[i]] : null; return { n: q.nm, mine: i === p.veh.seat, taken: v.seats[i] != null && i !== p.veh.seat, x: q.x, z: q.z, role: q.drive && q.gun ? 'dg' : q.drive ? 'd' : q.gun ? 'g' : q.cmdr ? 'c' : q.fire ? 'f' : 'p', who: b && i !== p.veh.seat ? (b.name || '') : '', sq: !!(b && b.squad === p.squad) }; }) };
+        seats: this._seatMap(v) };
     }
-    const v = vehNear(S, p);
+    const v = vehNear(S, p), swapCar = outsideCar(S,p);
+    if (swapCar) return {state:v ? 'near' : 'swap', lb:v ? '乗る' : '', vtype:swapCar.type, seats:this._seatMap(swapCar)};
     return v ? { state: 'near', lb: '乗る', name: VEH[v.type].name } : null;
+  }
+  _seatMap(v) {
+    const {S,p}=this;
+    return VEH[v.type].seats.map((q,i)=>{
+      const id = v.seats[i], b = id == null ? null : S.byId?.[id], mine = b === p;
+      return { n:q.nm, x:q.x, z:q.z, mine, taken:!!b && !mine, sq:!!b && b.squad===p.squad,
+        swap:!!b && canSwapSeat(S,v,p,i), braking:v.swap?.seat===i && v.swap.id===p.id,
+        role:q.drive && q.gun ? 'dg' : q.drive ? 'd' : q.gun ? 'g' : q.cmdr ? 'c' : q.fire ? 'f' : 'p',
+        who:b && !mine ? b.name || '' : '' };
+    });
   }
   _savePrev() {
     const P = this._prev || (this._prev = new Map());
@@ -3295,10 +3329,12 @@ export class Match {
         if (Dv && Dv.eyeMax && sv0 && !sv0.open && !sv0.turret) { const l = toLocal(vv, e[0], e[1], e[2], [0, 0, 0]); if (l[1] > Dv.eyeMax) e = vehToWorld(vv, l[0], Dv.eyeMax, l[2]); }
         // 戦車・装甲車の中の席の一人称（12-04 15:16「戦車と装甲車の運転席は実物どおり、車体の中から潜望鏡で前を見る形」）:
         //  目は車体の上面のすぐ下（運転席は前の潜望鏡の所）。画面に潜望鏡の枠（M1・装甲車は 3 つの窓、T-90 は横長の 1 つ）
-        if (Dv && sv0 && sv0.inside && (Dv.tank || Dv.apc)) {
+        if (Dv && Dv.apc && sv0 && !sv0.drive && this._fpOn(p)) {
+          e = vehToWorld(this._vehLerp(vv), sv0.x, sv0.y + .81, sv0.z);
+        } else if (Dv && sv0 && sv0.inside && (Dv.tank || Dv.apc)) {
           const zz = sv0.z + (sv0.drive ? 0.15 : 0); let top = 0;
           for (const b of Dv.hull) if (sv0.x >= b[0] && sv0.x <= b[3] && zz >= b[2] && zz <= b[5]) top = Math.max(top, b[4]);
-          e = vehToWorld(vv, sv0.x, top - 0.08, zz);
+          e = vehToWorld(this._vehLerp(vv), sv0.x, top - 0.08, zz);
           this._peri = vv.type === 't90' ? 'one' : 'three';
         }
       }
@@ -3401,7 +3437,8 @@ export class Match {
     const keep = this._lerpActors();
     // 燃えている止めてある車: 炎と黒い煙（近くの車だけ）
     if (S.war && this.w && this.w.cars) { this._carFxT = (this._carFxT || 0) - dt; if (this._carFxT <= 0) { this._carFxT = 0.12; for (const c of this.w.cars) if (c.st === 1 && Math.hypot(c.x - this.cam.x, c.z - this.cam.z) < 350) { const k = 1 - Math.min(1, (S.t - c.t) * S.dt / 40) * 0.6; for (let q = 0; q < 2; q++) this.fx.flame(c.x + (Math.random() - 0.5) * c.L, c.y + 0.9 + q * 0.3, c.z + (Math.random() - 0.5) * c.W, 1.05 * k); if (Math.random() < 0.6) this.fx.smoke(c.x, c.y + 1.8, c.z, 1.4, [0.1, 0.09, 0.09], 0.5 * k, 7); } } }
-    if (this.wv) this.wv.set(S.veh ? S.veh.map(v => this._vehLerp(v)) : null);
+    if (this.wv) this.wv.set(S.veh ? S.veh.map(v => this._vehLerp(v)) : null,
+      p.alive && p.veh && p.veh.seat > 0 && this._fpOn(p) ? p.veh.id : null);
     if (this.wair) { this.wair.setState(S); this.wair.fx(this.fx, dt, [this.cam.x, this.cam.y, this.cam.z]); this._airSnd(dt); }
     if (this.place) this._placeStep();
     // 補給の降下地点の緑の発煙筒（40 秒。近く 600m まで）
@@ -10923,7 +10960,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.155';
+export const VERSION = '0.1.156';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -16545,7 +16582,7 @@ export function placeActors(S, w, def) {
   for (let i = 0; i < Math.min(2, civ.length); i++) { const [x, z] = civ[(i + S.m.resets) % civ.length]; spawnCivilian(S, w, x, z, 0, i ? 'adult' : 'staff'); }
 }
 
-@@@@ FILE src/engine/modes/war.js text 52418
+@@@@ FILE src/engine/modes/war.js text 52531
 // 大規模戦のモード。足りない人数はボット（src/war/ai.js）
 // - CONQUEST: 拠点を奪い合い、相手のチケットを 0 にする。人数で範囲が変わる（16・32・64 対）。チケットは出撃のたびに1減り、
 //   拠点を過半数持つ側が相手を（拠点の差×0.3）/秒 減らす
@@ -16568,13 +16605,13 @@ import { setLead, isLead, leadAct, leadLo } from '../../war/squad.js';
 import { hrand } from '../rng.js';
 import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
-import { pickMags } from '../weapon.js';
+import { expireMags } from '../weapon.js';
 import { stepAmmo, AMMOBOX } from '../ammobox.js';
 import { startProt, endProt, attackerOf, foeBase, ownBase, keepOut } from '../../war/base.js';
 import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
-import { spawnVehicles, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps, slotSpot, takeVeh } from '../../war/vehicles.js';
+import { spawnVehicles, callSeat, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps, slotSpot, takeVeh } from '../../war/vehicles.js';
 import { freeSlot, holdSlot, dropHold } from '../../war/garage.js';
 
 export const OUT_LIMIT = 10;
@@ -17119,9 +17156,10 @@ export default {
     // 分隊長の要請（war/callin.js）: 照準の先はホストが目から決める
     if (ac.a === 'callin') { const T = CALLIN[ac.k] && !CALLIN[ac.k].build ? (a.ai && Array.isArray(ac.tgt) ? ac.tgt : aimPoint(S, w, a, eyeOf(S, a))) : null; const pl = ac.pl && typeof ac.pl === 'object' ? { x: +ac.pl.x, z: +ac.pl.z, o: ac.pl.o === 1 ? 1 : 0, yaw: Number.isFinite(+ac.pl.yaw) && ac.pl.yaw != null ? +ac.pl.yaw : undefined } : null; callIn(S, w, a, ac.k, T, ev, pl, ac.lg); return true; }
     // 乗り物（12-04）: 乗る（近くの車の空いた席。運転席が空いていれば運転席）・降りる・席を替える
+    if (ac.a === 'callSeat') { if (!m0over(S)) callSeat(S,w,a,ac); return true; }
     if (ac.a === 'vehIn') { if (a.alive && !a.down && !m0over(S)) vehEnter(S, w, a, ev, { id: ac.id, seat: ac.seat }); return true; }
     if (ac.a === 'vehOut') { if (a.veh) vehExit(S, w, a, ev); return true; }
-    if (ac.a === 'vehSeat') { if (a.veh) vehSeat(S, a, ev, ac.seat); return true; }
+    if (ac.a === 'vehSeat') { if (a.veh) vehSeat(S, a, ev, ac.seat, ac.swap ? ac : null); return true; }
     if (ac.a === 'vehAmmo') { if (a.veh) vehAmmo(S, a, ev); return true; }
     if (ac.a === 'warRedeploy') {
       if (!a.alive) return true;
@@ -17154,7 +17192,7 @@ export default {
     if (m.over) return;
     if (m.spots && m.spots.length && S.t % 30 === 0) m.spots = m.spots.filter(q => q.until > S.t && S.byId[q.id] && S.byId[q.id].alive && !S.byId[q.id].down);
     stepFlags(S, w, dt, ev);
-    if (S.mdrops && S.mdrops.length) { settleDrops(S, w); pickMags(S, ev); }
+    if (S.mdrops && S.mdrops.length) { settleDrops(S, w); expireMags(S); }
     if (S.veh && S.veh.length && ((S.ammo && S.ammo.length) || (S.mines && S.mines.length))) rideDeps(S, w); // 車の上に置いた物
     if (S.ammo && S.ammo.length) stepAmmo(S, ev);
     if (S.mines && S.mines.length) stepMines(S, ev);
@@ -18504,7 +18542,7 @@ export function unpack(root) {
   return get(root);
 }
 
-@@@@ FILE src/engine/pose.js text 52310
+@@@@ FILE src/engine/pose.js text 52361
 import { tkPlan } from './tkpose.js';
 // 人の骨の位置（手続きアニメ）。当たり判定（エンジン）と描画（レンダラー）で同じものを使う。
 // 体の向き: ローカルで +Z が前、+Y が上、+X が左。世界へは yaw で回す（前 = (sin yaw, 0, cos yaw)）。
@@ -19152,7 +19190,8 @@ export function computePose(p, out) {
   }
   // ---- 伏せた体を床の傾きに沿わせる（12-11 00:07「三角屋根に登って伏せるとややめり込む」）: 足もとの点（体の向きの原点＝床の上）を中心に、
   //  前後（p.gp: 前が高いと正）と左右（p.gr: 左が高いと正）に回す。目・銃も同じに回す（当たりのカプセルも見た目どおり）
-  const gpT = !down ? (p.gp || 0) : 0, grT = !down ? (p.gr || 0) : 0;
+  const tiltFloor = !down || p.corpseTilt;
+  const gpT = tiltFloor ? (p.gp || 0) : 0, grT = tiltFloor ? (p.gr || 0) : 0;
   let tilt = null;
   if (gpT || grT) {
     const cp = Math.cos(gpT), sp = Math.sin(gpT), cr = Math.cos(grT), sr = Math.sin(grT);
@@ -19930,7 +19969,7 @@ function stepSupply(S, a, b, x, dt, ev) {
   x.dur = x.t + supplyTime(S, a, b, x.nx);
 }
 
-@@@@ FILE src/engine/weapon.js text 39818
+@@@@ FILE src/engine/weapon.js text 38490
 // 銃の動き: 撃つ・弾倉（1本ずつ残弾）・通常/速いリロード・1発ずつ込める・ポンプ・持ち替え・反動・散らばり
 import { WEAPONS, AMMO, ATTACH, auxIndex, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
 import { LONG, HAND_LONG, GEAR } from './data/equipment.js';
@@ -20277,37 +20316,20 @@ function endConsol(a) {
   if (wi && wi.mags) wi.mags = wi.mags.filter(n => n > 0);
 }
 // 落ちた弾倉（大規模戦）: S.mdrops。手の高さから足もとの少し前へ落ちる（見下ろすと見える）。弾の残った弾倉は 60 秒、空の弾倉は 20 秒で消える。
-// 同じ銃を持つ人が上（0.9m）を歩くと拾う（弾倉の数が初めの数より少ない時。空の弾倉は拾わない）。
-// 落とした本人は、いったん 1.3m 離れてから戻ると拾う（落としてその場に立っていると、すぐ拾ってしまい落ちた弾倉が消えて見えたため）
+// 同じ銃の弾入りだけを文脈ボタンから回収する（pickMagNear）。
 export function dropMag(S, a, wi, n, ev) {
   const L = S.mdrops || (S.mdrops = []);
   const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
-  const d = { id: (S.mdropN = (S.mdropN || 0) + 1), wid: wi.id, n, x: a.x + fx * 0.5 - Math.cos(a.yaw) * 0.14, y: a.y, z: a.z + fz * 0.5 + Math.sin(a.yaw) * 0.14, y0: a.y + 1.15, yaw: a.yaw + 0.7, t: S.t, by: a.id, away: false };
+  const d = { id: (S.mdropN = (S.mdropN || 0) + 1), wid: wi.id, n, x: a.x + fx * 0.5 - Math.cos(a.yaw) * 0.14, y: a.y, z: a.z + fz * 0.5 + Math.sin(a.yaw) * 0.14, y0: a.y + 1.15, yaw: a.yaw + 0.7, t: S.t, by: a.id };
   L.push(d); if (L.length > 40) L.shift();
   if (ev) ev.push({ e: 'magDrop', id: a.id, x: d.x, y: d.y, z: d.z, n });
 }
-export function pickMags(S, ev) {
+export function expireMags(S) {
   const L = S.mdrops; if (!L || !L.length) return;
   const life = Math.round(60 / S.dt), lifeE = Math.round(20 / S.dt);
   for (let i = L.length - 1; i >= 0; i--) {
     const d = L[i];
     if (S.t - d.t > (d.n > 0 ? life : lifeE)) { L.splice(i, 1); continue; }
-    if (d.n <= 0) continue;
-    // 落とした本人: 1.3m 離れたら拾えるようになる
-    if (!d.away) { const o = S.byId[d.by]; if (!o || !o.alive || Math.hypot(o.x - d.x, o.z - d.z) > 1.3) d.away = true; }
-    // 落としてすぐは拾わない（0.6秒）
-    if (S.t - d.t < Math.round(0.6 / S.dt)) continue;
-    for (const a of S.actors) {
-      if (a.pid == null || !a.alive || a.down || (a.id === d.by && !d.away) || Math.abs(a.y - d.y) > 1.5 || Math.hypot(a.x - d.x, a.z - d.z) > 0.9) continue;
-      const wi = a.inv && a.inv.w && a.inv.w.find(w => w && w.id === d.wid && w.mags);
-      // 射撃場（弾が減らない）は、弾倉がいっぱいでも拾う（拾えるのを確かめられるように。弾倉はリロードで満タンに戻る）
-      const inf = infAmmo(S, a);
-      if (!wi || (wi.mags.length >= (wi.spare0 || 0) && !inf)) continue;
-      if (wi.mags.length < (wi.spare0 || 0)) wi.mags.push(d.n);
-      L.splice(i, 1);
-      if (ev) ev.push({ e: 'magPick', id: a.id, n: d.n });
-      break;
-    }
   }
 }
 // 回収（12-04 12:15「設置済みの c4 などは回収できるようにしたい」）: 自分が貼った C4・置いたクレイモア・地雷のうち、
@@ -20360,7 +20382,7 @@ export function pickMagNear(S, a, ev) {
   let lo = -1; for (let k = 0; k < wi.mags.length; k++) if (lo < 0 || wi.mags[k] < wi.mags[lo]) lo = k;
   if (lo >= 0 && wi.mags[lo] < d.n) {
     const old = wi.mags[lo]; wi.mags[lo] = d.n;
-    d.n = old; d.t = S.t; d.by = a.id; d.away = false; d.y0 = d.y;
+    d.n = old; d.t = S.t; d.by = a.id; d.y0 = d.y;
     if (ev) ev.push({ e: 'magPick', id: a.id, n: wi.mags[lo], swap: old });
     return true;
   }
@@ -22643,13 +22665,14 @@ function lerp(a, b, k) { return a + (b - a) * k; }
 function lerpA(a, b, k) { let d = b - a; const T = 2000 * Math.PI; d = ((d + T / 2) % T + T) % T - T / 2; return a + d * k; }
 function lerpPhase(a, b, k) { let d = b - a; if (d < -300) d += 628.3; if (d > 300) d -= 628.3; return a + d * k; }
 
-@@@@ FILE src/render/actors.js text 34093
+@@@@ FILE src/render/actors.js text 35276
 // 人・持っている銃・落ちている物を描く（renderer のフックに入れる）
 import { MELEE_SLOT } from '../engine/data/melee.js';
 import { personMeshData, lookFor, boneMatrices, SV } from './people.js';
 import { sunVisAt } from '../war/render.js';
 import { gunModel, longModel, shieldModel, bipodMatrix } from './guns.js';
 import { makeWorldMesh, drawMesh, delMesh } from './renderer.js';
+import { heightAt } from '../war/world.js';
 import { computePose, NBONE } from '../engine/pose.js';
 import { poseInput } from '../engine/combat.js';
 import { curWeapon } from '../engine/actor.js';
@@ -22666,6 +22689,36 @@ function vaoSkin(gl, v, i) {
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, i, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   return { vao, n: i.length, type: i instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+}
+
+// 死亡姿勢だけ。伏せた背骨にもう一度90度の転倒を掛けると、体が縦になる。
+// 既に伏せていたら同じ向きに寝かせ、足元の支点を元の腰の後方へ移す。
+export function fallenPose(w, p) {
+  if (p.tk) return;
+  const ground = heightAt(w, p.x, p.z);
+  if (p.stance > 1.5) {
+    p.stateT = Math.max(p.stateT, 0.7);
+    p.fallYaw = 0;
+    p.x -= Math.sin(p.yaw) * 1.35;
+    p.z -= Math.cos(p.yaw) * 1.35;
+  }
+  const t = Math.min(1, p.stateT / 0.7);
+  p.stance *= 1 - t;
+  p.lean *= 1 - t;
+  p.pitch *= 1 - t;
+  p.moveX *= 1 - t;
+  p.moveZ *= 1 - t;
+  p.gp = p.gr = 0;
+  p.corpseTilt = true;
+  const { x, z, yaw } = p;
+  const h = heightAt(w, x, z);
+  if (Math.abs(ground - p.y) > 0.03) return; // 建物内の床は水平
+  p.y = h;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const gx = heightAt(w, x + .5, z) - heightAt(w, x - .5, z);
+  const gz = heightAt(w, x, z + .5) - heightAt(w, x, z - .5);
+  p.gr = t * Math.atan(gx * c - gz * s);
+  p.gp = t * Math.atan((gx * s + gz * c) * Math.cos(p.gr));
 }
 
 export class ActorView {
@@ -22792,6 +22845,8 @@ export class ActorView {
       if (C) { const dx = a.x - C.x, dz = a.z - C.z, d = Math.hypot(dx, dz); if (d > C.d || (d > 8 && dx * sy + dz * cy < d * C.cos)) continue; }
       const me = this.self && this.self.id === a.id ? this.self : null;
       const pin = poseInput(a, this.pi);
+      pin.corpseTilt = false;
+      if (S.war && a.dead) fallenPose(w, pin);
       if (me && me.up != null) pin.pitch = Math.max(pin.pitch, me.up);
       const res = computePose(pin, this.bones);
       const L = this.look(a);
@@ -30844,7 +30899,7 @@ function cutCards(out, N) {
   });
 }
 
-@@@@ FILE src/render/vehicles.js text 41649
+@@@@ FILE src/render/vehicles.js text 43409
 // 乗り物の形と描き方（12-04）。この作品の形（実物の大きさ・つくりに合わせた箱と押し出し。ロゴ・記号なし）
 //  LUV: 低く幅広い。平たいボンネット・ほぼ立った前の窓・4 枚の扉の窓・後ろは荷台（低い囲いと後ろ向きの腰かけ）
 //  AMV: 背が高い箱。前へ下がるボンネット・寝た前の窓・小さい横の窓・縦の格子・丸い前照灯
@@ -31089,6 +31144,35 @@ function quadBar(B) {
 }
 // 装甲車（8 輪）: 舟の形の車体（前が斜め）・車輪の囲い・後ろの扉・前照灯・アンテナ
 //  hl: 半分の長さ、hw: 半分の幅、top: 屋根の高さ、door: 後ろの扉（LAV は 2 枚の観音開き、BTR は横の扉）
+// 自車の兵員室からだけ使う内装。外装の中実の塊や砲塔底面を描かない。
+// 座面・背・取手の位置は8席の並びから決め、目と背もたれの間に余白を残す。
+export function apcCabin(B, D) {
+  const w = D.W / 2 - .1, rear = -D.L / 2 + .14, roof = D.hull[0][4] - .07;
+  const wall = hex('#acb9ac'), base = hex('#3f4b48'), trim = hex('#68736b'), pad = hex('#323c3b');
+  const box = (x,y,z,X,Y,Z,c) => B.box(x,y,z,X,Y,Z,LAYER.paint,c);
+  box(-w,.54,rear,w,.63,0,base);
+  box(-w,roof,rear,w,roof+.05,0,wall);
+  box(-w,.63,rear-.06,w,roof,rear,wall);
+  box(-w,.63,0,w,roof,.06,trim);
+  for (const side of [-1,1]) {
+    const x = side*w;
+    box(x-.04,.63,rear,x+.04,roof,0,wall);
+    box(side*.42-.37,.68,rear,side*.42+.37,roof-.06,rear+.04,trim);
+    box(side*.12-.04,1.14,rear+.04,side*.12+.04,1.34,rear+.09,base);
+    B.tube([side*.54,roof-.09,rear+.12],[side*.54,roof-.09,-.09],.023,.023,8,LAYER.metal,base);
+  }
+  for(const {x,z} of D.seats.slice(1)) {
+    const side = Math.sign(x), back = side*(w-.12);
+    box(x-.24,.64,z-.29,x+.24,.85,z+.29,base);
+    box(x-.24,.85,z-.28,x+.24,.94,z+.28,pad);
+    box(back-.055,.94,z-.27,back+.055,1.43,z+.27,pad);
+    box(back-.05,1.49,z-.23,back+.05,1.66,z+.23,base);
+    box(back-.06,1.52,z-.19,back+.06,1.63,z+.19,hex('#78959b'));
+    box(side*(w-.06)-.04,.63,z-.34,side*(w-.06)+.04,roof,z-.3,trim);
+    if (side > 0) box(-.12,roof-.04,z-.11,.12,roof,z+.11,hex('#ffefc8'));
+  }
+}
+
 function bodyAPC(B, col, dk, o) {
   const P = hex(col), D = hex(dk), K = hex(DARK), { hl, hw, top, nose } = o;
   B.box(-hw + 0.1, 0.5, -hl + 0.1, hw - 0.1, 0.62, hl - 0.4, LAYER.metal, K);
@@ -31214,6 +31298,7 @@ export class WarVehicles {
       L.body(B, L.col, L.dk);
       wheel(W, D.wr, L.wheelW || 0.34, L.hub);
       this.mesh[type] = { body: makeWorldMesh(this.gl, B), wheel: makeWorldMesh(this.gl, W) };
+      if (D.apc) { const C = new MeshBuilder(); apcCabin(C, D); this.mesh[type].cabin = makeWorldMesh(this.gl, C); }
       // 窓: 1 枚ずつ（割れた窓は描かない・ひびの濃さを窓ごとに。12-04 03:41）。形は war/vehicles.js の D.win
       // ハンドルの輪（車の中にハンドルがある車）
       if (D.win) { const Hb = new MeshBuilder(); steerWheel(Hb, wheelOf(D).r); this.mesh[type].swheel = makeWorldMesh(this.gl, Hb); }
@@ -31232,10 +31317,10 @@ export class WarVehicles {
     this._off = [r.hook('opaque', (rr, f) => this.draw(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl)), r.hook('transparent', (rr, f) => this.drawGlass(f))];
   }
   // list: 描く車の様子（補間した位置）[{ type, x, y, z, yaw, pitch, roll, wheel, steer, dead }]
-  set(list) { this.list = list || []; }
+  set(list, cabinId = null) { this.cabinId = cabinId; this.list = list || []; }
   dispose() {
     for (const f of this._off || []) f(); this._off = [];
-    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
+    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); if (m.cabin) delMesh(this.gl, m.cabin); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
     this.mesh = {}; this.list = [];
   }
   _mat(v) {
@@ -31278,6 +31363,7 @@ export class WarVehicles {
     const D = VEH[v.type], m = this.mesh[v.type], M = this._mat(v);
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     if (tint) { const k = v.dead ? 0.22 : 1; gl.uniform3f(P.u.uTint, k, k * 0.96, k * 0.92); if (P.u.uWet) gl.uniform2f(P.u.uWet, v.y + (v.wetH || 0), v.wetK || 0); }
+    if (tint && m.cabin && this.cabinId === v.id) { drawMesh(gl, m.cabin); return; }
     drawMesh(gl, m.body);
     if (D.turret && m.turret) {
       // 銃座: 車の行列 × 輪の中心 × 回り（y）。銃はさらに 軸 × 上下（x）
@@ -32320,7 +32406,7 @@ const GUN_REST = [0.0, -0.03, 0.12, 1.08, -0.1, 0.4], PISTOL_REST = [0.06, -0.03
 // 口の向き u・弾の先の向き f・口の真ん中 p から、描く行列（X=左・Y=上・Z=前）
 function basis(u, f, p) { return new Float32Array([u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0], 0, u[0], u[1], u[2], 0, f[0], f[1], f[2], 0, p[0], p[1], p[2], 1]); }
 
-@@@@ FILE src/render/warflags.js text 14887
+@@@@ FILE src/render/warflags.js text 15361
 // 大規模戦の拠点の旗: 竿と、持ち主の色の布。地面に範囲の輪
 // 色は見る人から見て 味方 青・敵 赤・中立 白
 import { MeshBuilder, hex } from './build.js';
@@ -32514,6 +32600,15 @@ function lean(M, W, q, k) {
   const l = 1 / Math.hypot(gx, 1, gz), ux = -gx * l, uy = l, uz = -gz * l, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), up = gx * fx + gz * fz, m = 1 / Math.hypot(1, up), zx = fx * m, zy = up * m, zz = fz * m;
   M[0] = (uy * zz - uz * zy) * k; M[1] = (uz * zx - ux * zz) * k; M[2] = (ux * zy - uy * zx) * k; M[4] = ux * k; M[5] = uy * k; M[6] = uz * k; M[8] = zx * k; M[9] = zy * k; M[10] = zz * k;
 }
+// 地形の三角形をまたぐ場合も底板の四隅が埋まらないようにする。
+export function restMag(M, W, q) {
+  if (!W || Math.abs(heightAt(W, q.x, q.z) - q.y) >= .03) return;
+  lean(M, W, q, 1);
+  for (const x of [-.036, .036]) for (const z of [-.1, .094]) {
+    const h = heightAt(W, q.x + x*M[0] + z*M[8], q.z + x*M[2] + z*M[10]);
+    M[13] = Math.max(M[13], h - x*M[1] - z*M[9] + .005);
+  }
+}
 WarFlags.prototype._drawMags = function (f, D, box) {
   const r = this.r, gl = this.gl, P = r.P.world, M = this.M;
   r._bindLight(P, f);
@@ -32529,6 +32624,7 @@ WarFlags.prototype._drawMags = function (f, D, box) {
     const k = box && !q.big && !q.kit ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
     M.fill(0); M[0] = c; M[2] = -s; M[5] = k; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = y; M[14] = q.z;
     if (box && q.onVeh == null) lean(M, this.ww, q, k);
+    if (!box && y === q.y + .005) restMag(M, this.ww, q);
     if (roll) { const cr = Math.cos(roll), sr = Math.sin(roll); for (let i = 0; i < 3; i++) { const a = M[4 + i], b = M[8 + i]; M[4 + i] = cr * a + sr * b; M[8 + i] = -sr * a + cr * b; } }
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     drawMesh(gl, box ? (q.kit ? this.kitMesh : this.ammoMesh) : q.n > 0 ? this.magMesh : this.mag0Mesh);
@@ -32995,7 +33091,7 @@ export class DeployScreen {
   }
 }
 
-@@@@ FILE src/ui/hud.js text 108762
+@@@@ FILE src/ui/hud.js text 109850
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
 import { STICK_DEF, BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
@@ -33034,12 +33130,13 @@ const SEAT_ROLE = { d: '運転', dg: '運転・砲', g: '射撃', c: '車長', f
 //  並びは実物の左右・前後の順（近い席は同じ列・段）で、席の間は SM_G px あける（実物の比だと LUV の席が重なって押しにくかった）
 const SM_G = 31;
 const smRanks = (vals) => { const u = []; for (const v of [...vals].sort((a, b) => a - b)) if (!u.length || v - u[u.length - 1] > 0.3) u.push(v); return (v) => { let k = 0; for (let i = 0; i < u.length; i++) if (u[i] <= v + 1e-6) k = i; return k; }; };
+const swapMark = '<svg class="sm-swap" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h11l-3-3M14 11H3l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function seatMapHTML(V) {
   // 列: 左（車の +x）から。段: 前（+z）から
   const cx = smRanks(V.seats.map(q => -q.x)), cz = smRanks(V.seats.map(q => -q.z));
   const nx = Math.max(...V.seats.map(q => cx(-q.x))) + 1, nz = Math.max(...V.seats.map(q => cz(-q.z))) + 1;
   const w = (nx - 1) * SM_G + 38, h = (nz - 1) * SM_G + 40;
-  const seats = V.seats.map((q, i) => `<div class="sm-s${q.mine ? ' me' : q.taken ? ' tk' : ''}${q.sq ? ' sq' : ''}" data-btn="seat${i}" role="button" aria-label="${i + 1} ${q.n}（${SEAT_ROLE[q.role] || ''}${q.who ? '・' + q.who : ''}）" style="left:${19 + cx(-q.x) * SM_G}px;top:${21 + cz(-q.z) * SM_G}px">${seatIco(q.role)}<b>${i + 1}</b></div>`).join('');
+  const seats = V.seats.map((q, i) => `<div class="sm-s${q.swap ? ' swap' : ''}${q.braking ? ' braking' : ''}${q.mine ? ' me' : q.taken ? ' tk' : ''}${q.sq ? ' sq' : ''}" data-btn="seat${i}" role="button" aria-label="${i + 1} ${q.n}（${SEAT_ROLE[q.role] || ''}${q.who ? '・' + q.who : ''}）${q.braking ? '停車待ち' : q.swap ? '長押しで交代' : ''}" style="left:${19 + cx(-q.x) * SM_G}px;top:${21 + cz(-q.z) * SM_G}px">${seatIco(q.role)}${q.swap || q.braking ? swapMark : ''}<b>${i + 1}</b></div>`).join('');
   return `<div class="sm-map"><div class="sm-car" style="width:${w}px;height:${h}px"><i class="sm-front"></i>${seats}</div></div>`;
 }
 export class Hud {
@@ -33189,6 +33286,11 @@ export class Hud {
     if (id === 'nade' && ov.y == null) {
       const height = (h - Math.max(6, safe.t) - Math.max(4, safe.b)) / k;
       return { ...def, y: Math.min(def.y, height - 138) };
+    }
+    if (id === 'i_seats' && !this.vehL && !this.editing) {
+      // 車外だけ。歩兵の操作列と照準の間へ寄せ、乗車中の保存位置は使わない。
+      const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
+      return { ...def, x: Math.max(65, Math.min(294, room - 65)) };
     }
     if (id === 'i_feed' && ov.x == null && ov.y == null) {
       const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
@@ -33682,7 +33784,7 @@ export class Hud {
         const V = v.veh, vk = V ? V.state + '|' + V.lb + '|' + (V.view || '') + '|' + (V.th ? 1 : 0) : '';
         if (this.cache.veh !== vk) {
           this.cache.veh = vk;
-          if (this.btn.veh) { this.btn.veh.classList.toggle('na', !V || !V.state); const lb = this.btn.veh.querySelector('.lb'); if (lb) lb.textContent = V ? V.lb : ''; }
+          if (this.btn.veh) { this.btn.veh.classList.toggle('na', !V || !V.state || V.state === 'swap'); const lb = this.btn.veh.querySelector('.lb'); if (lb) lb.textContent = V ? V.lb : ''; }
           // 視点のボタン: 中の席は車の外から・自分の目の切り替え。戦車の車長は熱線の像の切り替え
           if (this.btn.view) { this.btn.view.classList.toggle('na', !V || V.state !== 'in' || (V.view !== 'third' && V.view !== 'cmdr')); this.btn.view.classList.toggle('on', !!(V && V.th)); const lb = this.btn.view.querySelector('.lb'); if (lb) lb.textContent = V && V.state === 'in' ? (V.view === 'cmdr' ? '熱線' : '視点') : ''; }
         }
@@ -33712,8 +33814,14 @@ export class Hud {
             this.vehEl.classList.toggle('hot', !!V.hot); this.vehEl.classList.toggle('guard', !!V.prot);
             const bi = this.vehEl.querySelector('.bar i'); bi.style.width = Math.round(V.hp * 100) + '%'; bi.classList.toggle('low', V.hp < 0.35);
           }
-          // 席の見取り図（12-04 10:53）: 自分の席は明るく、人のいる席は青（分隊は緑）で押せない。空いた席を押すとその席へ
-          const sk = V.vtype + '|' + V.seats.map(q => q.n + (q.mine ? 'm' : q.taken ? 't' + q.who + (q.sq ? 's' : '') : 'f')).join('|');
+        }
+        // 徒歩中も交代候補のそばだけ、乗車中と同じ見取り図を使う。
+        const outside = !on && !!V?.seats;
+        this.seatsEl.classList.toggle('outside',outside);
+        if (!on && !this.editing) this.seatsEl.classList.toggle('hidden', !outside);
+        if (V?.seats) {
+          // 席の見取り図（12-04 10:53）: 自分の席は明るく、人のいる席は青（分隊は緑）。味方AIの席だけ長押し可。空いた席を押すとその席へ
+          const sk = V.vtype + '|' + V.seats.map(q => q.n + (q.swap ? 'a' : '') + (q.braking ? 'b' : '') + (q.mine ? 'm' : q.taken ? 't' + q.who + (q.sq ? 's' : '') : 'f')).join('|');
           if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; this.seatsEl.innerHTML = seatMapHTML(V); }
         }
       }
@@ -35204,7 +35312,7 @@ export function srcIcon(id) { return id === 'veh' ? svg('0 0 24 24', SRC_VEH) : 
 // 分隊長の印（兵科ではなく役職なので、分隊の欄で兵科の絵の上に重ねて出す）
 export const leadIcon = '<svg class="ldm" viewBox="3 4.5 18 15" role="img" aria-label="分隊長"><path d="M4 18h16M6 18l-1-9 4 3 3-6 3 6 4-3-1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 
-@@@@ FILE src/ui/input.js text 41100
+@@@@ FILE src/ui/input.js text 41183
 // 入力: タッチ（スティック・視点・ボタン、2本指以上の同時操作）、長押し、円形メニュー、ジャイロ、キーボードとマウス
 // タップは pointerup で判定し、続く click は捨てる（iPhoneは2本目の指に click が来ない）
 import { sprintZone } from './stick.js';
@@ -35247,6 +35355,7 @@ const SLIDE_TO = new Set(['vL', 'vR', 'vF', 'vB']);
 const SLIDE_M = 14; // ボタンの外へ出たとみなす余白（画面の点）
 // 下投げにする、射撃の指をずらす距離（画面の基準 844×390 の点。射撃のボタンの半径 43 の少し外）
 const UNDER_D = 52;
+const longMs = b => /^seat[0-8]$/.test(b) ? 600 : LONG;
 const LONG = 360; // 長押し（ms）。11-20: 420 → 360（伏せ・投げ物を選ぶ・弾倉をまとめる の長押しが遅く感じる）
 // ダッシュの固定を続けるボタン（11-12）: 撃つ・構える・リーン・リロードの間は走らず、終わるとまた走る（押したままのダッシュと同じ）。
 // 持ち替え・乗り越えも走ったまま。ほかのボタン（調べる・命令・装備・しゃがむなど）は、今までどおり固定をやめる
@@ -35477,8 +35586,8 @@ export class Input {
       }
       const dur = evT(e) - p.t0;
       // 押している間に長押しを判定できなかった（こまが遅れ続けた）けれど長く押していた: 離した時に長押しとして扱う
-      if (!cancel && !p.long && dur >= LONG && p.moved <= 36) { p.long = true; this.edges.push({ b: p.btn, k: 'long', pid: e.pointerId, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
-      const k = cancel ? 'cancel' : p.long ? 'longup' : (dur < LONG && p.moved < 36 ? 'tap' : 'up');
+      if (!cancel && !p.long && dur >= longMs(p.btn) && p.moved <= 36) { p.long = true; this.edges.push({ b: p.btn, k: 'long', pid: e.pointerId, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
+      const k = cancel ? 'cancel' : p.long ? 'longup' : (dur < longMs(p.btn) && p.moved < 36 ? 'tap' : 'up');
       this.edges.push({ b: p.btn, k, sub: p.el.dataset.sub || null, dur, moved: p.moved });
       if (this.onBtn) this.onBtn(p.btn, k, p);
     };
@@ -35744,7 +35853,7 @@ export class Input {
     for (const [pid, p] of this.ptr) {
       if (p.kind !== 'btn' || p.long || p.dragged || p.moved > 36 || hitch) continue;
       // 長押しは「押したのを受け取ってから」の時間で（受け取りが遅れたぶんで長押しにしない）
-      if (now - (p.tp ?? p.t0) >= LONG) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
+      if (now - (p.tp ?? p.t0) >= longMs(p.btn)) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
     }
     this.diagnostics?.consumed(now);
     return out;
@@ -36952,7 +37061,7 @@ export function sprintZone(dx, dy, spr, armed) {
   return armed ? (dy < -(spr - SPRINT_ZONE.drop) && ang <= SPRINT_ZONE.keep) : (dy < -spr && ang <= SPRINT_ZONE.start);
 }
 
-@@@@ FILE src/ui/style.css text 114668
+@@@@ FILE src/ui/style.css text 115123
 /* STRONGPOINT — 見た目の決まり（色・枠・書体）。12-10 18:48「作風、グラフィックに合わせて…より硬派かつ洗練されたものに。もちろん利便性と視認性は保ちながら」:
    色は戦場の物から: 暗いスレート（つや消しの鋼・野戦の板）・骨の白（文字）・苔の灰（補足）・カーキ（押す所・選んだ物）・オリーブ（線）。
    味方は水色・敵は橙（12-10 20:51）。押す所のカーキは敵の橙と見分けやすい低い彩度。飾りは面取りした角（ロゴの文字と同じ）を大事な所だけに。
@@ -37515,7 +37624,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-tsight::before { content: ''; position: absolute; left: -2vmin; top: -2vmin; width: 4vmin; height: 4vmin; border: 1px solid rgba(20,24,20,.85); border-radius: 50%; }
 /* 席の一覧: 押すとその席へ。自分の席は明るく、ほかの人の席は暗く押せない */
 .hud-seats { position: absolute; display: none; gap: 4px; pointer-events: none; font-family: var(--f-body); white-space: nowrap; }
-#hud.inveh .hud-seats, #hud.openveh .hud-seats, #hud.editing .hud-seats { display: flex; }
+#hud .hud-seats.outside, #hud.inveh .hud-seats, #hud.openveh .hud-seats, #hud.editing .hud-seats { display: flex; }
 .hud-seats { flex-direction: column; align-items: center; }
 .hud-seats .sm-t { pointer-events: auto; display: flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 15px; background: rgba(12,15,13,.6); color: #e8ecef; font-size: 12px; border: 1px solid rgba(255,255,255,.22); }
 .hud-seats .sm-t b { font-size: 13px; color: #9fd0ff; }
@@ -37531,6 +37640,11 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-seats .sm-s b { position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; border-radius: 7px; background: #20262c; font-size: 11px; line-height: 13px; text-align: center; }
 .hud-seats .sm-s.me { background: color-mix(in srgb, var(--ally) 60%, transparent); border-color: color-mix(in srgb, var(--ally) 30%, #fff); }
 .hud-seats .sm-s.tk { background: color-mix(in srgb, var(--ally) 45%, rgba(0,0,0,.6)); pointer-events: none; opacity: .8; }
+.hud-seats.outside .sm-s:not(.swap) { pointer-events: none; }
+.hud-seats .sm-s.tk.swap { pointer-events: auto; opacity: 1; }
+.hud-seats .sm-s .sm-swap { position: absolute; top: -4px; left: -4px; border-radius: 50%; padding: 1px; background: #10212c; color: #84fff0; pointer-events: none; }
+.hud-seats .sm-s.braking .sm-swap { color: #ffcf65; }
+.hud-seats .sm-s.swap.down, .hud-seats .sm-s.braking { outline: 2px solid #ffcf65; }
 .hud-seats .sm-s.tk.sq { background: rgba(58,150,82,.85); }
 .hud-seats .st { pointer-events: auto; display: flex; align-items: baseline; gap: 4px; padding: 4px 7px; border-radius: 5px; background: rgba(12,15,13,.55); color: #e8ecef; font-size: 11px; border: 1px solid rgba(255,255,255,.16); }
 .hud-seats .st b { font-size: 12px; opacity: .85; }
@@ -38180,7 +38294,7 @@ export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
 }
 
-@@@@ FILE src/war/ai.js text 150563
+@@@@ FILE src/war/ai.js text 151051
 // 大規模戦のボット
 // 分隊: 目標の拠点へ、2人組ごとに少しずつ違う道で進む（ときどき横へ回り込む道）。仲間と 3m より近づかない。
 // 撃ち合い: 見えた敵へ、近くの遮蔽物の後ろへ移りながら撃つ。遮蔽物の後ろでは「のぞいて撃つ・隠れる」をくり返す
@@ -38732,6 +38846,13 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   const out = () => { pushAct(inp, { a: 'vehOut' }); ai.vehOutT = S.t; ai.drv = null; return inp; };
   const g = goalOf(S, a), dGoal = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, gunS = VEH[v.type].seats.findIndex(q => q.gun);
   const crewS = (V.tank && (s.gun || s.cmdr)) || (bot && fgt && (s.gun || s.drive));
+  // 交代を受理した運転手は、降車や砲手への移動をせず、車両側の制動に任せる。
+  if (s.drive && (v.swap?.outside ? v.swap.brake : v.swap?.seat === 0 && v.swap.other === a.id)) {
+    // 交代のために待った時間を立ち往生として数えない。
+    if (ai.drv) { ai.drv.mk = null; ai.drv.progress = null; ai.drv.waitT = 0; }
+    inp.mx = inp.mz = 0;
+    return inp;
+  }
   if (v.hp < v.hp0 * 0.25) return out();
   if (!drv && ai.vehStill > 1.5) {
     // 運転する人がいない: いちばん前の席のボットが運転席へ（撃つ人は、敵が見えている間は撃つ。砲口がふさがっていて撃てない間は、運転席へ移って車を進める）
@@ -38740,7 +38861,7 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
     if (!drive) return out();
     // 砲手の席へ移ってからの 4 秒は、敵をさがす。運転席へ戻ったら、5 秒は進む（行ったり来たりしない）
     if (first && !(s.gun && (seen || S.t - (ai.gunT ?? -1e9) < SEC(S, 4)))) { if ((S.t + a.id) % 30 === 0) { pushAct(inp, { a: 'vehSeat', seat: 0 }); const D = ai.drv; if (D && D.ph === 'hold') { D.ph = 'go'; D.t = D.goT = S.t; } } return inp; }
-  } else if (drv && !s.drive && !crewS && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
+  } else if (drv && !s.drive && !crewS && v.swap?.other !== a.id && S.t - (ai.swappedAt ?? -1e9) > SEC(S, 5) && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
   // 運転席のボット（drivers.js）
   if (s.drive) {
     if (!v.seats.some((q, i) => i > 0 && q != null && S.byId[q].ai && (V.seats[i].gun || V.seats[i].fire || V.seats[i].cmdr)) && (S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
@@ -42448,7 +42569,7 @@ function roomAt(S, w, P, k, s, m, v, skip) {
   return true;
 }
 
-@@@@ FILE src/war/drivers.js text 11930
+@@@@ FILE src/war/drivers.js text 13279
 // ボットの運転手（第4段階 作業6.10）: 乗り物を選ぶ・乗る人を待つ・目標へ走る・降ろす・撃ち合いで止まる・撃たれたら下がる
 //  選ぶ決まりは人と同じ枠（garage.js）。違うのは選ぶ時機だけ: 枠が空いてから、戦車と装甲車は 60 秒・ほかは 20 秒たってから選ぶ（人が選ぶ間を残す）。1 分隊に 1 台
 //  運ぶ車（LUV・AMV・バギー）: 目標の手前で止まり、みんな降りる。車はそこに残る（放置の決まりで消える）
@@ -42514,7 +42635,7 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const ai = a.ai, k = kindOf(v), fight = FIGHTER.has(k), V = VEH[v.type];
   let D = ai.drv; if (!D || D.v !== v.id) D = ai.drv = { v: v.id, ph: homeArea(S, a.team, v.x, v.z) ? 'load' : 'go', t: S.t };
   inp.mx = 0; inp.mz = 0;
-  const T = (S.t - D.t) * S.dt, to = (ph) => { D.ph = ph; D.t = S.t; }, stop = () => { inp.mz = Math.abs(v.spd) > 0.5 ? -Math.sign(v.spd) : 0; };
+  const T = (S.t - D.t) * S.dt, to = (ph) => { D.ph = ph; D.t = S.t; D.progress = null; D.idleGuard = null; }, stop = () => { inp.mz = Math.abs(v.spd) > 0.5 ? -Math.sign(v.spd) : 0; };
   const g = flagOf(S, goal), dG = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, own = g && g.owner === a.team && !g.contested;
   if (!g) { stop(); return T > 20 ? 'exit' : null; }
   // 大きく傷んだ（1 秒に体力の 8%）: 戦う車は道を下がる・運ぶ車は、目標に近ければその場で降ろす
@@ -42532,8 +42653,8 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const key = D.ret ? 'ret' : g.id, gr = D.ret ? 40 : fight || own ? g.r * 0.7 : g.r + 34;
   const ask = () => {
     // 前に着けなかった所は、覚えてある「いちばん近づける所」へ
-    const t = D.ret || g, rk = D.ret ? null : `${v.type}:${a.team}:${g.id}`, r = rk && S.m.reach && S.m.reach[rk], ps = !r && !D.ret && fight ? parkSpot(S, w, v, g) : null; D.g = key; D.i = 0; D.path = null; D.man = null; D.side = 0; D.part = !!r || !!(ps && ps[2]);
-    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v, D.tries > 0), nb: fight ? 0 : 1 }); D.qT = S.t;
+    const t = D.ret || g, rk = D.ret ? null : `${v.type}:${a.team}:${g.id}`, r = !D.reprobe && rk && S.m.reach && S.m.reach[rk], ps = !D.reprobe && !r && !D.ret && fight ? parkSpot(S, w, v, g) : null; D.g = key; D.i = 0; D.path = null; D.man = null; D.side = 0; D.part = !!r || !!(ps && ps[2]);
+    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v, D.tries > 0), nb: fight ? 0 : 1 }); D.qT = S.t; D.reprobe = false;
   };
   if (D.none) { (S.m.noRoad || (S.m.noRoad = {}))[a.team + k + g.id] = S.t + sec(S, 90); D.none = false; v.noB = S.t + sec(S, 120); return 'exit'; } // 道がない
   if (D.g !== key || (!D.path && D.q == null)) { if (D.g !== key) { D.av = null; D.again = 0; } ask(); if (D.ph === 'guard') to('go'); }
@@ -42555,17 +42676,47 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   }
   if (D.ph === 'drop') { stop(); if (Math.abs(v.spd) < 1) v.dropT = S.t; return Math.abs(v.spd) < 1 && T > 1.6 ? 'exit' : null; }
   // 守る: 円の外で止まってしまっていたら、2 回まで入り直す
-  if (D.ph === 'guard') { stop(); if (!own && !D.part && dG > g.r * 0.95 && T > 6 && (D.again || 0) < 2) { D.again = (D.again || 0) + 1; ask(); to('go'); } return null; }
+  if (D.ph === 'guard') {
+    stop();
+    // 途中までの道を「到着」としたまま遠くで守り続けない。拠点周辺と交戦中は除外。
+    if (foe || hit || dG <= g.r + 45) D.idleGuard = S.t;
+    else if ((S.t - (D.idleGuard ?? D.t)) * S.dt > 15) {
+      if (!D.post || Math.hypot(v.x - D.post.x, v.z - D.post.z) > 6)
+        D.post = { x: v.x, z: v.z, n: 0 };
+      if (++D.post.n >= 3) { v.noB = S.t + sec(S, 120); return 'exit'; }
+      D.reprobe = true; ask(); to('go'); D.mk = null; D.idleGuard = null;
+    } else if (!own && !D.part && dG > g.r * .95 && T > 6 && (D.again || 0) < 2) {
+      D.again = (D.again || 0) + 1; ask(); to('go');
+    }
+    return null;
+  }
   if (D.ph === 'rest') { stop(); if (T > 25 || v.hp > v.hp0 * 0.9) { D.ret = null; D.g = null; to('go'); } return null; }
 
   // ---- 走る
-  if (!D.path) { stop(); return null; }
+  if (!D.path) {
+    stop();
+    // 行列から消えた依頼だけを出し直す。探索中の順番を奪わない。
+    if ((S.t - D.qT) * S.dt > 3 && !S.m.vq?.some(q => q.n === D.q && q.id === a.id)) {
+      if (giveUpCar(S, v, D)) return 'exit';
+      ask();
+    }
+    return null;
+  }
   // 敵が見えた: 戦う車は止まって撃つ（止まった後 5 秒は進む）。運ぶ車は、60m より近くに敵が見えたらそこで降ろす
   if (foe && !D.ret && !inWay(S, w, v)) {
     if (fight && foe.d < (k === 'armed' ? 180 : 230) && (S.t - (D.goT ?? -1e9)) * S.dt > 5) { D.foeT = S.t; D.holdTo = 0; to('hold'); return null; }
     if (!fight && foe.d < 60 && dG < 170) { to('drop'); return null; }
   }
   // 切り返し: 計算を待つ間は止まる。できた動きをたどる
+  // 切り返しと後退の早期returnでも、同じ6mの中で進めない時間には上限を設ける。
+  if (!D.progress || Math.hypot(v.x - D.progress.x, v.z - D.progress.z) > 6 || foe || v.trk > S.t)
+    D.progress = { x: v.x, z: v.z, t: S.t };
+  else if ((S.t - D.progress.t) * S.dt > 30) {
+    D.progress = null;
+    if (D.ret) { D.ret = null; D.g = null; }
+    if (giveUpCar(S, v, D)) return 'exit';
+    D.mq = null; D.reprobe = true; ask(); stop(); return null;
+  }
   if (D.mq != null) { stop(); if ((S.t - D.manT) * S.dt < 3) return null; D.mq = null; }
   if (D.man) { const q = followMan(S, v, D, inp, dt); if (q === 'fail') D.nst = (D.nst || 0) + 1; if (q === 'man') return null; }
   const r = driveAlong(S, w, v, D, inp, dt, { stopR: fight ? 2 : 6, man: true });
@@ -46289,14 +46440,14 @@ export function loadWar(o) {
   return { S, w };
 }
 
-@@@@ FILE src/war/vehicles.js text 110262
+@@@@ FILE src/war/vehicles.js text 117877
 // 乗り物（12-04「各種乗り物、ビークルの実装もね」）。
 //  第 1 段: 武器のない四輪の車。US は LUV・RU はAMV
 //   運転席・助手席・後ろの 2 席は車の中（弾は車体と防弾ガラスで止まる。撃てない）。荷台の 2 席は外にいて、撃てる・撃たれる
 //  座標: 車の向き（+z 前・+x 左・y は車の下の地面から）。世界へは 前 = (sin yaw, cos yaw)、左 = (cos yaw, -sin yaw)（体の向きと同じ）
 //  動き: 前の車輪で曲がる（自転車の形）。加速・ブレーキ・坂・空気。曲がりの強さは横の加速度で上限（速いほど大回り）。
 //   車輪 4 つの下の地面で高さ・前後・左右の傾き。0.55m までの段差は乗り越え、それより高い物・木は壁としてぶつかる
-import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast } from './world.js';
+import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast, los } from './world.js';
 import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } from './destruct.js';
 import { M } from '../engine/data/materials.js';
 import { hrand } from '../engine/rng.js';
@@ -46812,6 +46963,10 @@ export function vehExit(S, w, a, ev, o = {}) {
       if (!(y > -50)) continue;
       pushOut(w, p[0], p[2], y + 0.3, y + 1.8, 0.36, _po);
       if (_po[2] || hitsVeh(S, p[0], p[2], 0.4)) continue;
+      if (o.safe) {
+        if (Math.abs(d[0]*k)<D.W/2+.4 || Math.abs(y-v.y)>1 || (w.waterAt?.(p[0],p[2]) ?? -100)>y+.25 ||
+            exposed(S,w,v,p[0],y,p[2]) || S.actors.some(b=>b.alive && !b.veh && Math.hypot(b.x-p[0],b.z-p[2])<.8)) continue;
+      }
       spot = { x: p[0], y, z: p[2] }; break;
     }
     if (spot) break;
@@ -46830,10 +46985,16 @@ export function vehExit(S, w, a, ev, o = {}) {
   if (sp > 7 && a.alive) pvpDamage(S, a, Math.round((sp - 7) * (sp - 7) * 0.8), null, 'leg', 0, 0, ev, 'fall');
   return true;
 }
-export function vehSeat(S, a, ev, seat) {
+export function vehSeat(S, a, ev, seat, swap) {
   const v = a.veh ? vehById(S, a.veh.id) : null;
   if (!v) return false;
   const n = v.seats.length, s0 = a.veh.seat;
+  if (seat != null && (!Number.isInteger(seat) || seat < 0 || seat >= n)) return false;
+  if (swap) {
+    if (swap.v !== v.id || swap.from !== s0 || swap.other !== v.seats[seat] || !canSwapSeat(S, v, a, seat)) return false;
+    v.swap = { id: a.id, from: s0, other: swap.other, seat };
+    return true;
+  }
   let to = seat != null && seat !== s0 && v.seats[seat] == null ? seat : -1;
   if (to < 0 && seat == null) for (let k = 1; k < n; k++) { const i = (s0 + k) % n; if (v.seats[i] == null) { to = i; break; } }
   if (to < 0) return false;
@@ -46882,6 +47043,150 @@ export function hitsVeh(S, x, z, r) {
 // 放置: だれも乗っていない車。本陣の円の中では BASE_IDLE 秒で消えて枠へ戻る（待ち時間は、傷んだ分だけ。傷がなければすぐ選べる）。
 //  外では ABANDON_T 秒で消え、枠はそこから待ち時間（近く 60m にだれかいる間は残るが、IDLE_MAX 秒まで）。工兵が直している間は数えない
 export const ABANDON_T = 90, BASE_IDLE = 30, IDLE_MAX = 180;
+// 車外の交代。長押し開始時に車と相手を固定する。走り去った車に遠隔で乗せない。
+function gapToHull(v, a) {
+  const D = VEH[v.type], p = toLocal(v, a.x, v.y, a.z, _l0);
+  return Math.hypot(Math.max(0, Math.abs(p[0]) - D.W / 2), Math.max(0, Math.abs(p[2]) - D.L / 2));
+}
+function outsidePair(S, v, a, i) {
+  const b = S.byId[v.seats[i]], d = S.byId[v.seats[0]];
+  return !v.dead && a?.alive && !a.down && a.pid != null && !a.veh && a.drag == null &&
+    a.team === v.team && b?.alive && b.ai && b.pid == null && b.team === a.team && !b.down &&
+    b.veh?.id === v.id && b.veh.seat === i &&
+    ((d?.ai && d.pid == null && d.team === a.team) || Math.hypot(v.spd,v.lat || 0) <= .5);
+}
+export function outsideCar(S, a) {
+  if (!a?.alive || a.veh || a.down || a.drag != null) return null;
+  let best = null, dist = 2.2;
+  for (const v of S.veh || []) {
+    if (v.swap?.outside && v.swap.id === a.id) return v;
+    if (v.dead || v.team !== a.team || v.swap || Math.abs(v.y - a.y) > 2.2 ||
+        Math.abs(v.x - a.x) > 8 || Math.abs(v.z - a.z) > 8 || a.rideAfter > S.t) continue;
+    const d = gapToHull(v, a);
+    if (d < dist && v.seats.some((id,i) => id != null && outsidePair(S,v,a,i))) { best = v; dist = d; }
+  }
+  return best;
+}
+export function callSeat(S, w, a, ac) {
+  const v = vehById(S, ac.v), i = ac.seat;
+  if (!v || v.swap || a.rideAfter > S.t || !Number.isInteger(i) || !outsidePair(S,v,a,i) ||
+      v.seats[i] !== ac.other || S.veh.some(c => c.swap?.id === a.id)) return false;
+  if (ac.start) {
+    if (outsideCar(S,a) !== v || !los(w,a.x,a.y+1,a.z,v.x,v.y+1,v.z)) return false;
+    a.rideHold = { v:v.id, i, other:ac.other, t:S.t };
+    return true;
+  }
+  const h = a.rideHold;
+  a.rideHold = null;
+  if (!h || h.v !== v.id || h.i !== i || h.other !== ac.other || (S.t-h.t)*S.dt > 2 ||
+      gapToHull(v,a) > 24) return false;
+  v.swap = { outside:true, id:a.id, other:ac.other, seat:i, driver:v.seats[0], t:S.t };
+  a.rideAfter = S.t + Math.ceil(30/S.dt);
+  return true;
+}
+
+// 橋と交差点には車体の端も掛けない。道路の折れ曲がりと交差を分ける。
+function obstructs(w,x,z,r) {
+  if (w.bridges?.some(b => x >= b.x0-r && x <= b.x1+r && z >= b.z0-r && z <= b.z1+r)) return true;
+  if (w.ramps.some(b => b.kind === 'bridge' && !b.dead && x >= b.x0-r && x <= b.x1+r && z >= b.z0-r && z <= b.z1+r)) return true;
+  let roads = 0;
+  for (const L of w.roads || []) for (let i=1;i<L.length;i++) {
+    const [ax,az] = L[i-1], dx=L[i][0]-ax, dz=L[i][1]-az;
+    const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz || 1),0,1);
+    if (Math.hypot(x-ax-dx*t,z-az-dz*t) <= 4+r) {
+      if (++roads > 1) return true;
+      break;
+    }
+  }
+  return false;
+}
+function exposed(S,w,v,x,y,z) {
+  for (const b of S.actors) {
+    if (b.team === v.team || !b.alive || b.down || b.isDrone) continue;
+    const dx=x-b.x, dz=z-b.z, d=Math.hypot(dx,dz);
+    if (d>450 || (d>15 && dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)<d*.94 && b.ai?.tgt!==v.seats[0])) continue;
+    if (los(w,b.x,b.y+(b.veh ? 1 : b.st>1.5 ? .35 : b.st>.5 ? 1 : 1.55),b.z,x,y+1,z)) return true;
+  }
+  return false;
+}
+export function safePickup(S,w,v) {
+  if (v.float || v.wd>.25 || Math.abs(v.pitch)>.35 || Math.abs(v.roll)>.35 ||
+      (S.t-(v.hitT ?? -1e9))*S.dt < 3) return false;
+  const D=VEH[v.type], dist=v.spd*Math.abs(v.spd)/(2*Math.max(1,D.brk+Math.sign(v.spd)*G*Math.sin(v.pitch)));
+  const steps=Math.max(1,Math.ceil(Math.abs(dist)/3));
+  for (let i=0;i<=steps;i++) {
+    const x=v.x+Math.sin(v.yaw)*dist*i/steps, z=v.z+Math.cos(v.yaw)*dist*i/steps;
+    if (obstructs(w,x,z,D.L/2) || exposed(S,w,v,x,v.y,z)) return false;
+    if (!dist) break;
+  }
+  return true;
+}
+function preparePickup(S,w,v,q) {
+  const a=S.byId[q.id], d=S.byId[q.driver];
+  if (!outsidePair(S,v,a,q.seat) || v.seats[q.seat]!==q.other || v.seats[0]!==q.driver ||
+      (S.t-(q.stop ?? q.t))*S.dt>=10 || gapToHull(v,a)>60) { v.swap=null; return; }
+  // 要求のある車だけ調べる。危険が戻れば発進を妨げない。
+  if (q.next == null || S.t>=q.next || (S.t-v.hitT)*S.dt<.1) {
+    q.safe=safePickup(S,w,v);
+    q.next=S.t+Math.ceil(.1/S.dt);
+    if (!q.safe && q.stop!=null) { v.swap=null; return; }
+  }
+  q.brake=!!(q.safe && d?.ai && d.pid==null);
+}
+function finishPickup(S,w,v,q,ev) {
+  const a=S.byId[q.id], b=S.byId[q.other];
+  if (!q.safe || v.vy || Math.abs(v.spin||0)>.01 || Math.hypot(v.spd,v.lat||0)>(q.brake ? .01 : .5)) return;
+  if (!outsidePair(S,v,a,q.seat) || v.seats[q.seat]!==q.other || v.seats[0]!==q.driver) { v.swap=null; return; }
+  if (q.stop==null || gapToHull(v,a)<=2.2) {
+    if (!safePickup(S,w,v)) { v.swap=null; return; }
+    q.stop ??= S.t;
+  }
+  if (gapToHull(v,a)>2.2 || Math.abs(a.y-v.y)>2.2 || !los(w,a.x,a.y+1,a.z,v.x,v.y+1,v.z)) return;
+  const free=v.seats.findIndex((id,i)=>i>0 && id==null);
+  v.swap=null;
+  if (free>0) {
+    if (!vehSeat(S,b,ev,free)) return;
+    b.ai.swappedAt=S.t;
+  } else {
+    if (!vehExit(S,w,b,ev,{safe:true})) return;
+    b.ai.vehOutT=S.t;
+  }
+  b.ai.drv=null; b.ai.vehStill=0;
+  vehEnter(S,w,a,ev,{id:v.id,seat:q.seat});
+  for (const p of [a,b]) p._inp={...p._inp,fire:false,ads:false,act:null};
+}
+
+// 受付と停車時の両方で、運転手・同乗者・所属をホストが確認する。
+function swapPair(S, v, a, seat) {
+  const b = S.byId[v.seats[seat]];
+  return !v.dead && a?.alive && !a.down && a.pid != null && a.veh?.id === v.id &&
+    v.seats[a.veh.seat] === a.id && v.team === a.team && !!b?.ai && b.pid == null &&
+    b.alive && !b.down && b.team === a.team && b.veh?.id === v.id && b.veh.seat === seat;
+}
+export function canSwapSeat(S, v, a, seat) {
+  return !v.swap && (a.veh ? swapPair(S, v, a, seat) : outsidePair(S,v,a,seat));
+}
+function validSwap(S, v, q) {
+  return v.seats[q.from] === q.id && v.seats[q.seat] === q.other && swapPair(S, v, S.byId[q.id], q.seat);
+}
+function finishSwap(S, v, ev) {
+  const q = v.swap;
+  if (!validSwap(S, v, q)) { v.swap = null; return; }
+  // 運転席をもらう時だけ、接地して横滑り・旋回も止まるまで待つ。
+  if (q.seat === 0 && (v.vy || Math.hypot(v.spd, v.lat || 0) > .01 ||
+      Math.abs(v.spin || 0) > .01 || Math.abs(v.steer) > .01)) return;
+  const a = S.byId[q.id], b = S.byId[q.other];
+  for (const [actor, seat] of [[a, q.seat], [b, q.from]]) {
+    v.seats[seat] = actor.id;
+    actor.veh = { id: v.id, seat };
+    // 交換前の射撃を別の銃座に引き継がない。
+    actor._inp = { ...actor._inp, fire: false, ads: false, act: null };
+    ev.push({ e: 'vehSeat', id: actor.id, v: v.id, seat });
+  }
+  b.ai.drv = null; b.ai.vehStill = 0; b.ai.swappedAt = S.t;
+  v.swap = null;
+}
+
 export function stepVehicles(S, w, dt, ev) {
   if (!S.veh) return;
   // 乗っている人の確かめ: 倒れた・死んだ・いなくなった人は降ろす（倒れた人は車の横に）
@@ -46895,6 +47200,9 @@ export function stepVehicles(S, w, dt, ev) {
   }
   for (const a of S.actors) if (a.veh && !vehById(S, a.veh.id)) { a.veh = null; a.seatK = 0; a.mountW = null; }
   for (const v of S.veh) {
+    const q = v.swap;
+    if (q?.outside) preparePickup(S,w,v,q);
+    else if (q && !validSwap(S, v, q)) v.swap = null;
     stepOne(S, w, v, dt, ev);
     if (v.prot && !ownBase(S, v.team, v.x, v.z)) v.prot = 0; // 本陣の区域を出た（戻っても戻らない）
     stillProt(S, v); // 乗ったまま動かない
@@ -46906,6 +47214,10 @@ export function stepVehicles(S, w, dt, ev) {
   for (let i = 0; i < S.veh.length; i++) for (let j = i + 1; j < S.veh.length; j++) bump(S, S.veh[i], S.veh[j], ev);
   // 人とぶつかる（はねる・押しのける）
   for (const v of S.veh) pushPeople(S, w, v, dt, ev);
+  for (const v of S.veh) if (v.swap) {
+    if (v.swap.outside) finishPickup(S,w,v,v.swap,ev);
+    else finishSwap(S,v,ev);
+  }
   // 乗っている人を席へ
   for (const v of S.veh) for (let i = 0; i < v.seats.length; i++) { const a = v.seats[i] != null ? S.byId[v.seats[i]] : null; if (a) placeSeat(S, v, i, a, a._inp, dt); }
   for (let i = S.veh.length - 1; i >= 0; i--) {
@@ -46930,6 +47242,7 @@ function stepOne(S, w, v, dt, ev) {
   let thr = 0, st = 0;
   // スティックの横: 斜め前（45°）に倒せばハンドルはいっぱい（12-04 03:45「若干小回りきかなすぎる」: 前は斜めに倒すと 7 割しか切れなかった）
   if (inp) { thr = clamp(inp.mz || 0, -1, 1); st = clamp(inp.mx || 0, -1, 1); if (Math.abs(thr) < 0.15) thr = 0; st = Math.abs(st) < 0.1 ? 0 : Math.sign(st) * Math.min(1, (Math.abs(st) - 0.1) / 0.6); }
+  if (v.swap?.outside ? v.swap.brake : v.swap?.seat === 0) { st = 0; thr = Math.abs(v.spd) > .45 ? -Math.sign(v.spd) : 0; }
   // 足回りが壊れた車（対戦車地雷。v.trk まで）: 履帯は動けない（その場で回ることもできない）・車輪は 3 割の速さまで
   const brk = v.trk != null && v.trk > S.t;
   if (brk && D.tracked) { thr = 0; st = 0; }
@@ -55520,7 +55833,7 @@ const file = path.join(here, 'test-results/stage4-state.json');
 fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out, null, 1));
 
-@@@@ FILE tests/stage4.mjs text 2146
+@@@@ FILE tests/stage4.mjs text 2210
 // 第4段階の独立試験（標準の115項目・単体381件には数えない）。作業ごとに、決めた仕様の境目を調べる。
 //   node tests/stage4.mjs 1.5        作業番号を指定（いくつでも）
 //   node tests/stage4.mjs all        全部
@@ -55530,7 +55843,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
-const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs' };
+const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs', '18': './stage4/field18.mjs', '18u': './stage4/field18-ui.mjs' };
 if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const want = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = !want.length || want.includes('all') ? Object.keys(PARTS) : want;
   let ng = 0;
@@ -56698,6 +57011,232 @@ export default async function () {
   await attempt('ほかのモード', () => {
     const d = make('small', 'domination').S.m, t = make('small', 'tdm').S.m, r = createGame({ map: 'range', mode: 'war', wmode: 'range', seed: 2, roster: [{ pid: 0, name: 'P', team: 0 }] }).S.m;
     check('ドミネーション 15 分・TDM 10 分・射撃場は終わらない（変えていない）', d.timeLimit === 900 && t.timeLimit === 600 && !r.timeLimit, [d.timeLimit, t.timeLimit, r.timeLimit].join('/'));
+  });
+  return done();
+}
+
+@@@@ FILE tests/stage4/field18-ui.mjs text 3941
+// 作業18。射撃場の描画に、通常戦の車両を置いて全席を確認する。
+import {suite} from './lib.mjs';
+import fs from 'node:fs';
+export default async function () {
+const {check,attempt,done}=suite('18u','車外での長押し・全席の視点');
+const dir='test-results/stage4/18u';
+fs.mkdirSync(dir,{recursive:true});
+const {launch,openPage,waitTitle,touchControls,INIT}=await import(process.cwd()+'/tests/lib/browser.mjs');
+const env=await launch();
+try { await attempt('座席と視点',async()=>{
+ const {page,logs}=await openPage(env,'dist/claude/preview.html',{w:844,h:390,mobile:true,touch:true,init:INIT});
+ page.on('pageerror',e=>console.log(e.message));
+ await waitTitle(page);
+ await page.evaluate(()=>{__app._seed=()=>3;__app.startWar({wmode:'range'})});
+ await page.waitForFunction(()=>__app.game?.p?.alive && __app.game.p.ws.st==='ready' && +getComputedStyle(document.querySelector('#fade')).opacity<0.05,null,{timeout:160000});
+ const initial=await page.evaluate(async()=>{
+   const {makeVehicle,vehEnter,VEH,vehToWorld}=await import('/src/war/vehicles.js'),a=__app,g=a.game,{S,p}=g; a.freeze=true;S.veh=[];g._setWorld();
+   const x=p.x,z=p.z;const v=makeVehicle(S,'lav25',p.team,x+2.8,z,0,g.w);
+   const b=S.byId[999]={id:999,pid:null,ai:{},team:p.team,alive:true,ws:{},name:'bot',inv:{}};
+   vehEnter(S,g.w,b,[],{id:v.id,seat:0,spawn:true});
+   g._hud(.1);
+   const target=document.querySelector('[data-btn=seat0]');console.log(target);
+   return [p.pid,g._vehView()?.state,target?.className,target?.getBoundingClientRect().toJSON(),a.screens.cur];
+ });
+ check('車外のAI運転席に交代の印',initial[2]?.includes('swap'),initial);
+ const {center,holdAt,tapAt}=await touchControls(page);
+ const target=await center('[data-btn=seat0]');
+ await page.screenshot({timeout:90000,path:dir+'/out.png'});
+ const consume=()=>page.evaluate(()=>{const a=__app,g=a.game; g._edges(a.input.take());return g.acts.splice(0)});
+ await tapAt(target);
+ const tap=await consume();
+ check('短押しだけでは交代を決定しない', tap.length===1 && tap[0].start,tap);
+ await holdAt(target,700);
+ const hold=await consume();
+ check('0.7秒押すと同じ相手に交代要求',hold.length===2 && hold[0].start && hold[1].a==='callSeat' && hold[1].other===hold[0].other && !hold[1].start,hold);
+ const views=await page.evaluate(async()=>{
+   const {makeVehicle,vehEnter,VEH,toLocal}=await import('/src/war/vehicles.js'),a=__app,g=a.game,{S,p}=g; S.veh=[];
+   const origin=[p.x,p.z,p.yaw],render=g.r.render.bind(g.r);g.r.render=()=>{};let cases=0;const err=[];
+   for(const [type,D] of Object.entries(VEH)){
+    const v=makeVehicle(S,type,p.team,...origin,g.w);
+    for(let i=0;i<D.seats.length;i++){
+      if(!vehEnter(S,g.w,p,[],{id:v.id,seat:i,spawn:true})) throw Error(type+i);
+      for(const speed of [0,12]){
+       g.yaw=p.yaw;g.pitch=0;g.vehFP=g.psgFP=true;v.spd=speed;v.roll=speed*.01;
+       g._render(1/60,{});cases++;
+       const c=g.cam,l=toLocal(v,c.x,c.y,c.z,[0,0,0]);
+       if(!l.every(Number.isFinite)||(D.apc&&i>0&&(g._peri||g.wv.cabinId!==v.id||Math.abs(l[1]-D.seats[i].y-.81)>.02)))err.push([type,i,l]);
+      }
+      v.seats[i]=null;p.veh=null;p.vHide=false;p.seatK=0;p.mountW=null;
+    }S.veh=[];
+   }
+   g.r.render=render;
+   window.show=type=>{S.veh=[];p.veh=null;const v=makeVehicle(S,type,p.team,...origin,g.w);vehEnter(S,g.w,p,[],{id:v.id,seat:3,spawn:true});g.yaw=p.yaw+.65;g.pitch=-.1;g._render(.016,{});g._hud(.1)};
+   return {cases,err};
+ });
+ check('全48席・停車と走行、装甲車の兵員席は室内の目の高さ',views.cases===96 && !views.err.length,views);
+ for(const t of ['lav25','btr82']){await page.evaluate(t=>show(t),t);await page.screenshot({timeout:90000,path:dir+'/'+t+'.png'})}
+ check('画面の例外なし',!logs.some(l=>l.includes('pageerror')),logs.filter(l=>l.includes('pageerror')).slice(0,4));
+ });
+}finally{await env.close()}
+return done();
+}
+
+@@@@ FILE tests/stage4/field18.mjs text 8779
+// 作業18。満員の車では乗員と人数、交換した瞬間の速度と座席を確認する。
+import { suite } from './lib.mjs';
+import { createGame } from '../../src/engine/engine.js';
+import { poseInput } from '../../src/engine/combat.js';
+import { computePose, NBONE, BI } from '../../src/engine/pose.js';
+import { fallenPose } from '../../src/render/actors.js';
+import { restMag } from '../../src/render/warflags.js';
+import { magNear } from '../../src/engine/weapon.js';
+import { heightAt, groundAt } from '../../src/war/world.js';
+import { VEH, callSeat, safePickup, makeVehicle, vehEnter, vehSeat, stepVehicles, canSwapSeat } from '../../src/war/vehicles.js';
+import { driverThink } from '../../src/war/drivers.js';
+
+export default async function () {
+  const {check,attempt,done} = suite('18','斜面・弾倉・運転・満員時の席交換');
+  const {S,w} = createGame({map:'riverbend',mode:'war',wmode:'conquest',size:'medium',seed:13,roster:[],per:10});
+  const team = S.actors.filter(a=>a.team===0), me = team[0];
+  const H = (x,z) => heightAt(w,x,z);
+  const floor = w.boxes.find(b=>b.kind==='floor' && b.x1-b.x0>5 && b.z1-b.z0>5);
+  const spots = {室内:[(floor.x0+floor.x1)/2,(floor.z0+floor.z1)/2,floor.y1]};
+  for(let x=370;x<1060;x+=3) for(let z=370;z<1030;z+=3) {
+    const y=H(x,z),d=Math.hypot(H(x+1,z)-y,H(x,z+1)-y);
+    if(y<1 || groundAt(w,x,z,y+.1)!==y) continue;
+    if(d>.25 && d<.4) spots.斜面 ??= [x,z,y];
+    if(d<.001) spots.平地 ??= [x,z,y];
+  }
+  for(const label of ['斜面','平地','室内']) await attempt(label,()=>{
+    const [x,z,y] = spots[label], bones = new Float32Array(NBONE*12);
+    let vertical=0, below=0, n=0;
+    for(const st of [0,1,2]) for(let j=0;j<8;j++) for(const fallYaw of [0,Math.PI/2,Math.PI]) {
+      const yaw=j*Math.PI/4;
+      const p=poseInput({...me,x,z,y,st,yaw,fallYaw,dead:true,alive:false,stateT:2});
+      fallenPose(w,p); computePose(p,bones);
+      const h=BI.head*12, f=BI.footL*12;
+      if(!(Math.hypot(bones[h]-bones[f],bones[h+2]-bones[f+2])>1.1)) vertical++;
+      const q={x,y,z,yaw}, M=new Float64Array(16); M[13]=y+.005;
+      restMag(M,w,q);
+      for(const u of [-.036,.036]) for(const v of [-.1,.094]) {
+        const g=label==='室内'?y:H(x+u*M[0]+v*M[8],z+u*M[2]+v*M[10]);
+        if(!(M[13]+u*M[1]+v*M[9]-.002>=g)) below++;
+      }
+      n++;
+    }
+    check(label+'で頭と足が水平に離れる',vertical===0,{n,vertical,x,z,y});
+    check(label+'で弾倉の底板が埋まらない',below===0,{n,below});
+  });
+  await attempt('弾倉',()=>{
+    const a={...me,alive:true,down:false};
+    S.mdrops=[{wid:'wrong',n:12,x:a.x,z:a.z,y:a.y}];
+    check('違う銃の弾倉は拾えない',!magNear(S,a));
+    S.mdrops=[];
+  });
+  await attempt('途中で止まる車',()=>{
+    const a=team[1], g=S.m.flags[0], v=makeVehicle(S,'lav25',0,g.x+125,g.z,0,w);
+    v.seats[0]=a.id;
+    for(const [ph,d,foe,retry] of [['guard',125,null,true],['guard',125,{d:80},false],['guard',0,null,false],['go',125,null,true]]) {
+      S.t=0; v.x=g.x+d;
+      const D=a.ai.drv={v:v.id,ph,g:g.id,t:0,part:true,path:ph==='guard'?[[v.x,v.z]]:null,q:ph==='go'?999:null,qT:0};
+      let r;
+      for(;S.t<60*120;S.t++) {
+        r=driverThink(S,w,a,v,{},S.dt,g,foe);
+        if(r==='exit'||D.ph!==ph||(D.q>0&&D.q!==999)) break;
+      }
+      check(ph+' 距離'+d+'m 敵'+!!foe, retry?S.t<=16*60&&D.q>0&&D.q!==999:S.t===7200&&r!=='exit',S.t/60);
+    }
+  });
+  const origin=S.m.hq[0], ids=team.map(b=>b.id);
+  for(const [type,D] of Object.entries(VEH)) await attempt(type,()=>{
+    const errors=[];
+    let pairs=0;
+    for(let from=0;from<D.seats.length;from++) for(let seat=0;seat<D.seats.length;seat++) {
+      if(seat===from)continue;
+      for(const speed of [0,12]) {
+        S.veh=[]; const v=makeVehicle(S,type,0,...origin.slice(0,2),0,w),ev=[];
+        const crew=team.slice(0,v.seats.length);
+        [crew[0],crew[from]]=[crew[from],crew[0]];
+        crew.forEach((a,i)=>{
+          Object.assign(a,{veh:null,alive:true,down:false,pid:a===me?1:null,ai:a===me?null:{},_inp:{mx:0,mz:0,fire:true}});
+          if(!vehEnter(S,w,a,ev,{id:v.id,seat:i,spawn:true})) throw Error('乗れない '+i);
+        });
+        const b=crew[seat],cmd={v:v.id,from,other:b.id};
+        v.spd=speed;
+        const fail=k=>errors.push([from,seat,speed,k]);
+        b.pid=0;
+        if(canSwapSeat(S,v,me,seat)||vehSeat(S,me,ev,seat,cmd))fail('人間');
+        b.pid=null; b.team=1;
+        if(canSwapSeat(S,v,me,seat)||vehSeat(S,me,ev,seat,cmd))fail('敵');
+        b.team=0;
+        if(vehSeat(S,me,ev,seat)||vehSeat(S,me,ev,seat,{...cmd,other:-1}))fail('短押し・別人');
+        if(!canSwapSeat(S,v,me,seat)||!vehSeat(S,me,ev,seat,cmd))fail('受付');
+        let steps=0;
+        while(v.swap && steps++<360) { S.t++; stepVehicles(S,w,S.dt,ev); }
+        if(seat===0 && (Math.abs(v.spd)>.01 || (speed && steps<=1)))fail('停車');
+        if(seat!==0 && (steps!==1 || (speed && v.spd<10)))fail('走行');
+        if(v.seats[seat]!==me.id||v.seats[from]!==b.id||new Set(v.seats).size!==crew.length||
+           v.seats.some((id,i)=>!ids.includes(id)||S.byId[id].veh.seat!==i)||me._inp.fire||b._inp.fire)fail('交換');
+        pairs++;
+      }
+    }
+    check(type+' 満員・停車と走行・全席間',!errors.length,{pairs,ng:errors.length,first:errors.slice(0,3)});
+  });
+  await attempt('車外の要求',()=>{
+    const person = team[9], driver=team[0];
+    const setup = (type, full=true) => {
+      S.veh=[]; S.t+=2000;
+      const v=makeVehicle(S,type,0,...origin.slice(0,2),0,w);
+      for(const a of S.actors) Object.assign(a,{alive:false,veh:null,down:false});
+      team.slice(0,full?v.seats.length:1).forEach((a,i)=>{
+        Object.assign(a,{alive:true,team:0,pid:null,ai:{},_inp:{mx:0,mz:0}});
+        if(!vehEnter(S,w,a,[],{id:v.id,seat:i,spawn:true})) throw Error(type);
+      });
+      Object.assign(person,{alive:true,team:0,pid:1,ai:null,drag:null,x:v.x-VEH[type].W/2-1,z:v.z,y:v.y});
+      return v;
+    };
+    const tick=(n=1)=>{while(n--){S.t++; stepVehicles(S,w,S.dt,[]);}};
+    const ask=(v,seat=0,move=false)=>{
+      const req={v:v.id,seat,other:v.seats[seat]};
+      if(!callSeat(S,w,person,{...req,start:true}))return false;
+      if(move) tick(36); else S.t+=36;
+      return callSeat(S,w,person,req);
+    };
+    for(const type of Object.keys(VEH)){
+      const v=setup(type);
+      const ok=ask(v); tick();
+      check(type+' 満員で運転席へ、味方は安全な横に降りる',ok && v.seats[0]===person.id && !driver.veh && Math.abs(driver.x-v.x)>VEH[type].W/2 && v.seats.every(id=>id!=null),[ok,v.seats[0],driver.veh]);
+    }
+    let v=setup('lav25',false);
+    let ok=ask(v); tick();
+    check('空席があれば降ろさず移す',ok && v.seats[0]===person.id && v.seats[1]===driver.id);
+    v=setup('m1'); driver.pid=0; v.spd=6;
+    check('人間の運転を止めず、運転席を取れない',!ask(v,1)&&!ask(v,0)&&!v.swap);
+    v.spd=.3; ok=ask(v,1); tick();
+    check('低速の人間の運転手はそのまま、AI砲手と交代',ok && v.seats[1]===person.id && v.seats[0]===driver.id && v.thr===0);
+    v=setup('m1'); v.spd=12;
+    ok=ask(v,1,true); tick(240);
+    check('走行中から減速し、離れた乗員を転送しない',ok && v.swap?.stop!=null && !person.veh && !v.spd,[ok,v.spd,v.swap]);
+    const old=v.swap;
+    check('先客の要求中は次を拒否',!ask(v,2)&&old===v.swap);
+    person.x=v.x-3; person.z=v.z; person.y=v.y; tick();
+    check('追いついたら砲手席へ',v.seats[1]===person.id && !v.swap);
+    v=setup('humvee'); ok=ask(v); person.z+=12; tick();
+    tick(599);
+    check('10秒未満は停車待ち',ok&&v.swap?.stop!=null);
+    tick(); person.z=v.z; driver._inp.mz=1; tick(5);
+    check('10秒で発進、同じ人の再要求を拒否',!v.swap && v.spd>0 && !ask(v) && !person.veh);
+    v=setup('humvee'); const foe=S.actors.find(a=>a.team!==0);
+    Object.assign(foe,{x:v.x,y:v.y,z:v.z-10,yaw:0,alive:true,down:false});
+    ok=ask(v); driver._inp.mz=1; tick(10);
+    check('敵の射線では停止指示を出さない',ok && v.spd>0 && !v.swap?.brake && !person.veh);
+    foe.alive=false;
+    v=setup('humvee'); const bridge=w.ramps.find(b=>b.kind==='bridge');
+    check('橋上と交差点では停車不可',!safePickup(S,w,{...v,x:(bridge.x0+bridge.x1)/2,z:(bridge.z0+bridge.z1)/2}) && !safePickup(S,w,{...v,x:560,z:700}));
+    v=setup('humvee');
+    for (const dx of [-3,3]) for(const dz of [-1,1]) makeVehicle(S,'humvee',0,v.x+dx,v.z+dz,0,w);
+    ok=ask(v); tick();
+    check('降車場所がなければ元の席を維持',ok && !v.swap && !person.veh && v.seats[0]===driver.id);
+    v=setup('humvee'); person.x+=20;
+    check('遠方から要求不可',!ask(v));
   });
   return done();
 }
@@ -59271,7 +59810,7 @@ export default async function () {
   return done();
 }
 
-@@@@ FILE tests/stage4/supply.mjs text 24142
+@@@@ FILE tests/stage4/supply.mjs text 24273
 // 作業5: 補給の操作。立つだけでは何も起きない・量と速さは前と同じ・やめ方・撃つボタン・壁越し・投下物資・車の上・取り合い・ボット。
 //   node tests/stage4.mjs 5
 import fs from 'node:fs';
@@ -59370,8 +59909,8 @@ export default async function () {
     check('4 人で同時に使っても、箱から出た弾と受け取った弾が合い、箱は 1 度だけ空になる', on === 4 && sum() - s0 === l0 - Math.max(0, b.left) && b.left === 0 && !S.ammo.length && T.every(a => !a.act), { 弾: sum() - s0, 箱: l0, 道具: it() - i0 });
     check('点は、ほかの人の弾倉 1 本につき 10（自分の分には付かない）', mags > 0 && pts === mags && T[3].stats.sc === mags * AMMOBOX.pts, `${mags}本・${T[3].stats.sc}点`);
     S.ammo.length = 0; empty(T[0], 'all', magCap); const c = box(true, 0, 0.9); put(T[0], 0, 0); tick(use(T[0], c)); for (let i = 0; i < 70; i++) tick(); const H = load(JSON.parse(JSON.stringify(dump(G)))), q = H.S.byId[T[0].id]; for (let i = 0; i < 200; i++) { tick(); const J = {}; for (const a of H.S.actors) if (a.pid != null) J[a.id] = idle(a); step(H, J); } check('途中で保存して読み込んでも、同じに続く', !!q.act && JSON.stringify(snap(q, H.S.ammo[0])) === JSON.stringify(snap(T[0], c)));
-    // 歩いて拾う弾倉は、今のまま
-    { const Y = field(1), { S, T: [me], tick } = Y, g = me.inv.w[0]; g.mags.length = 2; S.mdrops = [{ id: 1, wid: g.id, n: 21, x: me.x, y: me.y, z: me.z, y0: me.y, yaw: 0, t: S.t - 60, by: -1, away: true }]; tick(); check('落ちた弾倉は、今のまま歩いて拾う', g.mags.length === 3 && g.mags.includes(21) && !S.mdrops.length); }
+    // 落ちた弾倉は文脈ボタンで拾う
+    { const Y = field(1), { S, T: [me], tick } = Y, g = me.inv.w[0]; g.mags.length = 2; S.mdrops = [{ id: 1, wid: g.id, n: 21, x: me.x, y: me.y, z: me.z, y0: me.y, yaw: 0, t: S.t - 60, by: -1, away: true }]; tick(); const stayed = g.mags.length === 2 && S.mdrops.length === 1; tick({ [me.id]: { act: [{ a: 'pickmag' }] } }); check('近づくだけでは拾わず、文脈ボタンで拾う', stayed && g.mags.length === 3 && g.mags.includes(21) && !S.mdrops.length); }
   });
 
   await attempt('投下物資と車の上', async () => {
@@ -71791,8 +72330,8 @@ test('ボットの分隊長: 分隊ポイントがたまると、目標の手前
   eq(S.m.sqp[key], 200, '200 使った');
 });
 
-@@@@ FILE tests/unit/war_reload.test.mjs text 7891
-// 大規模戦のリロード: 普通は弾倉を残す・速いのは落とす（上を歩くと拾える）・弾倉をまとめる
+@@@@ FILE tests/unit/war_reload.test.mjs text 8260
+// 大規模戦のリロード: 普通は弾倉を残す・速いのは落とす（文脈ボタンで拾える）・弾倉をまとめる
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { curWeapon, magCap } from '../../src/engine/actor.js';
@@ -71814,7 +72353,7 @@ test('普通のリロード: 抜いた弾倉はポーチに残る（弾倉の数
   ok(!S.mdrops || !S.mdrops.length, '落ちない');
 });
 
-test('速いリロード: 弾倉を足もとに落とす。上を歩くと拾える（同じ銃・数が初めより少ない時）', () => {
+test('速いリロード: 弾倉を足もとに落とす。文脈ボタンで拾える（同じ銃・数が初めより少ない時）', () => {
   const G = game(), S = G.S, me = S.actors[0]; ready(G, me);
   const wi = curWeapon(me), n0 = wi.mags.length;
   wi.mag = 12;
@@ -71831,6 +72370,9 @@ test('速いリロード: 弾倉を足もとに落とす。上を歩くと拾え
   me.x = d.x + 5; run(G, me, 40, {});
   ok(S.mdrops.length === 1, '離れていると拾わない');
   me.x = d.x; me.z = d.z; run(G, me, 5, {});
+  eq(S.mdrops.length, 1, '戻るだけでは拾わない');
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
+  ok(wi.mags.includes(12), '12発を回収');
   eq(S.mdrops.length, 0, '拾った');
   eq(wi.mags.length, n0, '数が戻る');
 });
@@ -71873,7 +72415,7 @@ test('突撃はリロードが 25% 速い（時間 0.8 倍）・持ち替えも 
   ok(Math.abs(d2 / d1 - 0.8) < 0.06, '持ち替え ' + (d2 / d1).toFixed(3));
 });
 
-test('速いリロードで落とした弾倉は、その場に立っている間は拾わない（見えて残る）。離れて戻ると拾う。空の弾倉も落ちるが拾わない', () => {
+test('速いリロードで落とした弾倉は、その場に立っている間は拾わない（見えて残る）。離れて戻ってもボタンで拾う。空の弾倉も落ちるが拾わない', () => {
   const G = game(), S = G.S, me = S.actors[0]; ready(G, me);
   const wi = curWeapon(me), n0 = wi.mags.length;
   wi.mag = 9;
@@ -71885,12 +72427,16 @@ test('速いリロードで落とした弾倉は、その場に立っている�
   run(G, me, 120, {});
   eq(S.mdrops.length, 1, '2秒立っていても拾わない');
   me.x = d.x + 2; run(G, me, 5, {}); me.x = d.x; me.z = d.z; run(G, me, 5, {});
-  eq(S.mdrops.length, 0, '離れて戻ると拾う'); eq(wi.mags.length, n0, '数が戻る');
+  eq(S.mdrops.length, 1, '戻るだけでは拾わない');
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
+  ok(wi.mags.includes(9), '9発を回収');
+  eq(S.mdrops.length, 0, '文脈ボタンで拾う'); eq(wi.mags.length, n0, '数が戻る');
   // 空の弾倉
   wi.mag = 0; wi.ch = 0;
   run(G, me, 1, { act: [{ a: 'reload', fast: true }] }); ready(G, me);
   ok(S.mdrops.length === 1 && S.mdrops[0].n === 0, '空の弾倉も落ちる');
   const e = S.mdrops[0]; me.x = e.x + 2; run(G, me, 5, {}); me.x = e.x; me.z = e.z; run(G, me, 5, {});
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
   eq(S.mdrops.length, 1, '空は拾わない');
 });
 
