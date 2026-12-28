@@ -96,8 +96,8 @@ export default async function () {
     check('4 人で同時に使っても、箱から出た弾と受け取った弾が合い、箱は 1 度だけ空になる', on === 4 && sum() - s0 === l0 - Math.max(0, b.left) && b.left === 0 && !S.ammo.length && T.every(a => !a.act), { 弾: sum() - s0, 箱: l0, 道具: it() - i0 });
     check('点は、ほかの人の弾倉 1 本につき 10（自分の分には付かない）', mags > 0 && pts === mags && T[3].stats.sc === mags * AMMOBOX.pts, `${mags}本・${T[3].stats.sc}点`);
     S.ammo.length = 0; empty(T[0], 'all', magCap); const c = box(true, 0, 0.9); put(T[0], 0, 0); tick(use(T[0], c)); for (let i = 0; i < 70; i++) tick(); const H = load(JSON.parse(JSON.stringify(dump(G)))), q = H.S.byId[T[0].id]; for (let i = 0; i < 200; i++) { tick(); const J = {}; for (const a of H.S.actors) if (a.pid != null) J[a.id] = idle(a); step(H, J); } check('途中で保存して読み込んでも、同じに続く', !!q.act && JSON.stringify(snap(q, H.S.ammo[0])) === JSON.stringify(snap(T[0], c)));
-    // 歩いて拾う弾倉は、今のまま
-    { const Y = field(1), { S, T: [me], tick } = Y, g = me.inv.w[0]; g.mags.length = 2; S.mdrops = [{ id: 1, wid: g.id, n: 21, x: me.x, y: me.y, z: me.z, y0: me.y, yaw: 0, t: S.t - 60, by: -1, away: true }]; tick(); check('落ちた弾倉は、今のまま歩いて拾う', g.mags.length === 3 && g.mags.includes(21) && !S.mdrops.length); }
+    // 落ちた弾倉は文脈ボタンで拾う
+    { const Y = field(1), { S, T: [me], tick } = Y, g = me.inv.w[0]; g.mags.length = 2; S.mdrops = [{ id: 1, wid: g.id, n: 21, x: me.x, y: me.y, z: me.z, y0: me.y, yaw: 0, t: S.t - 60, by: -1, away: true }]; tick(); const stayed = g.mags.length === 2 && S.mdrops.length === 1; tick({ [me.id]: { act: [{ a: 'pickmag' }] } }); check('近づくだけでは拾わず、文脈ボタンで拾う', stayed && g.mags.length === 3 && g.mags.includes(21) && !S.mdrops.length); }
   });
 
   await attempt('投下物資と車の上', async () => {

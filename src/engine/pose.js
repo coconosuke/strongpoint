@@ -645,7 +645,8 @@ export function computePose(p, out) {
   }
   // ---- 伏せた体を床の傾きに沿わせる（12-11 00:07「三角屋根に登って伏せるとややめり込む」）: 足もとの点（体の向きの原点＝床の上）を中心に、
   //  前後（p.gp: 前が高いと正）と左右（p.gr: 左が高いと正）に回す。目・銃も同じに回す（当たりのカプセルも見た目どおり）
-  const gpT = !down ? (p.gp || 0) : 0, grT = !down ? (p.gr || 0) : 0;
+  const tiltFloor = !down || p.corpseTilt;
+  const gpT = tiltFloor ? (p.gp || 0) : 0, grT = tiltFloor ? (p.gr || 0) : 0;
   let tilt = null;
   if (gpT || grT) {
     const cp = Math.cos(gpT), sp = Math.sin(gpT), cr = Math.cos(grT), sr = Math.sin(grT);

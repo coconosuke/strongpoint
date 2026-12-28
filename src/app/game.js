@@ -52,7 +52,7 @@ import { isLead, leadGen } from '../war/squad.js';
 import { leadIcon, srcIcon } from '../ui/icons.js';
 import { warPrefs, gunRow, attRows, melRow, gadRow, gunStats } from '../ui/lodata.js';
 import { MELEE_W, MELEE_SLOT, MELEE_IDS } from '../engine/data/melee.js';
-import { VEH, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
+import { VEH, outsideCar, canSwapSeat, vehById, vehNear, seatOf, seatView, kmh, vehToWorld, toLocal, rayVeh, turretMuzzle, cmgMuzzle, MAIN, MOUNTS, addCrack } from '../war/vehicles.js';
 import { kindView } from '../war/garage.js';
 import { TK } from '../engine/takedown.js';
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -545,7 +545,22 @@ export class Match {
         case 'veh': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: p.veh ? 'vehOut' : 'vehIn' }); } break;
         // 席の一覧の札: その席へ
         case 'seat0': case 'seat1': case 'seat2': case 'seat3': case 'seat4': case 'seat5': case 'seat6': case 'seat7': case 'seat8':
-          if (k === 'down' && this.S.war && p.alive && p.veh) { const i = +b.slice(4); if (i !== p.veh.seat) this.acts.push({ a: 'vehSeat', seat: i }); } break;
+          if (k === 'long' && this._seatPress?.seat === +b.slice(4) && this._seatPress.pid === e.pid) {
+            const { seat, v, from, other } = this._seatPress;
+            this.acts.push({ a: from < 0 ? 'callSeat' : 'vehSeat', seat, swap: true, v, from, other });
+            this._seatPress = null;
+          }
+          if (k === 'down' && this.S.war && p.alive) {
+            const i = +b.slice(4), v = p.veh ? vehById(this.S, p.veh.id) : outsideCar(this.S,p);
+            this._seatPress = null;
+            if (v && v.seats[i] != null) {
+              if (canSwapSeat(this.S, v, p, i)) {
+                this._seatPress = { pid: e.pid, v: v.id, other: v.seats[i], from: p.veh?.seat ?? -1, seat: i };
+                if (!p.veh) this.acts.push({ a:'callSeat', start:true, v:v.id, other:v.seats[i], seat:i });
+              }
+            } else if (p.veh && i !== p.veh.seat) this.acts.push({ a: 'vehSeat', seat: i });
+          }
+          break;
 
         // 視点: 車の外から ↔ 自分の目（運転・車の中の席）
         // 視点: 車の外から・自分の目の切り替え。戦車の車長は熱線の像の切り替え
@@ -1940,10 +1955,21 @@ export class Match {
         prof: profOf(D.cat || 'ground', !!(s && s.drive)), drive: !!(s && s.drive),
         // 席の見取り図: 車の大きさ・席の場所（+x 左・+z 前）・役割（運転・撃つ・車長・自分の銃・守られる）・乗っている人
         L: D.L, W: D.W, vtype: v.type,
-        seats: D.seats.map((q, i) => { const b = v.seats[i] != null ? S.byId[v.seats[i]] : null; return { n: q.nm, mine: i === p.veh.seat, taken: v.seats[i] != null && i !== p.veh.seat, x: q.x, z: q.z, role: q.drive && q.gun ? 'dg' : q.drive ? 'd' : q.gun ? 'g' : q.cmdr ? 'c' : q.fire ? 'f' : 'p', who: b && i !== p.veh.seat ? (b.name || '') : '', sq: !!(b && b.squad === p.squad) }; }) };
+        seats: this._seatMap(v) };
     }
-    const v = vehNear(S, p);
+    const v = vehNear(S, p), swapCar = outsideCar(S,p);
+    if (swapCar) return {state:v ? 'near' : 'swap', lb:v ? '乗る' : '', vtype:swapCar.type, seats:this._seatMap(swapCar)};
     return v ? { state: 'near', lb: '乗る', name: VEH[v.type].name } : null;
+  }
+  _seatMap(v) {
+    const {S,p}=this;
+    return VEH[v.type].seats.map((q,i)=>{
+      const id = v.seats[i], b = id == null ? null : S.byId?.[id], mine = b === p;
+      return { n:q.nm, x:q.x, z:q.z, mine, taken:!!b && !mine, sq:!!b && b.squad===p.squad,
+        swap:!!b && canSwapSeat(S,v,p,i), braking:v.swap?.seat===i && v.swap.id===p.id,
+        role:q.drive && q.gun ? 'dg' : q.drive ? 'd' : q.gun ? 'g' : q.cmdr ? 'c' : q.fire ? 'f' : 'p',
+        who:b && !mine ? b.name || '' : '' };
+    });
   }
   _savePrev() {
     const P = this._prev || (this._prev = new Map());
@@ -2017,10 +2043,12 @@ export class Match {
         if (Dv && Dv.eyeMax && sv0 && !sv0.open && !sv0.turret) { const l = toLocal(vv, e[0], e[1], e[2], [0, 0, 0]); if (l[1] > Dv.eyeMax) e = vehToWorld(vv, l[0], Dv.eyeMax, l[2]); }
         // 戦車・装甲車の中の席の一人称（12-04 15:16「戦車と装甲車の運転席は実物どおり、車体の中から潜望鏡で前を見る形」）:
         //  目は車体の上面のすぐ下（運転席は前の潜望鏡の所）。画面に潜望鏡の枠（M1・装甲車は 3 つの窓、T-90 は横長の 1 つ）
-        if (Dv && sv0 && sv0.inside && (Dv.tank || Dv.apc)) {
+        if (Dv && Dv.apc && sv0 && !sv0.drive && this._fpOn(p)) {
+          e = vehToWorld(this._vehLerp(vv), sv0.x, sv0.y + .81, sv0.z);
+        } else if (Dv && sv0 && sv0.inside && (Dv.tank || Dv.apc)) {
           const zz = sv0.z + (sv0.drive ? 0.15 : 0); let top = 0;
           for (const b of Dv.hull) if (sv0.x >= b[0] && sv0.x <= b[3] && zz >= b[2] && zz <= b[5]) top = Math.max(top, b[4]);
-          e = vehToWorld(vv, sv0.x, top - 0.08, zz);
+          e = vehToWorld(this._vehLerp(vv), sv0.x, top - 0.08, zz);
           this._peri = vv.type === 't90' ? 'one' : 'three';
         }
       }
@@ -2123,7 +2151,8 @@ export class Match {
     const keep = this._lerpActors();
     // 燃えている止めてある車: 炎と黒い煙（近くの車だけ）
     if (S.war && this.w && this.w.cars) { this._carFxT = (this._carFxT || 0) - dt; if (this._carFxT <= 0) { this._carFxT = 0.12; for (const c of this.w.cars) if (c.st === 1 && Math.hypot(c.x - this.cam.x, c.z - this.cam.z) < 350) { const k = 1 - Math.min(1, (S.t - c.t) * S.dt / 40) * 0.6; for (let q = 0; q < 2; q++) this.fx.flame(c.x + (Math.random() - 0.5) * c.L, c.y + 0.9 + q * 0.3, c.z + (Math.random() - 0.5) * c.W, 1.05 * k); if (Math.random() < 0.6) this.fx.smoke(c.x, c.y + 1.8, c.z, 1.4, [0.1, 0.09, 0.09], 0.5 * k, 7); } } }
-    if (this.wv) this.wv.set(S.veh ? S.veh.map(v => this._vehLerp(v)) : null);
+    if (this.wv) this.wv.set(S.veh ? S.veh.map(v => this._vehLerp(v)) : null,
+      p.alive && p.veh && p.veh.seat > 0 && this._fpOn(p) ? p.veh.id : null);
     if (this.wair) { this.wair.setState(S); this.wair.fx(this.fx, dt, [this.cam.x, this.cam.y, this.cam.z]); this._airSnd(dt); }
     if (this.place) this._placeStep();
     // 補給の降下地点の緑の発煙筒（40 秒。近く 600m まで）

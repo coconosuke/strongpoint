@@ -242,6 +242,35 @@ function quadBar(B) {
 }
 // 装甲車（8 輪）: 舟の形の車体（前が斜め）・車輪の囲い・後ろの扉・前照灯・アンテナ
 //  hl: 半分の長さ、hw: 半分の幅、top: 屋根の高さ、door: 後ろの扉（LAV は 2 枚の観音開き、BTR は横の扉）
+// 自車の兵員室からだけ使う内装。外装の中実の塊や砲塔底面を描かない。
+// 座面・背・取手の位置は8席の並びから決め、目と背もたれの間に余白を残す。
+export function apcCabin(B, D) {
+  const w = D.W / 2 - .1, rear = -D.L / 2 + .14, roof = D.hull[0][4] - .07;
+  const wall = hex('#acb9ac'), base = hex('#3f4b48'), trim = hex('#68736b'), pad = hex('#323c3b');
+  const box = (x,y,z,X,Y,Z,c) => B.box(x,y,z,X,Y,Z,LAYER.paint,c);
+  box(-w,.54,rear,w,.63,0,base);
+  box(-w,roof,rear,w,roof+.05,0,wall);
+  box(-w,.63,rear-.06,w,roof,rear,wall);
+  box(-w,.63,0,w,roof,.06,trim);
+  for (const side of [-1,1]) {
+    const x = side*w;
+    box(x-.04,.63,rear,x+.04,roof,0,wall);
+    box(side*.42-.37,.68,rear,side*.42+.37,roof-.06,rear+.04,trim);
+    box(side*.12-.04,1.14,rear+.04,side*.12+.04,1.34,rear+.09,base);
+    B.tube([side*.54,roof-.09,rear+.12],[side*.54,roof-.09,-.09],.023,.023,8,LAYER.metal,base);
+  }
+  for(const {x,z} of D.seats.slice(1)) {
+    const side = Math.sign(x), back = side*(w-.12);
+    box(x-.24,.64,z-.29,x+.24,.85,z+.29,base);
+    box(x-.24,.85,z-.28,x+.24,.94,z+.28,pad);
+    box(back-.055,.94,z-.27,back+.055,1.43,z+.27,pad);
+    box(back-.05,1.49,z-.23,back+.05,1.66,z+.23,base);
+    box(back-.06,1.52,z-.19,back+.06,1.63,z+.19,hex('#78959b'));
+    box(side*(w-.06)-.04,.63,z-.34,side*(w-.06)+.04,roof,z-.3,trim);
+    if (side > 0) box(-.12,roof-.04,z-.11,.12,roof,z+.11,hex('#ffefc8'));
+  }
+}
+
 function bodyAPC(B, col, dk, o) {
   const P = hex(col), D = hex(dk), K = hex(DARK), { hl, hw, top, nose } = o;
   B.box(-hw + 0.1, 0.5, -hl + 0.1, hw - 0.1, 0.62, hl - 0.4, LAYER.metal, K);
@@ -367,6 +396,7 @@ export class WarVehicles {
       L.body(B, L.col, L.dk);
       wheel(W, D.wr, L.wheelW || 0.34, L.hub);
       this.mesh[type] = { body: makeWorldMesh(this.gl, B), wheel: makeWorldMesh(this.gl, W) };
+      if (D.apc) { const C = new MeshBuilder(); apcCabin(C, D); this.mesh[type].cabin = makeWorldMesh(this.gl, C); }
       // 窓: 1 枚ずつ（割れた窓は描かない・ひびの濃さを窓ごとに。12-04 03:41）。形は war/vehicles.js の D.win
       // ハンドルの輪（車の中にハンドルがある車）
       if (D.win) { const Hb = new MeshBuilder(); steerWheel(Hb, wheelOf(D).r); this.mesh[type].swheel = makeWorldMesh(this.gl, Hb); }
@@ -385,10 +415,10 @@ export class WarVehicles {
     this._off = [r.hook('opaque', (rr, f) => this.draw(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl)), r.hook('transparent', (rr, f) => this.drawGlass(f))];
   }
   // list: 描く車の様子（補間した位置）[{ type, x, y, z, yaw, pitch, roll, wheel, steer, dead }]
-  set(list) { this.list = list || []; }
+  set(list, cabinId = null) { this.cabinId = cabinId; this.list = list || []; }
   dispose() {
     for (const f of this._off || []) f(); this._off = [];
-    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
+    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); if (m.cabin) delMesh(this.gl, m.cabin); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
     this.mesh = {}; this.list = [];
   }
   _mat(v) {
@@ -431,6 +461,7 @@ export class WarVehicles {
     const D = VEH[v.type], m = this.mesh[v.type], M = this._mat(v);
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     if (tint) { const k = v.dead ? 0.22 : 1; gl.uniform3f(P.u.uTint, k, k * 0.96, k * 0.92); if (P.u.uWet) gl.uniform2f(P.u.uWet, v.y + (v.wetH || 0), v.wetK || 0); }
+    if (tint && m.cabin && this.cabinId === v.id) { drawMesh(gl, m.cabin); return; }
     drawMesh(gl, m.body);
     if (D.turret && m.turret) {
       // 銃座: 車の行列 × 輪の中心 × 回り（y）。銃はさらに 軸 × 上下（x）

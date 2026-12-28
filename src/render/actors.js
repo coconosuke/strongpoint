@@ -4,6 +4,7 @@ import { personMeshData, lookFor, boneMatrices, SV } from './people.js';
 import { sunVisAt } from '../war/render.js';
 import { gunModel, longModel, shieldModel, bipodMatrix } from './guns.js';
 import { makeWorldMesh, drawMesh, delMesh } from './renderer.js';
+import { heightAt } from '../war/world.js';
 import { computePose, NBONE } from '../engine/pose.js';
 import { poseInput } from '../engine/combat.js';
 import { curWeapon } from '../engine/actor.js';
@@ -20,6 +21,36 @@ function vaoSkin(gl, v, i) {
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, i, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   return { vao, n: i.length, type: i instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+}
+
+// 死亡姿勢だけ。伏せた背骨にもう一度90度の転倒を掛けると、体が縦になる。
+// 既に伏せていたら同じ向きに寝かせ、足元の支点を元の腰の後方へ移す。
+export function fallenPose(w, p) {
+  if (p.tk) return;
+  const ground = heightAt(w, p.x, p.z);
+  if (p.stance > 1.5) {
+    p.stateT = Math.max(p.stateT, 0.7);
+    p.fallYaw = 0;
+    p.x -= Math.sin(p.yaw) * 1.35;
+    p.z -= Math.cos(p.yaw) * 1.35;
+  }
+  const t = Math.min(1, p.stateT / 0.7);
+  p.stance *= 1 - t;
+  p.lean *= 1 - t;
+  p.pitch *= 1 - t;
+  p.moveX *= 1 - t;
+  p.moveZ *= 1 - t;
+  p.gp = p.gr = 0;
+  p.corpseTilt = true;
+  const { x, z, yaw } = p;
+  const h = heightAt(w, x, z);
+  if (Math.abs(ground - p.y) > 0.03) return; // 建物内の床は水平
+  p.y = h;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const gx = heightAt(w, x + .5, z) - heightAt(w, x - .5, z);
+  const gz = heightAt(w, x, z + .5) - heightAt(w, x, z - .5);
+  p.gr = t * Math.atan(gx * c - gz * s);
+  p.gp = t * Math.atan((gx * s + gz * c) * Math.cos(p.gr));
 }
 
 export class ActorView {
@@ -146,6 +177,8 @@ export class ActorView {
       if (C) { const dx = a.x - C.x, dz = a.z - C.z, d = Math.hypot(dx, dz); if (d > C.d || (d > 8 && dx * sy + dz * cy < d * C.cos)) continue; }
       const me = this.self && this.self.id === a.id ? this.self : null;
       const pin = poseInput(a, this.pi);
+      pin.corpseTilt = false;
+      if (S.war && a.dead) fallenPose(w, pin);
       if (me && me.up != null) pin.pitch = Math.max(pin.pitch, me.up);
       const res = computePose(pin, this.bones);
       const L = this.look(a);

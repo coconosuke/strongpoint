@@ -40,6 +40,7 @@ const SLIDE_TO = new Set(['vL', 'vR', 'vF', 'vB']);
 const SLIDE_M = 14; // ボタンの外へ出たとみなす余白（画面の点）
 // 下投げにする、射撃の指をずらす距離（画面の基準 844×390 の点。射撃のボタンの半径 43 の少し外）
 const UNDER_D = 52;
+const longMs = b => /^seat[0-8]$/.test(b) ? 600 : LONG;
 const LONG = 360; // 長押し（ms）。11-20: 420 → 360（伏せ・投げ物を選ぶ・弾倉をまとめる の長押しが遅く感じる）
 // ダッシュの固定を続けるボタン（11-12）: 撃つ・構える・リーン・リロードの間は走らず、終わるとまた走る（押したままのダッシュと同じ）。
 // 持ち替え・乗り越えも走ったまま。ほかのボタン（調べる・命令・装備・しゃがむなど）は、今までどおり固定をやめる
@@ -270,8 +271,8 @@ export class Input {
       }
       const dur = evT(e) - p.t0;
       // 押している間に長押しを判定できなかった（こまが遅れ続けた）けれど長く押していた: 離した時に長押しとして扱う
-      if (!cancel && !p.long && dur >= LONG && p.moved <= 36) { p.long = true; this.edges.push({ b: p.btn, k: 'long', pid: e.pointerId, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
-      const k = cancel ? 'cancel' : p.long ? 'longup' : (dur < LONG && p.moved < 36 ? 'tap' : 'up');
+      if (!cancel && !p.long && dur >= longMs(p.btn) && p.moved <= 36) { p.long = true; this.edges.push({ b: p.btn, k: 'long', pid: e.pointerId, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
+      const k = cancel ? 'cancel' : p.long ? 'longup' : (dur < longMs(p.btn) && p.moved < 36 ? 'tap' : 'up');
       this.edges.push({ b: p.btn, k, sub: p.el.dataset.sub || null, dur, moved: p.moved });
       if (this.onBtn) this.onBtn(p.btn, k, p);
     };
@@ -537,7 +538,7 @@ export class Input {
     for (const [pid, p] of this.ptr) {
       if (p.kind !== 'btn' || p.long || p.dragged || p.moved > 36 || hitch) continue;
       // 長押しは「押したのを受け取ってから」の時間で（受け取りが遅れたぶんで長押しにしない）
-      if (now - (p.tp ?? p.t0) >= LONG) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
+      if (now - (p.tp ?? p.t0) >= longMs(p.btn)) { p.long = true; out.edges.push({ b: p.btn, k: 'long', pid, x: p.x0, y: p.y0, sub: p.el.dataset.sub || null }); }
     }
     this.diagnostics?.consumed(now);
     return out;

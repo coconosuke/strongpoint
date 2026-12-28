@@ -4,7 +4,7 @@
 //  座標: 車の向き（+z 前・+x 左・y は車の下の地面から）。世界へは 前 = (sin yaw, cos yaw)、左 = (cos yaw, -sin yaw)（体の向きと同じ）
 //  動き: 前の車輪で曲がる（自転車の形）。加速・ブレーキ・坂・空気。曲がりの強さは横の加速度で上限（速いほど大回り）。
 //   車輪 4 つの下の地面で高さ・前後・左右の傾き。0.55m までの段差は乗り越え、それより高い物・木は壁としてぶつかる
-import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast } from './world.js';
+import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast, los } from './world.js';
 import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } from './destruct.js';
 import { M } from '../engine/data/materials.js';
 import { hrand } from '../engine/rng.js';
@@ -520,6 +520,10 @@ export function vehExit(S, w, a, ev, o = {}) {
       if (!(y > -50)) continue;
       pushOut(w, p[0], p[2], y + 0.3, y + 1.8, 0.36, _po);
       if (_po[2] || hitsVeh(S, p[0], p[2], 0.4)) continue;
+      if (o.safe) {
+        if (Math.abs(d[0]*k)<D.W/2+.4 || Math.abs(y-v.y)>1 || (w.waterAt?.(p[0],p[2]) ?? -100)>y+.25 ||
+            exposed(S,w,v,p[0],y,p[2]) || S.actors.some(b=>b.alive && !b.veh && Math.hypot(b.x-p[0],b.z-p[2])<.8)) continue;
+      }
       spot = { x: p[0], y, z: p[2] }; break;
     }
     if (spot) break;
@@ -538,10 +542,16 @@ export function vehExit(S, w, a, ev, o = {}) {
   if (sp > 7 && a.alive) pvpDamage(S, a, Math.round((sp - 7) * (sp - 7) * 0.8), null, 'leg', 0, 0, ev, 'fall');
   return true;
 }
-export function vehSeat(S, a, ev, seat) {
+export function vehSeat(S, a, ev, seat, swap) {
   const v = a.veh ? vehById(S, a.veh.id) : null;
   if (!v) return false;
   const n = v.seats.length, s0 = a.veh.seat;
+  if (seat != null && (!Number.isInteger(seat) || seat < 0 || seat >= n)) return false;
+  if (swap) {
+    if (swap.v !== v.id || swap.from !== s0 || swap.other !== v.seats[seat] || !canSwapSeat(S, v, a, seat)) return false;
+    v.swap = { id: a.id, from: s0, other: swap.other, seat };
+    return true;
+  }
   let to = seat != null && seat !== s0 && v.seats[seat] == null ? seat : -1;
   if (to < 0 && seat == null) for (let k = 1; k < n; k++) { const i = (s0 + k) % n; if (v.seats[i] == null) { to = i; break; } }
   if (to < 0) return false;
@@ -590,6 +600,150 @@ export function hitsVeh(S, x, z, r) {
 // 放置: だれも乗っていない車。本陣の円の中では BASE_IDLE 秒で消えて枠へ戻る（待ち時間は、傷んだ分だけ。傷がなければすぐ選べる）。
 //  外では ABANDON_T 秒で消え、枠はそこから待ち時間（近く 60m にだれかいる間は残るが、IDLE_MAX 秒まで）。工兵が直している間は数えない
 export const ABANDON_T = 90, BASE_IDLE = 30, IDLE_MAX = 180;
+// 車外の交代。長押し開始時に車と相手を固定する。走り去った車に遠隔で乗せない。
+function gapToHull(v, a) {
+  const D = VEH[v.type], p = toLocal(v, a.x, v.y, a.z, _l0);
+  return Math.hypot(Math.max(0, Math.abs(p[0]) - D.W / 2), Math.max(0, Math.abs(p[2]) - D.L / 2));
+}
+function outsidePair(S, v, a, i) {
+  const b = S.byId[v.seats[i]], d = S.byId[v.seats[0]];
+  return !v.dead && a?.alive && !a.down && a.pid != null && !a.veh && a.drag == null &&
+    a.team === v.team && b?.alive && b.ai && b.pid == null && b.team === a.team && !b.down &&
+    b.veh?.id === v.id && b.veh.seat === i &&
+    ((d?.ai && d.pid == null && d.team === a.team) || Math.hypot(v.spd,v.lat || 0) <= .5);
+}
+export function outsideCar(S, a) {
+  if (!a?.alive || a.veh || a.down || a.drag != null) return null;
+  let best = null, dist = 2.2;
+  for (const v of S.veh || []) {
+    if (v.swap?.outside && v.swap.id === a.id) return v;
+    if (v.dead || v.team !== a.team || v.swap || Math.abs(v.y - a.y) > 2.2 ||
+        Math.abs(v.x - a.x) > 8 || Math.abs(v.z - a.z) > 8 || a.rideAfter > S.t) continue;
+    const d = gapToHull(v, a);
+    if (d < dist && v.seats.some((id,i) => id != null && outsidePair(S,v,a,i))) { best = v; dist = d; }
+  }
+  return best;
+}
+export function callSeat(S, w, a, ac) {
+  const v = vehById(S, ac.v), i = ac.seat;
+  if (!v || v.swap || a.rideAfter > S.t || !Number.isInteger(i) || !outsidePair(S,v,a,i) ||
+      v.seats[i] !== ac.other || S.veh.some(c => c.swap?.id === a.id)) return false;
+  if (ac.start) {
+    if (outsideCar(S,a) !== v || !los(w,a.x,a.y+1,a.z,v.x,v.y+1,v.z)) return false;
+    a.rideHold = { v:v.id, i, other:ac.other, t:S.t };
+    return true;
+  }
+  const h = a.rideHold;
+  a.rideHold = null;
+  if (!h || h.v !== v.id || h.i !== i || h.other !== ac.other || (S.t-h.t)*S.dt > 2 ||
+      gapToHull(v,a) > 24) return false;
+  v.swap = { outside:true, id:a.id, other:ac.other, seat:i, driver:v.seats[0], t:S.t };
+  a.rideAfter = S.t + Math.ceil(30/S.dt);
+  return true;
+}
+
+// 橋と交差点には車体の端も掛けない。道路の折れ曲がりと交差を分ける。
+function obstructs(w,x,z,r) {
+  if (w.bridges?.some(b => x >= b.x0-r && x <= b.x1+r && z >= b.z0-r && z <= b.z1+r)) return true;
+  if (w.ramps.some(b => b.kind === 'bridge' && !b.dead && x >= b.x0-r && x <= b.x1+r && z >= b.z0-r && z <= b.z1+r)) return true;
+  let roads = 0;
+  for (const L of w.roads || []) for (let i=1;i<L.length;i++) {
+    const [ax,az] = L[i-1], dx=L[i][0]-ax, dz=L[i][1]-az;
+    const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz || 1),0,1);
+    if (Math.hypot(x-ax-dx*t,z-az-dz*t) <= 4+r) {
+      if (++roads > 1) return true;
+      break;
+    }
+  }
+  return false;
+}
+function exposed(S,w,v,x,y,z) {
+  for (const b of S.actors) {
+    if (b.team === v.team || !b.alive || b.down || b.isDrone) continue;
+    const dx=x-b.x, dz=z-b.z, d=Math.hypot(dx,dz);
+    if (d>450 || (d>15 && dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)<d*.94 && b.ai?.tgt!==v.seats[0])) continue;
+    if (los(w,b.x,b.y+(b.veh ? 1 : b.st>1.5 ? .35 : b.st>.5 ? 1 : 1.55),b.z,x,y+1,z)) return true;
+  }
+  return false;
+}
+export function safePickup(S,w,v) {
+  if (v.float || v.wd>.25 || Math.abs(v.pitch)>.35 || Math.abs(v.roll)>.35 ||
+      (S.t-(v.hitT ?? -1e9))*S.dt < 3) return false;
+  const D=VEH[v.type], dist=v.spd*Math.abs(v.spd)/(2*Math.max(1,D.brk+Math.sign(v.spd)*G*Math.sin(v.pitch)));
+  const steps=Math.max(1,Math.ceil(Math.abs(dist)/3));
+  for (let i=0;i<=steps;i++) {
+    const x=v.x+Math.sin(v.yaw)*dist*i/steps, z=v.z+Math.cos(v.yaw)*dist*i/steps;
+    if (obstructs(w,x,z,D.L/2) || exposed(S,w,v,x,v.y,z)) return false;
+    if (!dist) break;
+  }
+  return true;
+}
+function preparePickup(S,w,v,q) {
+  const a=S.byId[q.id], d=S.byId[q.driver];
+  if (!outsidePair(S,v,a,q.seat) || v.seats[q.seat]!==q.other || v.seats[0]!==q.driver ||
+      (S.t-(q.stop ?? q.t))*S.dt>=10 || gapToHull(v,a)>60) { v.swap=null; return; }
+  // 要求のある車だけ調べる。危険が戻れば発進を妨げない。
+  if (q.next == null || S.t>=q.next || (S.t-v.hitT)*S.dt<.1) {
+    q.safe=safePickup(S,w,v);
+    q.next=S.t+Math.ceil(.1/S.dt);
+    if (!q.safe && q.stop!=null) { v.swap=null; return; }
+  }
+  q.brake=!!(q.safe && d?.ai && d.pid==null);
+}
+function finishPickup(S,w,v,q,ev) {
+  const a=S.byId[q.id], b=S.byId[q.other];
+  if (!q.safe || v.vy || Math.abs(v.spin||0)>.01 || Math.hypot(v.spd,v.lat||0)>(q.brake ? .01 : .5)) return;
+  if (!outsidePair(S,v,a,q.seat) || v.seats[q.seat]!==q.other || v.seats[0]!==q.driver) { v.swap=null; return; }
+  if (q.stop==null || gapToHull(v,a)<=2.2) {
+    if (!safePickup(S,w,v)) { v.swap=null; return; }
+    q.stop ??= S.t;
+  }
+  if (gapToHull(v,a)>2.2 || Math.abs(a.y-v.y)>2.2 || !los(w,a.x,a.y+1,a.z,v.x,v.y+1,v.z)) return;
+  const free=v.seats.findIndex((id,i)=>i>0 && id==null);
+  v.swap=null;
+  if (free>0) {
+    if (!vehSeat(S,b,ev,free)) return;
+    b.ai.swappedAt=S.t;
+  } else {
+    if (!vehExit(S,w,b,ev,{safe:true})) return;
+    b.ai.vehOutT=S.t;
+  }
+  b.ai.drv=null; b.ai.vehStill=0;
+  vehEnter(S,w,a,ev,{id:v.id,seat:q.seat});
+  for (const p of [a,b]) p._inp={...p._inp,fire:false,ads:false,act:null};
+}
+
+// 受付と停車時の両方で、運転手・同乗者・所属をホストが確認する。
+function swapPair(S, v, a, seat) {
+  const b = S.byId[v.seats[seat]];
+  return !v.dead && a?.alive && !a.down && a.pid != null && a.veh?.id === v.id &&
+    v.seats[a.veh.seat] === a.id && v.team === a.team && !!b?.ai && b.pid == null &&
+    b.alive && !b.down && b.team === a.team && b.veh?.id === v.id && b.veh.seat === seat;
+}
+export function canSwapSeat(S, v, a, seat) {
+  return !v.swap && (a.veh ? swapPair(S, v, a, seat) : outsidePair(S,v,a,seat));
+}
+function validSwap(S, v, q) {
+  return v.seats[q.from] === q.id && v.seats[q.seat] === q.other && swapPair(S, v, S.byId[q.id], q.seat);
+}
+function finishSwap(S, v, ev) {
+  const q = v.swap;
+  if (!validSwap(S, v, q)) { v.swap = null; return; }
+  // 運転席をもらう時だけ、接地して横滑り・旋回も止まるまで待つ。
+  if (q.seat === 0 && (v.vy || Math.hypot(v.spd, v.lat || 0) > .01 ||
+      Math.abs(v.spin || 0) > .01 || Math.abs(v.steer) > .01)) return;
+  const a = S.byId[q.id], b = S.byId[q.other];
+  for (const [actor, seat] of [[a, q.seat], [b, q.from]]) {
+    v.seats[seat] = actor.id;
+    actor.veh = { id: v.id, seat };
+    // 交換前の射撃を別の銃座に引き継がない。
+    actor._inp = { ...actor._inp, fire: false, ads: false, act: null };
+    ev.push({ e: 'vehSeat', id: actor.id, v: v.id, seat });
+  }
+  b.ai.drv = null; b.ai.vehStill = 0; b.ai.swappedAt = S.t;
+  v.swap = null;
+}
+
 export function stepVehicles(S, w, dt, ev) {
   if (!S.veh) return;
   // 乗っている人の確かめ: 倒れた・死んだ・いなくなった人は降ろす（倒れた人は車の横に）
@@ -603,6 +757,9 @@ export function stepVehicles(S, w, dt, ev) {
   }
   for (const a of S.actors) if (a.veh && !vehById(S, a.veh.id)) { a.veh = null; a.seatK = 0; a.mountW = null; }
   for (const v of S.veh) {
+    const q = v.swap;
+    if (q?.outside) preparePickup(S,w,v,q);
+    else if (q && !validSwap(S, v, q)) v.swap = null;
     stepOne(S, w, v, dt, ev);
     if (v.prot && !ownBase(S, v.team, v.x, v.z)) v.prot = 0; // 本陣の区域を出た（戻っても戻らない）
     stillProt(S, v); // 乗ったまま動かない
@@ -614,6 +771,10 @@ export function stepVehicles(S, w, dt, ev) {
   for (let i = 0; i < S.veh.length; i++) for (let j = i + 1; j < S.veh.length; j++) bump(S, S.veh[i], S.veh[j], ev);
   // 人とぶつかる（はねる・押しのける）
   for (const v of S.veh) pushPeople(S, w, v, dt, ev);
+  for (const v of S.veh) if (v.swap) {
+    if (v.swap.outside) finishPickup(S,w,v,v.swap,ev);
+    else finishSwap(S,v,ev);
+  }
   // 乗っている人を席へ
   for (const v of S.veh) for (let i = 0; i < v.seats.length; i++) { const a = v.seats[i] != null ? S.byId[v.seats[i]] : null; if (a) placeSeat(S, v, i, a, a._inp, dt); }
   for (let i = S.veh.length - 1; i >= 0; i--) {
@@ -638,6 +799,7 @@ function stepOne(S, w, v, dt, ev) {
   let thr = 0, st = 0;
   // スティックの横: 斜め前（45°）に倒せばハンドルはいっぱい（12-04 03:45「若干小回りきかなすぎる」: 前は斜めに倒すと 7 割しか切れなかった）
   if (inp) { thr = clamp(inp.mz || 0, -1, 1); st = clamp(inp.mx || 0, -1, 1); if (Math.abs(thr) < 0.15) thr = 0; st = Math.abs(st) < 0.1 ? 0 : Math.sign(st) * Math.min(1, (Math.abs(st) - 0.1) / 0.6); }
+  if (v.swap?.outside ? v.swap.brake : v.swap?.seat === 0) { st = 0; thr = Math.abs(v.spd) > .45 ? -Math.sign(v.spd) : 0; }
   // 足回りが壊れた車（対戦車地雷。v.trk まで）: 履帯は動けない（その場で回ることもできない）・車輪は 3 割の速さまで
   const brk = v.trk != null && v.trk > S.t;
   if (brk && D.tracked) { thr = 0; st = 0; }

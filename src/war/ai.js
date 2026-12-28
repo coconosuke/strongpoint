@@ -549,6 +549,13 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   const out = () => { pushAct(inp, { a: 'vehOut' }); ai.vehOutT = S.t; ai.drv = null; return inp; };
   const g = goalOf(S, a), dGoal = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, gunS = VEH[v.type].seats.findIndex(q => q.gun);
   const crewS = (V.tank && (s.gun || s.cmdr)) || (bot && fgt && (s.gun || s.drive));
+  // 交代を受理した運転手は、降車や砲手への移動をせず、車両側の制動に任せる。
+  if (s.drive && (v.swap?.outside ? v.swap.brake : v.swap?.seat === 0 && v.swap.other === a.id)) {
+    // 交代のために待った時間を立ち往生として数えない。
+    if (ai.drv) { ai.drv.mk = null; ai.drv.progress = null; ai.drv.waitT = 0; }
+    inp.mx = inp.mz = 0;
+    return inp;
+  }
   if (v.hp < v.hp0 * 0.25) return out();
   if (!drv && ai.vehStill > 1.5) {
     // 運転する人がいない: いちばん前の席のボットが運転席へ（撃つ人は、敵が見えている間は撃つ。砲口がふさがっていて撃てない間は、運転席へ移って車を進める）
@@ -557,7 +564,7 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
     if (!drive) return out();
     // 砲手の席へ移ってからの 4 秒は、敵をさがす。運転席へ戻ったら、5 秒は進む（行ったり来たりしない）
     if (first && !(s.gun && (seen || S.t - (ai.gunT ?? -1e9) < SEC(S, 4)))) { if ((S.t + a.id) % 30 === 0) { pushAct(inp, { a: 'vehSeat', seat: 0 }); const D = ai.drv; if (D && D.ph === 'hold') { D.ph = 'go'; D.t = D.goT = S.t; } } return inp; }
-  } else if (drv && !s.drive && !crewS && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
+  } else if (drv && !s.drive && !crewS && v.swap?.other !== a.id && S.t - (ai.swappedAt ?? -1e9) > SEC(S, 5) && ((ai.vehStill > 1.2 && dGoal < 70) || (bot && v.dropT != null && S.t - v.dropT < SEC(S, 1)) || (ai.vehStill > 15 && !(bot && drv.ai.drv && drv.ai.drv.ph === 'load')))) return out();
   // 運転席のボット（drivers.js）
   if (s.drive) {
     if (!v.seats.some((q, i) => i > 0 && q != null && S.byId[q].ai && (V.seats[i].gun || V.seats[i].fire || V.seats[i].cmdr)) && (S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);

@@ -560,7 +560,7 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-tsight::before { content: ''; position: absolute; left: -2vmin; top: -2vmin; width: 4vmin; height: 4vmin; border: 1px solid rgba(20,24,20,.85); border-radius: 50%; }
 /* 席の一覧: 押すとその席へ。自分の席は明るく、ほかの人の席は暗く押せない */
 .hud-seats { position: absolute; display: none; gap: 4px; pointer-events: none; font-family: var(--f-body); white-space: nowrap; }
-#hud.inveh .hud-seats, #hud.openveh .hud-seats, #hud.editing .hud-seats { display: flex; }
+#hud .hud-seats.outside, #hud.inveh .hud-seats, #hud.openveh .hud-seats, #hud.editing .hud-seats { display: flex; }
 .hud-seats { flex-direction: column; align-items: center; }
 .hud-seats .sm-t { pointer-events: auto; display: flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 15px; background: rgba(12,15,13,.6); color: #e8ecef; font-size: 12px; border: 1px solid rgba(255,255,255,.22); }
 .hud-seats .sm-t b { font-size: 13px; color: #9fd0ff; }
@@ -576,6 +576,11 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-seats .sm-s b { position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; border-radius: 7px; background: #20262c; font-size: 11px; line-height: 13px; text-align: center; }
 .hud-seats .sm-s.me { background: color-mix(in srgb, var(--ally) 60%, transparent); border-color: color-mix(in srgb, var(--ally) 30%, #fff); }
 .hud-seats .sm-s.tk { background: color-mix(in srgb, var(--ally) 45%, rgba(0,0,0,.6)); pointer-events: none; opacity: .8; }
+.hud-seats.outside .sm-s:not(.swap) { pointer-events: none; }
+.hud-seats .sm-s.tk.swap { pointer-events: auto; opacity: 1; }
+.hud-seats .sm-s .sm-swap { position: absolute; top: -4px; left: -4px; border-radius: 50%; padding: 1px; background: #10212c; color: #84fff0; pointer-events: none; }
+.hud-seats .sm-s.braking .sm-swap { color: #ffcf65; }
+.hud-seats .sm-s.swap.down, .hud-seats .sm-s.braking { outline: 2px solid #ffcf65; }
 .hud-seats .sm-s.tk.sq { background: rgba(58,150,82,.85); }
 .hud-seats .st { pointer-events: auto; display: flex; align-items: baseline; gap: 4px; padding: 4px 7px; border-radius: 5px; background: rgba(12,15,13,.55); color: #e8ecef; font-size: 11px; border: 1px solid rgba(255,255,255,.16); }
 .hud-seats .st b { font-size: 12px; opacity: .85; }

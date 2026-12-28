@@ -20,13 +20,13 @@ import { setLead, isLead, leadAct, leadLo } from '../../war/squad.js';
 import { hrand } from '../rng.js';
 import { WEAPONS } from '../data/weapons.js';
 import { RALLY, rallyOf, rallyKey } from '../rally.js';
-import { pickMags } from '../weapon.js';
+import { expireMags } from '../weapon.js';
 import { stepAmmo, AMMOBOX } from '../ammobox.js';
 import { startProt, endProt, attackerOf, foeBase, ownBase, keepOut } from '../../war/base.js';
 import { startUse } from '../usebox.js';
 import { stepMines } from '../mines.js';
 import { request, stepRequests } from '../../war/requests.js';
-import { spawnVehicles, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps, slotSpot, takeVeh } from '../../war/vehicles.js';
+import { spawnVehicles, callSeat, vehEnter, vehExit, vehSeat, hitsVeh, vehAmmo, vehById, rideDeps, slotSpot, takeVeh } from '../../war/vehicles.js';
 import { freeSlot, holdSlot, dropHold } from '../../war/garage.js';
 
 export const OUT_LIMIT = 10;
@@ -571,9 +571,10 @@ export default {
     // 分隊長の要請（war/callin.js）: 照準の先はホストが目から決める
     if (ac.a === 'callin') { const T = CALLIN[ac.k] && !CALLIN[ac.k].build ? (a.ai && Array.isArray(ac.tgt) ? ac.tgt : aimPoint(S, w, a, eyeOf(S, a))) : null; const pl = ac.pl && typeof ac.pl === 'object' ? { x: +ac.pl.x, z: +ac.pl.z, o: ac.pl.o === 1 ? 1 : 0, yaw: Number.isFinite(+ac.pl.yaw) && ac.pl.yaw != null ? +ac.pl.yaw : undefined } : null; callIn(S, w, a, ac.k, T, ev, pl, ac.lg); return true; }
     // 乗り物（12-04）: 乗る（近くの車の空いた席。運転席が空いていれば運転席）・降りる・席を替える
+    if (ac.a === 'callSeat') { if (!m0over(S)) callSeat(S,w,a,ac); return true; }
     if (ac.a === 'vehIn') { if (a.alive && !a.down && !m0over(S)) vehEnter(S, w, a, ev, { id: ac.id, seat: ac.seat }); return true; }
     if (ac.a === 'vehOut') { if (a.veh) vehExit(S, w, a, ev); return true; }
-    if (ac.a === 'vehSeat') { if (a.veh) vehSeat(S, a, ev, ac.seat); return true; }
+    if (ac.a === 'vehSeat') { if (a.veh) vehSeat(S, a, ev, ac.seat, ac.swap ? ac : null); return true; }
     if (ac.a === 'vehAmmo') { if (a.veh) vehAmmo(S, a, ev); return true; }
     if (ac.a === 'warRedeploy') {
       if (!a.alive) return true;
@@ -606,7 +607,7 @@ export default {
     if (m.over) return;
     if (m.spots && m.spots.length && S.t % 30 === 0) m.spots = m.spots.filter(q => q.until > S.t && S.byId[q.id] && S.byId[q.id].alive && !S.byId[q.id].down);
     stepFlags(S, w, dt, ev);
-    if (S.mdrops && S.mdrops.length) { settleDrops(S, w); pickMags(S, ev); }
+    if (S.mdrops && S.mdrops.length) { settleDrops(S, w); expireMags(S); }
     if (S.veh && S.veh.length && ((S.ammo && S.ammo.length) || (S.mines && S.mines.length))) rideDeps(S, w); // 車の上に置いた物
     if (S.ammo && S.ammo.length) stepAmmo(S, ev);
     if (S.mines && S.mines.length) stepMines(S, ev);

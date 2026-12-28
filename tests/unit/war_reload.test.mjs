@@ -1,4 +1,4 @@
-// 大規模戦のリロード: 普通は弾倉を残す・速いのは落とす（上を歩くと拾える）・弾倉をまとめる
+// 大規模戦のリロード: 普通は弾倉を残す・速いのは落とす（文脈ボタンで拾える）・弾倉をまとめる
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { curWeapon, magCap } from '../../src/engine/actor.js';
@@ -20,7 +20,7 @@ test('普通のリロード: 抜いた弾倉はポーチに残る（弾倉の数
   ok(!S.mdrops || !S.mdrops.length, '落ちない');
 });
 
-test('速いリロード: 弾倉を足もとに落とす。上を歩くと拾える（同じ銃・数が初めより少ない時）', () => {
+test('速いリロード: 弾倉を足もとに落とす。文脈ボタンで拾える（同じ銃・数が初めより少ない時）', () => {
   const G = game(), S = G.S, me = S.actors[0]; ready(G, me);
   const wi = curWeapon(me), n0 = wi.mags.length;
   wi.mag = 12;
@@ -37,6 +37,9 @@ test('速いリロード: 弾倉を足もとに落とす。上を歩くと拾え
   me.x = d.x + 5; run(G, me, 40, {});
   ok(S.mdrops.length === 1, '離れていると拾わない');
   me.x = d.x; me.z = d.z; run(G, me, 5, {});
+  eq(S.mdrops.length, 1, '戻るだけでは拾わない');
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
+  ok(wi.mags.includes(12), '12発を回収');
   eq(S.mdrops.length, 0, '拾った');
   eq(wi.mags.length, n0, '数が戻る');
 });
@@ -79,7 +82,7 @@ test('突撃はリロードが 25% 速い（時間 0.8 倍）・持ち替えも 
   ok(Math.abs(d2 / d1 - 0.8) < 0.06, '持ち替え ' + (d2 / d1).toFixed(3));
 });
 
-test('速いリロードで落とした弾倉は、その場に立っている間は拾わない（見えて残る）。離れて戻ると拾う。空の弾倉も落ちるが拾わない', () => {
+test('速いリロードで落とした弾倉は、その場に立っている間は拾わない（見えて残る）。離れて戻ってもボタンで拾う。空の弾倉も落ちるが拾わない', () => {
   const G = game(), S = G.S, me = S.actors[0]; ready(G, me);
   const wi = curWeapon(me), n0 = wi.mags.length;
   wi.mag = 9;
@@ -91,12 +94,16 @@ test('速いリロードで落とした弾倉は、その場に立っている�
   run(G, me, 120, {});
   eq(S.mdrops.length, 1, '2秒立っていても拾わない');
   me.x = d.x + 2; run(G, me, 5, {}); me.x = d.x; me.z = d.z; run(G, me, 5, {});
-  eq(S.mdrops.length, 0, '離れて戻ると拾う'); eq(wi.mags.length, n0, '数が戻る');
+  eq(S.mdrops.length, 1, '戻るだけでは拾わない');
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
+  ok(wi.mags.includes(9), '9発を回収');
+  eq(S.mdrops.length, 0, '文脈ボタンで拾う'); eq(wi.mags.length, n0, '数が戻る');
   // 空の弾倉
   wi.mag = 0; wi.ch = 0;
   run(G, me, 1, { act: [{ a: 'reload', fast: true }] }); ready(G, me);
   ok(S.mdrops.length === 1 && S.mdrops[0].n === 0, '空の弾倉も落ちる');
   const e = S.mdrops[0]; me.x = e.x + 2; run(G, me, 5, {}); me.x = e.x; me.z = e.z; run(G, me, 5, {});
+  run(G, me, 1, { act: [{ a: 'pickmag' }] });
   eq(S.mdrops.length, 1, '空は拾わない');
 });
 

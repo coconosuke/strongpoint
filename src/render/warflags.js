@@ -191,6 +191,15 @@ function lean(M, W, q, k) {
   const l = 1 / Math.hypot(gx, 1, gz), ux = -gx * l, uy = l, uz = -gz * l, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), up = gx * fx + gz * fz, m = 1 / Math.hypot(1, up), zx = fx * m, zy = up * m, zz = fz * m;
   M[0] = (uy * zz - uz * zy) * k; M[1] = (uz * zx - ux * zz) * k; M[2] = (ux * zy - uy * zx) * k; M[4] = ux * k; M[5] = uy * k; M[6] = uz * k; M[8] = zx * k; M[9] = zy * k; M[10] = zz * k;
 }
+// 地形の三角形をまたぐ場合も底板の四隅が埋まらないようにする。
+export function restMag(M, W, q) {
+  if (!W || Math.abs(heightAt(W, q.x, q.z) - q.y) >= .03) return;
+  lean(M, W, q, 1);
+  for (const x of [-.036, .036]) for (const z of [-.1, .094]) {
+    const h = heightAt(W, q.x + x*M[0] + z*M[8], q.z + x*M[2] + z*M[10]);
+    M[13] = Math.max(M[13], h - x*M[1] - z*M[9] + .005);
+  }
+}
 WarFlags.prototype._drawMags = function (f, D, box) {
   const r = this.r, gl = this.gl, P = r.P.world, M = this.M;
   r._bindLight(P, f);
@@ -206,6 +215,7 @@ WarFlags.prototype._drawMags = function (f, D, box) {
     const k = box && !q.big && !q.kit ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
     M.fill(0); M[0] = c; M[2] = -s; M[5] = k; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = y; M[14] = q.z;
     if (box && q.onVeh == null) lean(M, this.ww, q, k);
+    if (!box && y === q.y + .005) restMag(M, this.ww, q);
     if (roll) { const cr = Math.cos(roll), sr = Math.sin(roll); for (let i = 0; i < 3; i++) { const a = M[4 + i], b = M[8 + i]; M[4 + i] = cr * a + sr * b; M[8 + i] = -sr * a + cr * b; } }
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     drawMesh(gl, box ? (q.kit ? this.kitMesh : this.ammoMesh) : q.n > 0 ? this.magMesh : this.mag0Mesh);

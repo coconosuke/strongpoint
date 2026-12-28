@@ -63,7 +63,7 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const ai = a.ai, k = kindOf(v), fight = FIGHTER.has(k), V = VEH[v.type];
   let D = ai.drv; if (!D || D.v !== v.id) D = ai.drv = { v: v.id, ph: homeArea(S, a.team, v.x, v.z) ? 'load' : 'go', t: S.t };
   inp.mx = 0; inp.mz = 0;
-  const T = (S.t - D.t) * S.dt, to = (ph) => { D.ph = ph; D.t = S.t; }, stop = () => { inp.mz = Math.abs(v.spd) > 0.5 ? -Math.sign(v.spd) : 0; };
+  const T = (S.t - D.t) * S.dt, to = (ph) => { D.ph = ph; D.t = S.t; D.progress = null; D.idleGuard = null; }, stop = () => { inp.mz = Math.abs(v.spd) > 0.5 ? -Math.sign(v.spd) : 0; };
   const g = flagOf(S, goal), dG = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, own = g && g.owner === a.team && !g.contested;
   if (!g) { stop(); return T > 20 ? 'exit' : null; }
   // 大きく傷んだ（1 秒に体力の 8%）: 戦う車は道を下がる・運ぶ車は、目標に近ければその場で降ろす
@@ -81,8 +81,8 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const key = D.ret ? 'ret' : g.id, gr = D.ret ? 40 : fight || own ? g.r * 0.7 : g.r + 34;
   const ask = () => {
     // 前に着けなかった所は、覚えてある「いちばん近づける所」へ
-    const t = D.ret || g, rk = D.ret ? null : `${v.type}:${a.team}:${g.id}`, r = rk && S.m.reach && S.m.reach[rk], ps = !r && !D.ret && fight ? parkSpot(S, w, v, g) : null; D.g = key; D.i = 0; D.path = null; D.man = null; D.side = 0; D.part = !!r || !!(ps && ps[2]);
-    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v, D.tries > 0), nb: fight ? 0 : 1 }); D.qT = S.t;
+    const t = D.ret || g, rk = D.ret ? null : `${v.type}:${a.team}:${g.id}`, r = !D.reprobe && rk && S.m.reach && S.m.reach[rk], ps = !D.reprobe && !r && !D.ret && fight ? parkSpot(S, w, v, g) : null; D.g = key; D.i = 0; D.path = null; D.man = null; D.side = 0; D.part = !!r || !!(ps && ps[2]);
+    D.q = askPath(S, { id: a.id, type: v.type, team: a.team, key: rk, s: [v.x, v.z], t: r ? r.slice() : ps ? ps.slice(0, 2) : [t.x, t.z], gr: r ? 6 : ps ? 2 : gr, av: (D.av || []).slice(-6), car: stoppedCars(S, v, D.tries > 0), nb: fight ? 0 : 1 }); D.qT = S.t; D.reprobe = false;
   };
   if (D.none) { (S.m.noRoad || (S.m.noRoad = {}))[a.team + k + g.id] = S.t + sec(S, 90); D.none = false; v.noB = S.t + sec(S, 120); return 'exit'; } // 道がない
   if (D.g !== key || (!D.path && D.q == null)) { if (D.g !== key) { D.av = null; D.again = 0; } ask(); if (D.ph === 'guard') to('go'); }
@@ -104,17 +104,47 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   }
   if (D.ph === 'drop') { stop(); if (Math.abs(v.spd) < 1) v.dropT = S.t; return Math.abs(v.spd) < 1 && T > 1.6 ? 'exit' : null; }
   // 守る: 円の外で止まってしまっていたら、2 回まで入り直す
-  if (D.ph === 'guard') { stop(); if (!own && !D.part && dG > g.r * 0.95 && T > 6 && (D.again || 0) < 2) { D.again = (D.again || 0) + 1; ask(); to('go'); } return null; }
+  if (D.ph === 'guard') {
+    stop();
+    // 途中までの道を「到着」としたまま遠くで守り続けない。拠点周辺と交戦中は除外。
+    if (foe || hit || dG <= g.r + 45) D.idleGuard = S.t;
+    else if ((S.t - (D.idleGuard ?? D.t)) * S.dt > 15) {
+      if (!D.post || Math.hypot(v.x - D.post.x, v.z - D.post.z) > 6)
+        D.post = { x: v.x, z: v.z, n: 0 };
+      if (++D.post.n >= 3) { v.noB = S.t + sec(S, 120); return 'exit'; }
+      D.reprobe = true; ask(); to('go'); D.mk = null; D.idleGuard = null;
+    } else if (!own && !D.part && dG > g.r * .95 && T > 6 && (D.again || 0) < 2) {
+      D.again = (D.again || 0) + 1; ask(); to('go');
+    }
+    return null;
+  }
   if (D.ph === 'rest') { stop(); if (T > 25 || v.hp > v.hp0 * 0.9) { D.ret = null; D.g = null; to('go'); } return null; }
 
   // ---- 走る
-  if (!D.path) { stop(); return null; }
+  if (!D.path) {
+    stop();
+    // 行列から消えた依頼だけを出し直す。探索中の順番を奪わない。
+    if ((S.t - D.qT) * S.dt > 3 && !S.m.vq?.some(q => q.n === D.q && q.id === a.id)) {
+      if (giveUpCar(S, v, D)) return 'exit';
+      ask();
+    }
+    return null;
+  }
   // 敵が見えた: 戦う車は止まって撃つ（止まった後 5 秒は進む）。運ぶ車は、60m より近くに敵が見えたらそこで降ろす
   if (foe && !D.ret && !inWay(S, w, v)) {
     if (fight && foe.d < (k === 'armed' ? 180 : 230) && (S.t - (D.goT ?? -1e9)) * S.dt > 5) { D.foeT = S.t; D.holdTo = 0; to('hold'); return null; }
     if (!fight && foe.d < 60 && dG < 170) { to('drop'); return null; }
   }
   // 切り返し: 計算を待つ間は止まる。できた動きをたどる
+  // 切り返しと後退の早期returnでも、同じ6mの中で進めない時間には上限を設ける。
+  if (!D.progress || Math.hypot(v.x - D.progress.x, v.z - D.progress.z) > 6 || foe || v.trk > S.t)
+    D.progress = { x: v.x, z: v.z, t: S.t };
+  else if ((S.t - D.progress.t) * S.dt > 30) {
+    D.progress = null;
+    if (D.ret) { D.ret = null; D.g = null; }
+    if (giveUpCar(S, v, D)) return 'exit';
+    D.mq = null; D.reprobe = true; ask(); stop(); return null;
+  }
   if (D.mq != null) { stop(); if ((S.t - D.manT) * S.dt < 3) return null; D.mq = null; }
   if (D.man) { const q = followMan(S, v, D, inp, dt); if (q === 'fail') D.nst = (D.nst || 0) + 1; if (q === 'man') return null; }
   const r = driveAlong(S, w, v, D, inp, dt, { stopR: fight ? 2 : 6, man: true });
