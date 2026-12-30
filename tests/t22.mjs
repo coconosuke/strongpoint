@@ -16,7 +16,7 @@ const passenger = 'reload nade gad heal fmode zoom light wpn1 wpn2 i_ammo'.split
 const vehicle = 'veh view i_vehp i_seats'.split(' ');
 const arrows = ['vL','vR','vF','vB'];
 const expected = {
-  inf: [...both, ...passenger, 'stick','crouch','breath','vault','jump','melee','leanL','leanR','pick','rally','call','veh'],
+  inf: [...both, ...passenger, 'stick','crouch','breath','vault','jump','melee','leanL','leanR','pick','rally','call','veh','i_board'],
   'g.d': [...both, ...vehicle, 'stick', ...arrows],
   'g.p': [...both, ...vehicle, ...passenger],
 };

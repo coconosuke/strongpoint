@@ -2,14 +2,14 @@
 import { VERSION } from '../engine/data/version.js';
 import { BTN, INFO, STICK_DEF, VALL, SYNC_KEYS, infOv, vehOv, isCommon, isSynced, isVSynced } from './hudlayout.js';
 
-export const HUD_FORMAT = 1;
+export const HUD_FORMAT = 2;
 export const HUD_LIMIT = 16384;
 const shared = 'fire fireL ads spot comm pause loadout i_minimap i_squad i_compass i_obj i_feed i_vitals';
 const foot = 'reload nade gad heal fmode zoom light wpn1 wpn2 i_ammo';
 const seats = 'veh view i_vehp i_seats';
-// 形式1の固定表。ゲームの編集対象が増えても旧版の必須IDを後から変えない。
+// 形式2の固定表。ゲームの編集対象が増えても旧版の必須IDを後から変えない。
 const groups = {
-  inf: (shared + ' ' + foot + ' stick crouch breath vault jump melee leanL leanR pick rally call veh').split(' '),
+  inf: (shared + ' ' + foot + ' stick crouch breath vault jump melee leanL leanR pick rally call veh i_board').split(' '),
   'g.d': (shared + ' ' + seats + ' stick vL vR vF vB').split(' '),
   'g.p': (shared + ' ' + foot + ' ' + seats).split(' '),
 };
@@ -79,17 +79,19 @@ function checkRows(rows, ids) {
 }
 
 // 形式0は移行検証用（専用コードの公開前）。HE1を配置コードとして受理しない。
-const legacy = new Set([...required].filter(k => !k.endsWith('/i_feed')).map(k => k.replace('/nade','/gear')));
+const v1 = new Set([...required].filter(k => k !== 'inf/i_board'));
+const legacy = new Set([...v1].filter(k => !k.endsWith('/i_feed')).map(k => k.replace('/nade','/gear')));
 legacy.add('inf/i_subs');
 const upgrades = [
   rows => {
     checkRows(rows, legacy);
     return rows.filter(([,id]) => id !== 'i_subs').map(([p,id,...rest]) => [p,id === 'gear' ? 'nade' : id,...rest]);
   },
+  rows => rows, // 形式1には車外図がない。受信側の保存位置を使う。
 ];
 function migrate(version, rows) {
   for (let v = version; v < HUD_FORMAT; v++) rows = upgrades[v](rows);
-  const expected = version === 0 ? new Set([...required].filter(k => !k.endsWith('/i_feed'))) : required;
+  const expected = version === 0 ? new Set([...v1].filter(k => !k.endsWith('/i_feed'))) : version === 1 ? v1 : required;
   checkRows(rows, expected);
   return rows;
 }

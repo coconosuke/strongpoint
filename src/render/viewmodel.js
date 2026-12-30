@@ -444,7 +444,18 @@ export class ViewModel {
       const kind = melK ? 'melee' : GEAR[ws.gear].kind;
       const side = (c, s, d, dn, bk) => [c[0] + qR[0] * s * d - qU[0] * dn - qF[0] * bk, c[1] + qR[1] * s * d - qU[1] * dn - qF[1] * bk, c[2] + qR[2] * s * d - qU[2] * dn - qF[2] * bk];
       let mAt;
-      if (kind === 'ammo' || kind === 'medkit') {
+      if (kind === 'mine') {
+        // 両手を前下方に伸ばし、置いた所で指を離して引き戻す。
+        const u=o.minePose, t=u==null ? 0 : u<.6 ? u/.6 : (1-u)/.4;
+        const k=t*t*(3-2*t), open=u==null ? 0 : clamp((u-.5)*8,0,1);
+        const hw=ws.gear==='atmine' ? .081 : ws.gear==='clay' ? .056 : .046;
+        rq(qR,-.38*k);
+        handUp=[qR, qR.map(x=>-x)];
+        mAt=camP(.055+bx-.04*k,-.125+(u==null ? by : -.145*k-.22*open),.35+.18*k);
+        hR=side(mAt,1,hw+.045*open,.017,.016);
+        hL=side(mAt,-1,hw+.045*open,.017,.016);
+        if (u!=null && u>=.60) this.nade=null;
+      } else if (kind === 'ammo' || kind === 'medkit') {
         // 弾薬箱・医療キット: 両手で体の前に抱える。弾薬箱は手のひらを上へ向けて底の左右を持つ（指は前の縁）、医療キットは小さいので
         //  左右から手のひらで挟む（前の札が見えるように）。医療キットは使っている間（引き金）、仲間へは
         //  前へ差し出して小さく押し、自分へは胸へ引き寄せる。置いた直後（持ち替え）は下から上がる

@@ -576,7 +576,8 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-seats .sm-s b { position: absolute; right: -3px; bottom: -3px; min-width: 13px; height: 13px; border-radius: 7px; background: #20262c; font-size: 11px; line-height: 13px; text-align: center; }
 .hud-seats .sm-s.me { background: color-mix(in srgb, var(--ally) 60%, transparent); border-color: color-mix(in srgb, var(--ally) 30%, #fff); }
 .hud-seats .sm-s.tk { background: color-mix(in srgb, var(--ally) 45%, rgba(0,0,0,.6)); pointer-events: none; opacity: .8; }
-.hud-seats.outside .sm-s:not(.swap) { pointer-events: none; }
+.hud-seats.outside { width:120px; height:120px; }
+.hud-seats.outside .sm-map { top:50%; bottom:auto; transform:translate(-50%,-50%); padding:9px 6px 5px; }
 .hud-seats .sm-s.tk.swap { pointer-events: auto; opacity: 1; }
 .hud-seats .sm-s .sm-swap { position: absolute; top: -4px; left: -4px; border-radius: 50%; padding: 1px; background: #10212c; color: #84fff0; pointer-events: none; }
 .hud-seats .sm-s.braking .sm-swap { color: #ffcf65; }

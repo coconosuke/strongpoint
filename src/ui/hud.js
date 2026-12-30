@@ -37,12 +37,15 @@ const SEAT_ROLE = { d: '運転', dg: '運転・砲', g: '射撃', c: '車長', f
 const SM_G = 31;
 const smRanks = (vals) => { const u = []; for (const v of [...vals].sort((a, b) => a - b)) if (!u.length || v - u[u.length - 1] > 0.3) u.push(v); return (v) => { let k = 0; for (let i = 0; i < u.length; i++) if (u[i] <= v + 1e-6) k = i; return k; }; };
 const swapMark = '<svg class="sm-swap" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h11l-3-3M14 11H3l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function seatMapHTML(V) {
+function seatMapHTML(V, outside = false) {
   // 列: 左（車の +x）から。段: 前（+z）から
   const cx = smRanks(V.seats.map(q => -q.x)), cz = smRanks(V.seats.map(q => -q.z));
   const nx = Math.max(...V.seats.map(q => cx(-q.x))) + 1, nz = Math.max(...V.seats.map(q => cz(-q.z))) + 1;
-  const w = (nx - 1) * SM_G + 38, h = (nz - 1) * SM_G + 40;
-  const seats = V.seats.map((q, i) => `<div class="sm-s${q.swap ? ' swap' : ''}${q.braking ? ' braking' : ''}${q.mine ? ' me' : q.taken ? ' tk' : ''}${q.sq ? ' sq' : ''}" data-btn="seat${i}" role="button" aria-label="${i + 1} ${q.n}（${SEAT_ROLE[q.role] || ''}${q.who ? '・' + q.who : ''}）${q.braking ? '停車待ち' : q.swap ? '長押しで交代' : ''}" style="left:${19 + cx(-q.x) * SM_G}px;top:${21 + cz(-q.z) * SM_G}px">${seatIco(q.role)}${q.swap || q.braking ? swapMark : ''}<b>${i + 1}</b></div>`).join('');
+  // 車外の一時表示は最大3列。長い車体でも編集枠の中に収める。
+  const cols = outside ? Math.min(3,V.seats.length) : nx;
+  const rows = outside ? Math.ceil(V.seats.length / cols) : nz;
+  const w = (cols - 1) * SM_G + 38, h = (rows - 1) * SM_G + 40;
+  const seats = V.seats.map((q, i) => `<div class="sm-s${q.swap ? ' swap' : ''}${q.braking ? ' braking' : ''}${q.mine ? ' me' : q.taken ? ' tk' : ''}${q.sq ? ' sq' : ''}" data-btn="seat${i}" role="button" aria-label="${i + 1} ${q.n}（${SEAT_ROLE[q.role] || ''}${q.who ? '・' + q.who : ''}）${q.braking ? '停車待ち' : q.swap ? '長押しで交代' : ''}" style="left:${19 + (outside ? i % cols : cx(-q.x)) * SM_G}px;top:${21 + (outside ? Math.floor(i / cols) : cz(-q.z)) * SM_G}px">${seatIco(q.role)}${q.swap || q.braking ? swapMark : ''}<b>${i + 1}</b></div>`).join('');
   return `<div class="sm-map"><div class="sm-car" style="width:${w}px;height:${h}px"><i class="sm-front"></i>${seats}</div></div>`;
 }
 export class Hud {
@@ -82,6 +85,7 @@ export class Hud {
     // 乗り物の様子（12-04）: 車の名前・席・速さ（銃座は銃の熱）・車の傷み。乗り物の HUD で動かせる
     this.info.vehp = el('div', 'hud-veh', '<div class="nm"><b></b><span></span></div><div class="row"><span class="sp"></span><div class="bar"><i></i></div></div>'); this.vehEl = this.info.vehp;
     // 席の一覧: 押せる札（data-btn="seat0"〜）
+    this.info.board = el('div', 'hud-seats outside hidden');
     this.info.seats = el('div', 'hud-seats'); this.seatsEl = this.info.seats;
     for (const [id, e] of Object.entries(this.info)) { e.dataset.info = id; r.appendChild(e); }
     // 中央の物
@@ -193,7 +197,7 @@ export class Hud {
       const height = (h - Math.max(6, safe.t) - Math.max(4, safe.b)) / k;
       return { ...def, y: Math.min(def.y, height - 138) };
     }
-    if (id === 'i_seats' && !this.vehL && !this.editing) {
+    if (id === 'i_board' && ov.x == null) {
       // 車外だけ。歩兵の操作列と照準の間へ寄せ、乗車中の保存位置は使わない。
       const room = (w / 2 - Math.max(safe.l, safe.r)) / k;
       return { ...def, x: Math.max(65, Math.min(294, room - 65)) };
@@ -266,7 +270,7 @@ export class Hud {
       const sc = (ov.s || 1) * k;
       e.style.left = x + 'px'; e.style.top = y + 'px';
       e.style.transform = `translate(-50%,-50%) scale(${sc})`;
-      e.classList.toggle('hidden', editable ? !editable.has('i_' + id) : !!ov.hide || (!!(pq0 && pq0.drive) && DRIVE_HIDE_INFO.has(id)) || (id === 'squad' && !((this.mode.pve && !this.editing) || (this.mode.war && !this.mode.range && this.S.squadList))) || (id === 'minimap' && this.S.minimap === false) || (id === 'subs' && (this.mode.war || (this.S.subtitles === false && !this.editing))) || ((id === 'vehp' || id === 'seats') && !vehL));
+      e.classList.toggle('hidden', editable ? !editable.has('i_' + id) : id === 'board' || !!ov.hide || (!!(pq0 && pq0.drive) && DRIVE_HIDE_INFO.has(id)) || (id === 'squad' && !((this.mode.pve && !this.editing) || (this.mode.war && !this.mode.range && this.S.squadList))) || (id === 'minimap' && this.S.minimap === false) || (id === 'subs' && (this.mode.war || (this.S.subtitles === false && !this.editing))) || ((id === 'vehp' || id === 'seats') && !vehL));
       // 未設定の情報欄は既存の濃さ。指定時は編集・プレイ両方に適用する。
       e.style.opacity = this.editing && ov.hide ? 0.25 : (ov.o ?? '');
     }
@@ -690,9 +694,9 @@ export class Hud {
         const V = v.veh, vk = V ? V.state + '|' + V.lb + '|' + (V.view || '') + '|' + (V.th ? 1 : 0) : '';
         if (this.cache.veh !== vk) {
           this.cache.veh = vk;
-          if (this.btn.veh) { this.btn.veh.classList.toggle('na', !V || !V.state || V.state === 'swap'); const lb = this.btn.veh.querySelector('.lb'); if (lb) lb.textContent = V ? V.lb : ''; }
+          if (this.btn.veh) { this.btn.veh.classList.toggle('na', !V || !V.state); const lb = this.btn.veh.querySelector('.lb'); if (lb) lb.textContent = V ? V.lb : ''; }
           // 視点のボタン: 中の席は車の外から・自分の目の切り替え。戦車の車長は熱線の像の切り替え
-          if (this.btn.view) { this.btn.view.classList.toggle('na', !V || V.state !== 'in' || (V.view !== 'third' && V.view !== 'cmdr')); this.btn.view.classList.toggle('on', !!(V && V.th)); const lb = this.btn.view.querySelector('.lb'); if (lb) lb.textContent = V && V.state === 'in' ? (V.view === 'cmdr' ? '熱線' : '視点') : ''; }
+          if (this.btn.view) { this.btn.view.classList.toggle('na', !V || V.state !== 'in' || (V.view !== 'third' && V.view !== 'cmdr' && !V.apcDriver)); this.btn.view.classList.toggle('on', !!(V && V.th)); const lb = this.btn.view.querySelector('.lb'); if (lb) lb.textContent = V && V.state === 'in' ? (V.view === 'cmdr' ? '熱線' : '視点') : ''; }
         }
         const rk = V && V.state === 'in' ? V.view + (V.tank ? '+t' : '') + (V.vads ? '+v' : '') + (V.sight ? '+s' : '') + (V.zoom ? '+z' : '') + (V.arrows ? '+a' : '') + (V.peri ? '+p' + V.peri : '') : '';
         const pk = V && V.state === 'in' ? V.prof : null;
@@ -721,14 +725,19 @@ export class Hud {
             const bi = this.vehEl.querySelector('.bar i'); bi.style.width = Math.round(V.hp * 100) + '%'; bi.classList.toggle('low', V.hp < 0.35);
           }
         }
-        // 徒歩中も交代候補のそばだけ、乗車中と同じ見取り図を使う。
+        // 車外の図は乗車ボタンを長押しした時だけ。非表示側には操作札を残さない。
         const outside = !on && !!V?.seats;
-        this.seatsEl.classList.toggle('outside',outside);
-        if (!on && !this.editing) this.seatsEl.classList.toggle('hidden', !outside);
+        if (!this.editing) {
+          this.info.board.classList.toggle('hidden', !outside);
+          if (!outside && this.info.board.firstChild) this.info.board.replaceChildren();
+          if (!on && this.seatsEl.firstChild) this.seatsEl.replaceChildren();
+          if (!V?.seats) this.cache.seatsT = null;
+        }
+        const map = outside ? this.info.board : this.seatsEl;
         if (V?.seats) {
           // 席の見取り図（12-04 10:53）: 自分の席は明るく、人のいる席は青（分隊は緑）。味方AIの席だけ長押し可。空いた席を押すとその席へ
-          const sk = V.vtype + '|' + V.seats.map(q => q.n + (q.swap ? 'a' : '') + (q.braking ? 'b' : '') + (q.mine ? 'm' : q.taken ? 't' + q.who + (q.sq ? 's' : '') : 'f')).join('|');
-          if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; this.seatsEl.innerHTML = seatMapHTML(V); }
+          const sk = (outside ? 'out:' : 'in:') + V.vtype + '|' + V.seats.map(q => q.n + (q.swap ? 'a' : '') + (q.braking ? 'b' : '') + (q.mine ? 'm' : q.taken ? 't' + q.who + (q.sq ? 's' : '') : 'f')).join('|');
+          if (this.cache.seatsT !== sk) { this.cache.seatsT = sk; map.innerHTML = seatMapHTML(V, outside); }
         }
       }
       // 残高は体力の上の sqPoints だけに表示する。
@@ -1136,6 +1145,11 @@ export class Hud {
         this.vehEl.querySelector('.nm b').textContent = q.cat === 'air' ? 'HELICOPTER' : VEH.humvee.name; this.vehEl.querySelector('.nm span').textContent = drive ? '運転' : '助手';
         this.vehEl.querySelector('.sp').textContent = '42 km/h'; this.vehEl.querySelector('.bar i').style.width = '80%';
         const D = VEH.humvee; this.seatsEl.innerHTML = seatMapHTML({ open: false, L: D.L, W: D.W, seats: D.seats.map((q, i) => ({ n: q.nm, mine: drive ? i === 0 : i === 1, taken: i === 2, x: q.x, z: q.z, role: q.drive ? 'd' : q.fire ? 'f' : 'p', who: '' })) }); this.cache.seatsT = null;
+      } else {
+        this.info.board.innerHTML = seatMapHTML({seats:VEH.lav25.seats.map((s,i)=>({
+          n:s.nm, role:i ? 'p' : 'dg', taken:!i, swap:!i
+        }))}, true);
+        this.cache.seatsT = null;
       }
     };
     onTap(prof, () => {

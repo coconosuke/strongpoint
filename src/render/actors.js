@@ -59,7 +59,7 @@ export class ActorView {
     // 人と銃の形は描き手（renderer）ごとに共有する（試合ごとに作り直して GPU に残し続けない）
     this.people = r._people || (r._people = new Map()); this.guns = r._guns || (r._guns = new Map()); this.looks = new Map();
     this.bones = new Float32Array(NBONE * 12); this.mats = new Float32Array(NBONE * 16);
-    this.pi = {}; this.M = new Float32Array(16);
+    this.minePose = new WeakMap(); this.pi = {}; this.M = new Float32Array(16);
     this.list = []; // このこまに描く人
     this.items = [];
     this.hidden = new Set(); // 一人称で自分は描かない
@@ -80,6 +80,13 @@ export class ActorView {
     del(this._dm); del(this._zip); if (this._shield) del(this._shield.body);
     this._hm = this._nm = this._cm = null; this._dm = this._zip = this._shield = null;
     if (this._mats) this._mats.clear(); if (this._rk) this._rk.clear(); this.looks.clear();
+  }
+  // 設置成功の通知からだけ動かす。武器の持ち替え・残数・作動時刻とは独立。
+  minePhase(S,a) {
+    const q=this.minePose.get(a);
+    if (!q || !a.alive || a.down || a.veh || a.ws?.slot!==2 || a.ws.gear!==q.kind) return null;
+    const u=(S.t-q.t)*S.dt/.34;
+    return u>=0 && u<1 ? u : null;
   }
   look(a) {
     let L = this.looks.get(a.id);
@@ -177,6 +184,10 @@ export class ActorView {
       if (C) { const dx = a.x - C.x, dz = a.z - C.z, d = Math.hypot(dx, dz); if (d > C.d || (d > 8 && dx * sy + dz * cy < d * C.cos)) continue; }
       const me = this.self && this.self.id === a.id ? this.self : null;
       const pin = poseInput(a, this.pi);
+      const placing=this.minePhase(S,a);
+      if (placing!=null) {
+        pin.act='place'; pin.actT=placing; pin.actP=[0,.48,.55];
+      }
       pin.corpseTilt = false;
       if (S.war && a.dead) fallenPose(w, pin);
       if (me && me.up != null) pin.pitch = Math.max(pin.pitch, me.up);
@@ -206,7 +217,7 @@ export class ActorView {
       if (a.cuffed || (a.cuffK || 0) > 0.8) { const b = this.bones, l = 7 * 12, q = 10 * 12; zip = [b[l], b[l + 1], b[l + 2], b[q], b[q + 1], b[q + 2]]; }
       // 手に持った物（投げ物・弾薬箱・医療キット・双眼鏡・大ハンマー・C4・地雷）: 右の手首に（ほかの人から見える）
       let held = null;
-      if (!(me && me.noGun) && a.ws && a.ws.slot === 2 && a.ws.gear && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: a.ws.gear === 'c4' && a.ws.c4m === 'det' ? 'c4det' : a.ws.gear, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
+      if ((placing==null || placing<.60) && !(me && me.noGun) && a.ws && a.ws.slot === 2 && a.ws.gear && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: a.ws.gear === 'c4' && a.ws.c4m === 'det' ? 'c4det' : a.ws.gear, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw }; }
       // 近接武器（構えている・銃から 1 回振っている）は右手に
       else if (!(me && me.noGun) && a.inv && a.inv.mel && a.ws && (a.ws.slot === MELEE_SLOT || (a.melee && a.melee.k) || (a.tk && a.tk.r === 'a')) && a.alive && !a.down) { const b = this.bones, q = 10 * 12; held = { id: 'mel:' + a.inv.mel, x: b[q], y: b[q + 1], z: b[q + 2], yaw: a.yaw, m: res.mel || null }; }
       // 包帯を巻いている間: 右手に包帯の巻き（12-11 09:26）

@@ -17,7 +17,7 @@ const passenger = 'reload nade gad heal fmode zoom light wpn1 wpn2 i_ammo'.split
 const vehicle = 'veh view i_vehp i_seats'.split(' ');
 const arrows = ['vL','vR','vF','vB'];
 const expected = {
-  inf: [...both, ...passenger, 'stick','crouch','breath','vault','jump','melee','leanL','leanR','pick','rally','call','veh'],
+  inf: [...both, ...passenger, 'stick','crouch','breath','vault','jump','melee','leanL','leanR','pick','rally','call','veh','i_board'],
   'g.d': [...both, ...vehicle, 'stick', ...arrows],
   'g.p': [...both, ...vehicle, ...passenger],
 };
@@ -50,7 +50,7 @@ const key = 'hardentry.v1.settings';
 // 最小画面でも全項目を同時に点検できる配置。右・左・中央と上・下の基準を含む。
 function fixture() {
   const positions = {
-    i_minimap:[50,50], i_squad:[148,50], stick:[50,151], i_seats:[153,151],
+    i_minimap:[50,50], i_squad:[148,50], stick:[50,151], i_seats:[153,151], i_board:[153,151],
     i_compass:[0,22], i_obj:[0,66], i_vitals:[0,115], i_ammo:[0,178],
     wpn1:[-50,241], wpn2:[50,241], i_vehp:[0,301], i_feed:[105,32],
   };
@@ -88,7 +88,7 @@ privateSettings.hud.fire.hide=true;
 privateSettings.hud.stick.spr=2.1;
 privateSettings.hudVeh['g.p'].fire.hide=true;
 eq(exportHud(source),exportHud(privateSettings));
-const old = [0,'0.1.126','layout',source.rows.filter(r => r[1] !== 'i_feed')
+const old = [0,'0.1.126','layout',source.rows.filter(r => !['i_feed','i_board'].includes(r[1]))
   .map(([p,id,...rest]) => [p,id === 'nade' ? 'gear' : id,...rest])];
 old[3].push(['inf','i_subs','self','c','b',0,78,null,null]);
 const legacy = pack(old);
@@ -97,7 +97,7 @@ function malformed(code,he1) {
     truncated:code.slice(0,-1), crc:code.slice(0,-1)+(code.endsWith('0')?'1':'0'), json:pack('['),
     object:pack({v:1}), nonfinite:pack(JSON.stringify(read(code)).replace(',0.6,',',1e999,')) };
   for (const [name,mutate] of Object.entries({
-    future:a=>a[0]=2, versionType:a=>a[0]='1', game:a=>a[1]='bad', kind:a=>a[2]='settings',
+    future:a=>a[0]=3, versionType:a=>a[0]='1', game:a=>a[1]='bad', kind:a=>a[2]='settings',
     duplicate:(a,r)=>r.push(r[0]), missing:(a,r)=>r.pop(), short:(a,r)=>r[0].pop(),
     extra:(a,r)=>r[0].push('gyro'), unknown:(a,r)=>r[0][1]='__proto__', profile:(a,r)=>r[0][0]='a.p',
     coordType:(a,r)=>r[0][5]='37', anchor:(a,r)=>r[0][3]='c', vertical:(a,r)=>r[0][4]='z',
@@ -172,7 +172,7 @@ function audit(size,rects,original) {
   const bottom = h>w ? 0 : insets.b || 0;
   const k = Math.max(0.8,Math.min(1.35,H/390));
   const run = { id:size.id, count:rects.length, center:0, outside:[], overlap:[] };
-  eq(rects.length,84);
+  eq(rects.length,85);
   for (const [i,b] of rects.entries()) {
     const [,,,ax,ay,x,y,,o] = source.rows.find(([p,id])=>p===b.p && id===b.id);
     const ex = ax==='c' ? W/2+x*k : ax==='r' ? W-r-x*k : l+x*k;
@@ -293,10 +293,18 @@ try {
   assert.match(review,/形式0/);
   const converted = await settings();
   const legacyRows = read(exportHud(converted))[3];
-  eq(sorted(legacyRows.filter(r=>r[1]!=='i_feed')),sorted(source.rows.filter(r=>r[1]!=='i_feed')));
+  eq(sorted(legacyRows.filter(r=>!['i_feed','i_board'].includes(r[1]))),sorted(source.rows.filter(r=>!['i_feed','i_board'].includes(r[1]))));
   eq(converted.hud.i_feed,initial.hud.i_feed);
   eq(converted.hud.i_subs,undefined);
-  report.legacy = { converted:81, preserved:3, retired:1, renamed:2 };
+  report.legacy = { converted:81, preserved:4, retired:1, renamed:2 };
+  eq(converted.hud.i_board,initial.hud.i_board);
+  const v1=source.rows.filter(r=>r[1]!=='i_board');
+  eq(v1.length,84);
+  assert.match(await page.evaluate(v=>window.t83.apply(v),pack([1,'0.1.156','layout',v1])),/形式1/);
+  const imported=await settings();
+  eq(imported.hud.i_board,initial.hud.i_board);
+  eq(sorted(read(exportHud(imported))[3].filter(r=>r[1]!=='i_board')),sorted(v1));
+  report.v1={converted:84,preserved:1};
   // 配布UIのタッチ操作で確認から保存まで進む。
   await page.locator('.hud-editbar [data-a="paste"]').tap();
   await page.locator('.hud-share[open] textarea').fill(code);
@@ -304,7 +312,7 @@ try {
   await submit.tap();
   await page.locator('.hud-share[open] .tm-ok', { hasText:'一括適用' }).waitFor();
   report.confirmation = await page.locator('.hud-share[open] .tm-note').textContent();
-  eq(await settings(),converted);
+  eq(await settings(),imported);
   await submit.tap();
   await page.locator('.hud-share[open]').waitFor({state:'detached'});
   const applied = await settings();

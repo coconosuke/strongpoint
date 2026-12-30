@@ -415,7 +415,7 @@ export class WarVehicles {
     this._off = [r.hook('opaque', (rr, f) => this.draw(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl)), r.hook('transparent', (rr, f) => this.drawGlass(f))];
   }
   // list: 描く車の様子（補間した位置）[{ type, x, y, z, yaw, pitch, roll, wheel, steer, dead }]
-  set(list, cabinId = null) { this.cabinId = cabinId; this.list = list || []; }
+  set(list, cabinId = null, opticId = null) { this.opticId = opticId; this.cabinId = cabinId; this.list = list || []; }
   dispose() {
     for (const f of this._off || []) f(); this._off = [];
     for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); if (m.cabin) delMesh(this.gl, m.cabin); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
@@ -458,6 +458,8 @@ export class WarVehicles {
     }
   }
   _drawOne(v, P, gl, tint) {
+    // 光学窓には自車の外装を描かない。影・他車・外部視点では残す。
+    if (tint && v.id === this.opticId) return;
     const D = VEH[v.type], m = this.mesh[v.type], M = this._mat(v);
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     if (tint) { const k = v.dead ? 0.22 : 1; gl.uniform3f(P.u.uTint, k, k * 0.96, k * 0.92); if (P.u.uWet) gl.uniform2f(P.u.uWet, v.y + (v.wetH || 0), v.wetK || 0); }

@@ -36,7 +36,7 @@ function label(id) {
   return def.name.split('（')[0];
 }
 
-export function checkScreen(hud, next) {
+export function checkScreen(hud, next, version = 2) {
   const { w, h, safe } = hud.stage;
   for (const p of ['inf','g.d','g.p']) {
     const profile = VEH_PROFILES.find(q => q.id === p);
@@ -44,6 +44,8 @@ export function checkScreen(hud, next) {
     for (const control of p === 'g.d' ? ['stick','arrows'] : ['stick']) {
       const boxes = [];
       for (const id of editIds(profile, control)) {
+        // 旧コードの対象外で、長押し時だけ開く車外図。受信側の配置は変えない。
+        if (version < 2 && id === 'i_board') continue;
         const ov = p === 'inf' ? infOv(next.hud,id) : vehOv(next,p,id);
         const a = frame(hud,p,id,ov), def = frame(hud,p,id,{});
         if (a.x-a.rx < safe.l || a.x+a.rx > w-safe.r || a.y-a.ry < safe.t || a.y+a.ry > h-safe.b)

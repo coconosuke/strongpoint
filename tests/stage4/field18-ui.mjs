@@ -22,8 +22,20 @@ try { await attempt('座席と視点',async()=>{
    const target=document.querySelector('[data-btn=seat0]');console.log(target);
    return [p.pid,g._vehView()?.state,target?.className,target?.getBoundingClientRect().toJSON(),a.screens.cur];
  });
- check('車外のAI運転席に交代の印',initial[2]?.includes('swap'),initial);
+ check('車外は通常時に座席図を出さない',!initial[2] && initial[1]==='near',initial);
  const {center,holdAt,tapAt}=await touchControls(page);
+ const ride=await center('#hud .hb[data-btn=veh]');
+ const drain=()=>page.evaluate(()=>{const a=__app,g=a.game;g._edges(a.input.take());g._hud(.1);return g.acts.splice(0)});
+ await tapAt(ride);
+ const short=await drain();
+ check('乗車短押しは従来の乗車',short.length===1 && short[0].a==='vehIn' && short[0].seat==null,short);
+ await holdAt(ride,520);
+ const long=await drain();
+ const open=await page.evaluate(()=>document.querySelector('.outside [data-btn=seat0]')?.className);
+ check('乗車長押しで開き、車外のAI運転席に交代の印',!long.length && open?.includes('swap'),[long,open]);
+ await tapAt(await center('.outside [data-btn=seat3]'));
+ const empty=await drain();
+ check('空席を指定して直接乗車',empty.length===1&&empty[0].direct&&empty[0].seat===3,empty);
  const target=await center('[data-btn=seat0]');
  await page.screenshot({timeout:90000,path:dir+'/out.png'});
  const consume=()=>page.evaluate(()=>{const a=__app,g=a.game; g._edges(a.input.take());return g.acts.splice(0)});
@@ -33,6 +45,8 @@ try { await attempt('座席と視点',async()=>{
  await holdAt(target,700);
  const hold=await consume();
  check('0.7秒押すと同じ相手に交代要求',hold.length===2 && hold[0].start && hold[1].a==='callSeat' && hold[1].other===hold[0].other && !hold[1].start,hold);
+ const away=await page.evaluate(()=>{const g=__app.game;g.p.x+=10;g._hud(.1);g.p.x-=10;g._hud(.1);return document.querySelector('.hud-seats.outside').classList.contains('hidden')});
+ check('車から離れて戻ると閉じている',away);
  const views=await page.evaluate(async()=>{
    const {makeVehicle,vehEnter,VEH,toLocal}=await import('/src/war/vehicles.js'),a=__app,g=a.game,{S,p}=g; S.veh=[];
    const origin=[p.x,p.z,p.yaw],render=g.r.render.bind(g.r);g.r.render=()=>{};let cases=0;const err=[];
@@ -44,6 +58,7 @@ try { await attempt('座席と視点',async()=>{
        g.yaw=p.yaw;g.pitch=0;g.vehFP=g.psgFP=true;v.spd=speed;v.roll=speed*.01;
        g._render(1/60,{});cases++;
        const c=g.cam,l=toLocal(v,c.x,c.y,c.z,[0,0,0]);
+       if(i===0&&(D.apc||D.tank)&&(!(c.peri||g._peri)||g.wv.opticId!==v.id||l[1]<=D.hull[0][4]))err.push([type,i,'optic',l]);
        if(!l.every(Number.isFinite)||(D.apc&&i>0&&(g._peri||g.wv.cabinId!==v.id||Math.abs(l[1]-D.seats[i].y-.81)>.02)))err.push([type,i,l]);
       }
       v.seats[i]=null;p.veh=null;p.vHide=false;p.seatK=0;p.mountW=null;

@@ -165,7 +165,7 @@ export function normalAt(ww, x, z, out = [0, 1, 0]) {
 }
 export function inWorld(ww, x, z) { return x >= 0 && z >= 0 && x <= ww.sx && z <= ww.sz; }
 
-function rampH(r, x, z) {
+export function rampH(r, x, z) {
   let t;
   if (r.dir === 'n') t = (r.z1 - z) / (r.z1 - r.z0);
   else if (r.dir === 's') t = (z - r.z0) / (r.z1 - r.z0);
@@ -174,7 +174,7 @@ function rampH(r, x, z) {
   t = Math.max(0, Math.min(1, t));
   return r.y0 + (r.y1 - r.y0) * t;
 }
-function cellOfXZ(ww, x, z) {
+export function cellOfXZ(ww, x, z) {
   const i = Math.floor(x / G), j = Math.floor(z / G);
   if (i < 0 || j < 0 || i >= ww.GW || j >= ww.GD) return -1;
   return j * ww.GW + i;

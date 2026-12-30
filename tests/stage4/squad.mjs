@@ -13,7 +13,7 @@ import { callIn } from '../../src/war/callin.js';
 const SAVES = path.resolve(import.meta.dirname, '../baselines/S4-0.1.134/saves.json');
 const binoc = (a) => a.inv.gear.filter(g => g.id === 'binoc').length;
 // 配置コードの中身（2 番目は書き出した版の番号なので比べない）
-const hudOf = (code) => { const d = JSON.parse(atob(code.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))); d[1] = 0; return JSON.stringify(d); };
+const hudOf = (code) => { const d = JSON.parse(atob(code.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))); d[1] = 0; return d; };
 const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
 
 // ブラウザーの保存の代わり
@@ -53,7 +53,14 @@ export default async function () {
       const s1 = JSON.stringify([...A.m]), p2 = run(A);
       if (JSON.stringify([...A.m]) !== s1 || JSON.stringify(p2) !== JSON.stringify(p)) bad.push('2 回目に変わった');
       for (const [k, v] of Object.entries(s.keys)) if (k !== prefix + 'profile' && A.m.get(k) !== v) bad.push(k + ' が変わった');
-      if (hudOf(exportHud(loadSettings())) !== hudOf(s.layout)) bad.push('HUD の配置が変わった');
+      // 形式1の84行と並び・同期・値がすべて同じで、車外図の独立した既定値だけを追加。
+      const before = hudOf(s.layout), after = hudOf(exportHud(loadSettings()));
+      const board = ['inf','i_board','self','l','b',null,null,null,null];
+      if (before[0] !== 1 || before[3].length !== 84 || after[0] !== 2 || after[3].length !== 85 ||
+          after[2] !== before[2] ||
+          JSON.stringify(after[3].filter(r=>r[1]!=='i_board')) !== JSON.stringify(before[3]) ||
+          JSON.stringify(after[3].filter(r=>r[1]==='i_board')) !== JSON.stringify([board]))
+        bad.push('形式2への移行で旧配置または車外座席図の既定値が異なる');
       // 引き継ぎコード（前の版で書き出した物）でも同じ結果
       const B = storage(); globalThis.localStorage = B;
       if (!importCode(s.transfer)) bad.push('引き継ぎコードを読めない');

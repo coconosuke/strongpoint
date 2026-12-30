@@ -479,9 +479,18 @@ export function vehNear(S, a, maxD = 2.2) {
   }
   return best;
 }
+function resetRidePose(a) {
+  a.st = a.stance = a.lean = a.ads = 0;
+  a.adsOn = false;
+  if (a._inp) a._inp={...a._inp,stance:0,lean:0,ads:false,breath:false};
+}
 export function vehEnter(S, w, a, ev, o = {}) {
   const v = o.id != null ? vehById(S, o.id) : vehNear(S, a);
   if (!v || v.dead || !canBoard(v, a) || a.veh || !a.alive || a.down || a.drag != null) return false;
+  // 指定席が埋まっても別の席へは移さない。所属変更より先に再検査する。
+  if (o.direct && (!Number.isInteger(o.seat) || o.seat < 0 || o.seat >= v.seats.length ||
+      v.seats[o.seat] != null || gapToHull(v,a) > 2.2 || Math.abs(v.spd) > 4 ||
+      Math.abs(a.y-v.y)>2.2 || !los(w,a.x,a.y+1,a.z,v.x,v.y+1,v.z))) return false;
   // 空の敵の車に乗った: その車はこちらの物。元の側の枠は、奪われた時から待ち時間に入る（garage.js）
   if (v.team !== a.team) { v.team = a.team; slotMove(S, v, a.team, VEH[v.type].respawn, kindOf); ev.push({ e: 'vehCapture', v: v.id, id: a.id, team: a.team, x: v.x, y: v.y, z: v.z }); }
   const D = VEH[v.type];
@@ -499,6 +508,7 @@ export function vehEnter(S, w, a, ev, o = {}) {
   if (seat < 0) return false;
   v.seats[seat] = a.id; v.used = true;
   a.veh = { id: v.id, seat };
+  resetRidePose(a);
   a.act = null; a.sprint = false; a.lean = 0; a.adsOn = false; a.ads = 0; a.peek = null;
   if (a.ws && (a.ws.st === 'reload' || a.ws.st === 'consol')) { /* 撃てない席でも、弾込めは続ける */ }
   placeSeat(S, v, seat, a, null, 0);
@@ -534,10 +544,10 @@ export function vehExit(S, w, a, ev, o = {}) {
   a.veh = null; a.seatK = 0; a.mountW = null; a.vHide = false;
   a.x = spot.x; a.y = spot.y; a.z = spot.z; a.yaw = v.yaw + D.seats[s0].yaw;
   // 走っている車から降りる（12-04 12:30）: 車の速さのまま地面へ出て、滑って止まる。7m/s（25km/h）より速いと体を打つ（推測。
-  //  12m/s で 20・16m/s で 65・20m/s で 135。硬さを残す: 12-04 15:11「ミリタリシミュレーターチックな硬さも残したい」）。速い時はしゃがんだ形で着く
+  //  12m/s で 20・16m/s で 65・20m/s で 135。硬さを残す: 12-04 15:11「ミリタリシミュレーターチックな硬さも残したい」）。姿勢は立ちに戻す
   const sp = Math.hypot(...velOf(v)), [vx0, vz0] = velOf(v);
   a.vx = vx0 * 0.8; a.vz = vz0 * 0.8; a.vy = 0; a.ground = true;
-  a.st = sp > 7 ? 1 : 0; a.stance = a.st;
+  resetRidePose(a);
   ev.push({ e: 'vehOut', id: a.id, v: v.id, seat: s0, x: a.x, y: a.y + 1, z: a.z, k: sp });
   if (sp > 7 && a.alive) pvpDamage(S, a, Math.round((sp - 7) * (sp - 7) * 0.8), null, 'leg', 0, 0, ev, 'fall');
   return true;
@@ -601,7 +611,7 @@ export function hitsVeh(S, x, z, r) {
 //  外では ABANDON_T 秒で消え、枠はそこから待ち時間（近く 60m にだれかいる間は残るが、IDLE_MAX 秒まで）。工兵が直している間は数えない
 export const ABANDON_T = 90, BASE_IDLE = 30, IDLE_MAX = 180;
 // 車外の交代。長押し開始時に車と相手を固定する。走り去った車に遠隔で乗せない。
-function gapToHull(v, a) {
+export function gapToHull(v, a) {
   const D = VEH[v.type], p = toLocal(v, a.x, v.y, a.z, _l0);
   return Math.hypot(Math.max(0, Math.abs(p[0]) - D.W / 2), Math.max(0, Math.abs(p[2]) - D.L / 2));
 }

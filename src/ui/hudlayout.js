@@ -72,6 +72,7 @@ export const INFO = {
   vehp: { name: '乗り物の様子', ax: 'c', ay: 'b', x: 0, y: 72, s: 30, w: 300, vehOnly: true },
   // 席の一覧。押せる札を横に並べる
   // スマホは右下に撃つ・降りるボタンがあるので、左のスティックの右上（車の像を隠さない）
+  board: { name: '車外の座席図', ax:'l', ay:'b', x:294, y:186, w:120, s:120, footOnly:true },
   seats: { name: '席の見取り図（押すとその席へ）', ax: 'l', ay: 'b', x: 238, y: 186, s: 30, w: 150, vehOnly: true, axv: 2 },
 };
 // 乗り物の HUD（12-04 02:20「乗り物時の hud は歩兵とは別で編集できるように」・02:37「地上・水上・空で個別に。運転席とそれ以外でも変わる」）:
@@ -98,7 +99,7 @@ export const VBTN = { 'g.d': VB_G, 'g.p': VB_G, 'a.d': VB_G, 'a.p': VB_G };
 //  乗り物の HUD で「歩兵と同期」にすると、場所・大きさ・濃さは歩兵の HUD の値をそのまま使う（どちらで動かしても両方が変わる）。
 //  隠すかどうかは HUD ごと。既定は同期（乗り物の HUD で自分で動かした項目は、同期を切った物として扱う＝0.1.85 で動かした配置を残す）
 export const SYNC_KEYS = ['x', 'y', 's', 'o', 'ay', 'preset', 'ax0'];
-export const isCommon = (id) => id === 'stick' ? true : id.startsWith('i_') ? !!INFO[id.slice(2)] && !INFO[id.slice(2)].vehOnly : !!BTN[id] && VEH_BTNS.has(id) && id !== 'veh' && !BTN[id].vehOnly;
+export const isCommon = (id) => id === 'stick' ? true : id.startsWith('i_') ? !!INFO[id.slice(2)] && !INFO[id.slice(2)].vehOnly && !INFO[id.slice(2)].footOnly : !!BTN[id] && VEH_BTNS.has(id) && id !== 'veh' && !BTN[id].vehOnly;
 const ownKeys = (ov) => SYNC_KEYS.some(k => ov[k] != null);
 export const isSynced = (id, ov) => isCommon(id) && (ov.sync === true || (ov.sync !== false && !ownKeys(ov)));
 // 歩兵の HUD の項目（投げ物のボタンは、前の「投げ物・装備」のボタンを動かしていればその場所）
@@ -132,7 +133,7 @@ export function editIds(profile, control) {
     return profile ? (drive ? DRIVE_BTNS : VEH_BTNS).has(id) : !d.vehOnly;
   });
   for (const [id, d] of Object.entries(INFO)) {
-    if (id === 'subs' || (!profile && d.vehOnly) || (drive && DRIVE_HIDE_INFO.has(id))) continue;
+    if (id === 'subs' || (profile && d.footOnly) || (!profile && d.vehOnly) || (drive && DRIVE_HIDE_INFO.has(id))) continue;
     ids.push('i_' + id);
   }
   if (!profile || (drive && !arrows)) ids.push('stick');

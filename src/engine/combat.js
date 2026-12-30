@@ -170,13 +170,16 @@ function stepBullet(S, w, b, dt, ev) {
     const cx = a.x, cy = a.y + 0.9, cz = a.z;
     const ox = cx - b.x, oy = cy - b.y, oz = cz - b.z;
     const tc = ox * dx + oy * dy + oz * dz;
-    if (tc < -1.3 || tc > segL + 1.3) continue;
+    // 倒れた人は足を軸に横たわる。頭まで含めて候補に残し、当たり自体は従来の骨で決める。
+    const fallen = S.war && a.down;
+    const margin = fallen ? 2.6 : 1.3;
+    if (tc < -margin || tc > segL + margin) continue;
     const d2 = ox * ox + oy * oy + oz * oz - tc * tc;
-    if (d2 > 1.6 * 1.6) {
+    if (d2 > (fallen ? margin * margin : 1.6 * 1.6)) {
       continue;
     }
     // 近くを抜けた（制圧）
-    if (a.alive && a.team !== b.team && d2 < 2.2 && a.id !== b.owner) { a._whiz = Math.max(a._whiz || 0, 1 - Math.sqrt(d2) / 1.5); a.whizBy = b.owner; a.whizT = S.t; }
+    if (tc >= -1.3 && tc <= segL + 1.3 && a.alive && a.team !== b.team && d2 < 2.2 && a.id !== b.owner) { a._whiz = Math.max(a._whiz || 0, 1 - Math.sqrt(d2) / 1.5); a.whizBy = b.owner; a.whizT = S.t; }
     const caps = capsOf(S, a);
     let best = -1, bp = null;
     for (const c of caps) {
@@ -401,7 +404,7 @@ export function applyBulletHit(S, w, a, b, part, hx, hy, hz, dx, dy, dz, dist, e
   const shooter = S.byId[b.owner];
   const W = WEAPONS[b.wid];
   if (part === 'drone') { killDrone(S, a, b.owner, ev); return; }
-  if (a.dead) { ev.push({ e: 'blood', x: hx, y: hy, z: hz, dx, dy, dz, n: 1, id: a.id }); return; }
+  if (a.dead) { if (!S.war) ev.push({ e: 'blood', x: hx, y: hy, z: hz, dx, dy, dz, n: 1, id: a.id }); return; }
   if (S.war) return applyWar(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev);
   if (S.pvp) return applyPvP(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev);
   return applyPvE(S, w, a, b, shooter, W, part, hx, hy, hz, dx, dy, dz, dist, ev);

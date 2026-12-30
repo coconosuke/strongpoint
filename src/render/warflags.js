@@ -4,7 +4,8 @@ import { MeshBuilder, hex } from './build.js';
 import { LAYER } from './textures.js';
 import { makeWorldMesh, drawMesh, delMesh } from './renderer.js';
 import { TC } from '../ui/teamcol.js';
-import { heightAt } from '../war/world.js';
+import { pavingNear, pavingCount } from '../war/render.js';
+import { heightAt, cellOfXZ, groundAt, rampH } from '../war/world.js';
 
 const POLE_H = 9;
 // 旗の布の色は味方・敵の色の設定（teamcol.js）から（画面の色 → 布の色: だいたい 2.2 乗）。12-10: 既定は水色と橙
@@ -193,13 +194,33 @@ function lean(M, W, q, k) {
 }
 // 地形の三角形をまたぐ場合も底板の四隅が埋まらないようにする。
 export function restMag(M, W, q) {
-  if (!W || Math.abs(heightAt(W, q.x, q.z) - q.y) >= .03) return;
+  if (!W) return;
   lean(M, W, q, 1);
-  for (const x of [-.036, .036]) for (const z of [-.1, .094]) {
-    const h = heightAt(W, q.x + x*M[0] + z*M[8], q.z + x*M[2] + z*M[10]);
-    M[13] = Math.max(M[13], h - x*M[1] - z*M[9] + .005);
+  const faces=pavingNear(W,q.x,q.z);
+  // 底板の周囲・中央で、路面の継ぎ目と段鼻も拾う。階上の床には吸い付けない。
+  for (const u of [-.036,0,.036]) for (const v of [-.1,-.05,0,.05,.094]) {
+    const x=q.x+u*M[0]+v*M[8], z=q.z+u*M[2]+v*M[10];
+    let h=groundAt(W,x,z,q.y);
+    for (const i of W.cellRamp[cellOfXZ(W,x,z)] || []) {
+      const r=W.ramps[i];
+      if (r.dead || r.smooth || r.kind==='bridge' || r.kind==='roof' ||
+          x<r.x0 || x>r.x1 || z<r.z0 || z>r.z1) continue;
+      const g=rampH(r,x,z), rise=r.y1-r.y0;
+      if (Math.abs(g-q.y)>.32 || rise<=0) continue;
+      const step=rise/Math.max(2,Math.round(rise/.25));
+      h=Math.max(h,r.y0+Math.min(rise,(1+Math.floor((g-r.y0)/step))*step)+.012);
+    }
+    for (const a of faces) {
+      const dx=x-a[0], dz=z-a[2], bx=a[3]-a[0], bz=a[5]-a[2], cx=a[6]-a[0], cz=a[8]-a[2];
+      const det=bx*cz-bz*cx;
+      if (Math.abs(det)<1e-8) continue;
+      const b=(dx*cz-dz*cx)/det, c=(dz*bx-dx*bz)/det;
+      if (b>=-1e-5 && c>=-1e-5 && b+c<=1.00001) h=Math.max(h,a[1]+b*(a[4]-a[1])+c*(a[7]-a[1]));
+    }
+    M[13]=Math.max(M[13],h-u*M[1]-v*M[9]+.008);
   }
 }
+const resting=new WeakMap();
 WarFlags.prototype._drawMags = function (f, D, box) {
   const r = this.r, gl = this.gl, P = r.P.world, M = this.M;
   r._bindLight(P, f);
@@ -215,7 +236,14 @@ WarFlags.prototype._drawMags = function (f, D, box) {
     const k = box && !q.big && !q.kit ? 0.72 : 1, c = Math.cos(q.yaw) * k, s = Math.sin(q.yaw) * k;
     M.fill(0); M[0] = c; M[2] = -s; M[5] = k; M[8] = s; M[10] = c; M[15] = 1; M[12] = q.x; M[13] = y; M[14] = q.z;
     if (box && q.onVeh == null) lean(M, this.ww, q, k);
-    if (!box && y === q.y + .005) restMag(M, this.ww, q);
+    if (!box && y === q.y + .005) {
+      const saved=resting.get(q), count=pavingCount(this.ww);
+      if (saved && saved.count===count && saved.y===q.y) M.set(saved.matrix);
+      else {
+        restMag(M,this.ww,q);
+        resting.set(q,{count,y:q.y,matrix:M.slice()});
+      }
+    }
     if (roll) { const cr = Math.cos(roll), sr = Math.sin(roll); for (let i = 0; i < 3; i++) { const a = M[4 + i], b = M[8 + i]; M[4 + i] = cr * a + sr * b; M[8 + i] = -sr * a + cr * b; } }
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     drawMesh(gl, box ? (q.kit ? this.kitMesh : this.ammoMesh) : q.n > 0 ? this.magMesh : this.mag0Mesh);

@@ -3,7 +3,7 @@
 //   近い形（近づいたときだけ作る）: 地形 2m ごと・道の帯（アスファルトと中央線）・細かい木・箱・階段
 // 見た目: 地形はなめらかな面に頂点の色（草のむら・乾いた所・土・岩・川床・道）、
 // 物は角ばった低ポリ（木の葉は面ごとの平らな光）。建物の中の面は日が当たらない（頂点の room＝日の当たり方）。
-import { MeshBuilder, hex, mixc, mulc, xfYaw } from '../render/build.js';
+import { WV, MeshBuilder, hex, mixc, mulc, xfYaw } from '../render/build.js';
 import { LAYER } from '../render/textures.js';
 import { M } from '../engine/data/materials.js';
 import { heightAt } from './world.js';
@@ -294,6 +294,37 @@ function terrainMesh(B, ww, x0, z0, x1, z1, step, skirt) {
 }
 
 // 道の帯（近い形だけ）: 幅 8m を4つに分けて地形に沿わせる。中央の白い破線
+// 表面だけの舗装にも小物を載せる。描画用の三角形を近景生成時に一度だけ控える。
+const paving = new WeakMap();
+function rememberPaving(ww,k,B,start) {
+  let chunks=paving.get(ww);
+  if (!chunks) paving.set(ww,chunks=new Map());
+  if (chunks.has(k)) return;
+  const points=new Float32Array(3*(B.i.length-start));
+  for (let i=start,j=0;i<B.i.length;i++) {
+    const v=B.i[i]*WV;
+    points[j++]=B.v[v]; points[j++]=B.v[v+1]; points[j++]=B.v[v+2];
+  }
+  chunks.set(k,points);
+}
+export function pavingNear(w,x,z) {
+  const chunks=paving.get(w), out=[];
+  if (!chunks) return out;
+  const nx=Math.ceil(w.sx/CH);
+  // 交差点・歩道は生成元の区画からはみ出すことがある。
+  for (let j=Math.floor((z-12)/CH);j<=Math.floor((z+12)/CH);j++)
+    for (let i=Math.floor((x-12)/CH);i<=Math.floor((x+12)/CH);i++) {
+      const a=chunks.get(j*nx+i);
+      if (!a) continue;
+      for (let t=0;t<a.length;t+=9) {
+        if (Math.min(a[t],a[t+3],a[t+6])>x+.12 || Math.max(a[t],a[t+3],a[t+6])<x-.12 ||
+            Math.min(a[t+2],a[t+5],a[t+8])>z+.12 || Math.max(a[t+2],a[t+5],a[t+8])<z-.12) continue;
+        out.push(a.subarray(t,t+9));
+      }
+    }
+  return out;
+}
+export const pavingCount = w => paving.get(w)?.size || 0;
 function roadMesh(B, ww, pieces) {
   B.room = 1;
   const lift = 0.07, half = 4, nX = 4;
@@ -895,6 +926,7 @@ export function* buildWarNearJob(ww, k, o = {}) {
   yield;
   yield* B.liftCoplanarJob(0.003, iR); // 道の白線・歩道の縁など、同じ平面で重なった面を少し浮かせる（ちらつき）
   yield;
+  rememberPaving(ww,k,B,iR);
   const BX = o.split ? new MeshBuilder() : B;
   yield* nearBoxesJob(ww, k, o, BX);
   const { it } = sortIn(ww);

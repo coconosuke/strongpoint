@@ -9,7 +9,7 @@ const link = { inf: '歩兵と同期', all: '乗り物で同期', self: 'この�
 
 function review(plan, nameOf) {
   const { game, version, rows, counts } = plan;
-  const conversion = version === HUD_FORMAT ? '変換なし' : '投げ物のIDを更新、旧字幕を除外、キルログは現在の配置を維持';
+  const conversion = version === HUD_FORMAT ? '変換なし' : version === 1 ? '車外の座席図は現在の配置を維持' : '投げ物のIDを更新、旧字幕を除外、キルログと車外の座席図は現在の配置を維持';
   const lines = ['v' + game + ' ・ 形式' + version + '（' + conversion + '）',
     '配置' + rows.length + '件を置き換えて保存します。操作設定は変わりません。',
     Object.keys(link).map(k => link[k] + ' ' + counts[k]).join(' ／ ')];
@@ -62,7 +62,7 @@ export function shareLayout(hud, settings, writing, save, refresh, nameOf) {
     try {
       // 確認後に端末の向きが変わっても、保存する直前の画面で再検査する。
       const plan = prepareHud(checked ?? input.value, settings);
-      checkScreen(hud, plan.next);
+      checkScreen(hud, plan.next, plan.version);
       if (checked === null) {
         note.textContent = review(plan, nameOf);
         checked = input.value;
