@@ -243,18 +243,29 @@ function botPlaces(S, a) {
   if (S.m.gar) { const gl = goalOf(S, a), f0 = L.length && L[0] !== 'rally' ? S.m.flags.find(q => q.id === L[0]) : null, r = gl && pickRide(S, a, gl, L[0] === 'rally' ? 0 : f0 ? Math.hypot(f0.x - gl.x, f0.z - gl.z) : Infinity, (v) => vehSpawnOK(S, a.team, v)); if (r) L.unshift(r); }
   L.push('hq'); return L;
 }
-// 出撃の画面の人がいる間: 選べる場所を 6 こまに 1 つずつ調べ、安全な所がない場所を覚える（m.unsafe[場所] = 調べた時刻）。画面と予約が見る
-const UNSAFE_T = 3;
+// 出撃の画面の人がいる間: 選べる場所を 6 こまに 1 つずつ調べ、安全な所がない場所を覚える（m.unsafe[場所] = 調べた時刻）。画面と予約が見る。
+//  候補は毎回ちがう所を試すので、安全な所が少ない場所では、答えが調べるたびに変わる。前は 1 回の答えで切り替えていて、印と出撃のボタンが
+//  点いたり消えたりした（3 分に 89 回・短い時は 0.2 秒）。0.1.158: 続けて同じ答えになった時だけ切り替える（m.safeN[場所] = 続いた回数。安全が + ・ない が −）。
+//  実際の出撃は 1 秒の間に 10 回試すので、「ない」は 10 回、「安全」は 2 回続いた時。答えが変わりかけた場所を先に続けて調べる（1 秒ほどで決まる）
+const UNSAFE_T = 3, NG_N = 10, OK_N = 2;
 const placeKey = (a, at) => at === 'rally' ? 'r' + a.team + ':' + a.squad : at.startsWith('sq:') ? at : at + a.team;
 export const unsafeAt = (S, a, at) => { const t = S.m.unsafe && S.m.unsafe[placeKey(a, at)]; return t != null && (S.t - t) * S.dt < UNSAFE_T; };
 function watchPlaces(S, w) {
   const m = S.m, who = S.actors.filter(a => a.pid != null && !a.alive && (a.team === 0 || a.team === 1)); if (!who.length) return;
-  const n = (m.watchN = (m.watchN || 0) + 1), a = who[n % who.length], L = m.flags.filter(f => canSpawnAt(S, f, a.team)).map(f => f.id);
+  const n = (m.watchN = (m.watchN || 0) + 1), q = m.watchAt, a = (q && who.find(b => b.id === q.id)) || who[n % who.length], L = m.flags.filter(f => canSpawnAt(S, f, a.team)).map(f => f.id);
   const r = rallyOf(S, a.team, a.squad); if (r && !rallyBusy(S, r)) L.push('rally');
   for (const b of S.actors) if (b.team === a.team && b.squad === a.squad && canSpawnOn(S, a, b)) L.push('sq:' + b.id);
-  if (!L.length) return;
-  const at = L[Math.floor(n / who.length) % L.length], U = m.unsafe || (m.unsafe = {}), key = placeKey(a, at);
-  if (placeOf(S, w, a, at, n)) delete U[key]; else U[key] = S.t;
+  if (!L.length) { m.watchAt = null; return; }
+  const at = q && q.id === a.id && L.includes(q.at) ? q.at : L[Math.floor(n / who.length) % L.length], key = placeKey(a, at);
+  m.watchAt = notePlace(S, key, !!placeOf(S, w, a, at, n)) ? { id: a.id, at } : null;
+}
+// 調べた答えを足す。返り値: 答えが変わりかけていて、まだ決まらない（続けて調べる）
+function notePlace(S, key, safe) {
+  const m = S.m, U = m.unsafe || (m.unsafe = {}), N = m.safeN || (m.safeN = {}), ng = U[key] != null && (S.t - U[key]) * S.dt < UNSAFE_T, n0 = N[key] || 0;
+  const n = N[key] = safe ? Math.max(0, n0) + 1 : Math.min(0, n0) - 1;
+  if (ng) { if (n >= OK_N) { delete U[key]; return false; } U[key] = S.t; return safe; }
+  if (n <= -NG_N) { U[key] = S.t; return false; }
+  return !safe;
 }
 // ドミネーション・TDM: 出撃の場所の候補から、敵が近くにいない所（ボットは分隊の目標に近い所、人は少しばらつく）
 function zoneSpot(S, w, a, k) {
@@ -654,7 +665,7 @@ export default {
       }
       if (full) { r.at = S.t + 6; continue; }
       if (at == null) { // 人の選んだ場所に、安全な所がない: 1 秒は待ち、だめなら予約をやめて選び直してもらう
-        r.no = r.no ?? S.t; (m.unsafe || (m.unsafe = {}))[placeKey(a, a.deployAt)] = S.t;
+        r.no = r.no ?? S.t; { const key = placeKey(a, a.deployAt); (m.unsafe || (m.unsafe = {}))[key] = S.t; (m.safeN || (m.safeN = {}))[key] = -NG_N; }
         if ((S.t - r.no) * S.dt < 1) { r.at = S.t + 6; continue; }
         r.no = undefined; ev.push({ e: 'deployCancel', id: a.id, why: 'unsafe', at: a.deployAt }); a.deployAt = null; continue;
       }

@@ -34,7 +34,8 @@ export class Scroller {
     el.addEventListener('pointermove', (e) => {
       if (!drag || drag.id !== e.pointerId) return;
       const p = pos(e);
-      if (!drag.on && Math.abs(p - drag.p0) > 9) { drag.on = true; tapGuard.drag = true; try { el.setPointerCapture(e.pointerId); } catch (er) { /* なし */ } }
+      // 送る先がない一覧（全部見えている）では送り始めない（0.1.158）: 指が 9 点ずれただけで、上のボタンを押したことが消えていた
+      if (!drag.on && Math.abs(p - drag.p0) > 9 && (X ? el.scrollWidth > el.clientWidth + 1 : el.scrollHeight > el.clientHeight + 1)) { drag.on = true; tapGuard.drag = true; try { el.setPointerCapture(e.pointerId); } catch (er) { /* なし */ } }
       if (drag.on) {
         const now = performance.now(), dt = Math.max(1, now - lastT);
         v = v * 0.6 + ((drag.lp - p) / dt) * 0.4;

@@ -13,6 +13,7 @@ import { MELEE_W, MELEE_SLOT } from '../engine/data/melee.js';
 import { ammoCount } from '../engine/actor.js';
 import { warPlanImage, drawWarMarks, WAR_PX } from './warplan.js';
 import { DeployScreen } from './deployscreen.js';
+import { initCaps } from './capfit.js';
 import { ITEM_ICONS, weaponIcon } from './icons.js';
 import { setTeamCols, TC, tcA } from './teamcol.js';
 
@@ -57,7 +58,7 @@ export class Hud {
     this.feedItems = [];
     this.dmgArcs = [];
     this.stickHome = null;
-    this._build();
+    this._build(); initCaps();
     stage.onLayout(() => { this.layout(); this._placeEditBar?.(); });
   }
   _build() {
@@ -169,6 +170,19 @@ export class Hud {
     this.layout();
   }
   show(on) { this.on = on; this.root.classList.toggle('on', on); }
+  // 押したのは受け取ったが、今はできない（0.1.158）: ボタンを一瞬暗くする。文字・音は出さない。続けて押しても、押すたびに見える
+  //  e: 押した部品（席の札・出撃の画面の札など）。なければ、その名前のボタン
+  nope(b, e) { this._cue(e && e.isConnected ? e : this.btn[b] || this.root.querySelector(`[data-btn="${b}"]`), 'nope'); }
+  // 押したのは受け取った（要請を短く押した時など、押し方が違って何も起きない）: ボタンの絵が小さく動く
+  nudge(b, e) { this._cue(e && e.isConnected ? e : this.btn[b], 'nudge'); }
+  //  ボタンの濃さ（設定）を変えても見えるよう、濃さではなく明るさを変える。部品の class には触らない（表示の状態と混ざらない）
+  _cue(e, k) {
+    const C = this.cues || (this.cues = { nope: 0, nudge: 0 }); C[k]++;
+    const t = e && e.isConnected && (k === 'nudge' ? e.querySelector('svg') || e : e); if (!t || !t.animate) return;
+    if (t._cue) t._cue.cancel();
+    t._cue = k === 'nudge' ? t.animate([{ transform: 'none' }, { transform: 'translateY(-3px)', offset: 0.3 }, { transform: 'translateY(1.5px)', offset: 0.65 }, { transform: 'none' }], { duration: 220 })
+      : t.animate([{ filter: 'none' }, { filter: 'brightness(.25) saturate(.4)', offset: 0.35 }, { filter: 'none' }], { duration: 280, easing: 'ease-out' });
+  }
 
   k() { return Math.max(0.8, Math.min(1.35, this.stage.h / 390)) * (this.S.hudScale || 1); }
   posOf(def, ov, raw = false) {
@@ -365,7 +379,7 @@ export class Hud {
     const fixed = r.anchor && ['comm', 'call', 'nade', 'gad'].includes(r.btn);
     // 開いている間の指移動では札を作り直さず、選択状態だけを更新する。
     if (fixed && this._wheel === r && this._wheelTitle === r.title && this._wheelSafe === safe) {
-      for (const item of e.querySelectorAll('.ri')) item.classList.toggle('sel', +item.dataset.index === r.sel);
+      for (const item of e.querySelectorAll('.ri, .pk')) item.classList.toggle('sel', +item.dataset.index === r.sel);
       return;
     }
     e.classList.add('on');
@@ -375,14 +389,18 @@ export class Hud {
     if (!r.anchor) { cx = Math.max(R + 40, Math.min(this.stage.w - R - 40, cx)); cy = Math.max(R + 30, Math.min(this.stage.h - R - 30, cy)); if (r.x !== cx || r.y !== cy) { r.x = cx; r.y = cy; } }
     const n = r.items.length, W = this.stage.w, Hh = this.stage.h;
     let h = `<div class="rc" style="left:${cx}px;top:${cy}px;width:${R * 2}px;height:${R * 2}px;--rs:${(k * rs).toFixed(3)}">${r.anchor && r.dz ? `<i class="dz" style="width:${r.dz * 2}px;height:${r.dz * 2}px"></i>` : ''}<div class="mid">${r.title || ''}</div>`;
+    // 投げ物・道具の絵（0.1.158）: ふだんのボタンに出る絵と同じ物を、名前の上に出す
+    const pic = (it) => it.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${ITEM_ICONS[it.icon] || ICONS[BTN[r.btn] ? BTN[r.btn].icon : 'gear'] || ''}</svg>` : '';
+    let pk = '';
     r.items.forEach((it, i) => {
       if (!it) return; // 空きの場所（並びを決めた円で、その物を持っていない）
       const a = (i / n) * Math.PI * 2;
       let x = Math.sin(a) * R * 0.86, y = -Math.cos(a) * R * 0.86;
       if (r.anchor) { x = Math.max(46 * k * rs, Math.min(W - 46 * k * rs, cx + x)) - cx; y = Math.max(20 * k * rs, Math.min(Hh - 20 * k * rs, cy + y)) - cy; }
-      h += `<div data-index="${i}" class="ri${i === r.sel ? ' sel' : ''}${it.disabled ? ' dis' : ''}" style="left:${R + x}px;top:${R + y}px">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</div>`;
+      h += `<div data-index="${i}" class="ri${it.icon ? ' ic' : ''}${i === r.sel ? ' sel' : ''}${it.disabled ? ' dis' : ''}" style="left:${R + x}px;top:${R + y}px">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}${pic(it)}</div>`;
+      if (it.icon) pk += `<div data-index="${i}" class="pk${i === r.sel ? ' sel' : ''}${it.disabled ? ' dis' : ''}">${pic(it)}<b>${it.label}</b>${it.sub ? `<small>${it.sub}</small>` : ''}</div>`;
     });
-    h += '</div>';
+    h += pk + '</div>';
     e.innerHTML = h;
     if (!fixed) return;
     this._wheel = r; this._wheelTitle = r.title; this._wheelSafe = safe;
@@ -409,6 +427,16 @@ export class Hud {
       q.node.style.left = R + q.x + sx - 1 + 'px';
       q.node.style.top = R + q.y + sy - 1 + 'px';
     }
+    // 選んでいる物の札（絵・名前・数。0.1.158）: 指と手のひらに隠れない所に、もう 1 つ出す。親指は近い方の画面の端から伸びるので、画面の真ん中の側へ。
+    //  上の札のとなり → 下の札のとなり → 横の札の外 → 上の札の上 の順に、安全領域に入って、ほかの札と重ならない所。入る所がなければ出さない（円の札はそのまま）
+    const P = [...e.querySelectorAll('.pk')]; if (!P.length) return;
+    const pw = Math.max(...P.map(q => q.offsetWidth)), ph = Math.max(...P.map(q => q.offsetHeight)), d = cx > W / 2 ? -1 : 1, G = 6 * k * rs;
+    const B = labels.map(q => ({ x0: cx + q.x + sx - q.rx, x1: cx + q.x + sx + q.rx, y0: cy + q.y + sy - q.ry, y1: cy + q.y + sy + q.ry, up: !q.col && q !== mid && q.row < 0, dn: !q.col && q !== mid && q.row > 0, far: q.col === d }));
+    const up = B.find(q => q.up), dn = B.find(q => q.dn), far = B.find(q => q.far), x0 = (q) => d < 0 ? (q ? q.x0 : cx) - G - pw : (q ? q.x1 : cx) + G, my = (q, s) => (q ? (q.y0 + q.y1) / 2 : cy + s * dy + sy) - ph / 2;
+    const top = Math.min(...B.map(q => q.y0));
+    const spot = [[x0(up), my(up, -1)], [x0(dn), my(dn, 1)], [x0(far), cy + sy - ph / 2], [cx - pw / 2 + (d < 0 ? Math.min(0, W - safe.r - 2 - cx - pw / 2) : Math.max(0, safe.l + 2 - cx + pw / 2)), top - G - ph]]
+      .find(([x, y]) => x >= safe.l + 2 && x + pw <= W - safe.r - 2 && y >= safe.t + 2 && y + ph <= Hh - safe.b - 2 && !B.some(q => x < q.x1 + 2 && x + pw > q.x0 - 2 && y < q.y1 + 2 && y + ph > q.y0 - 2));
+    for (const q of P) { if (!spot) { q.remove(); continue; } q.style.left = R - cx + spot[0] + (d < 0 ? pw - q.offsetWidth : 0) - 1 + 'px'; q.style.top = R - cy + spot[1] + (ph - q.offsetHeight) / 2 - 1 + 'px'; }
   }
 
   // ---- 毎こま

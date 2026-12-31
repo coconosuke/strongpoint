@@ -117,6 +117,17 @@ function accelOf(S, a) {
   return ac;
 }
 
+// 走れるか（姿勢のほか。人の手元の立ち上がり（game.js）も、人とボットの走り出しも、同じこの決まりを見る。0.1.158 で 1 つにまとめた）。
+//  押していても、ほかの操作が先（11-12）: 構える・リーン・撃つ（離して 0.4 秒まで）・リロードの間は走らず、やめるとまた走る。
+//  盾を構えている・運んでいる・拘束されている・鉄条網・腰の近くまでの水では走れない
+export function sprintFree(S, a, inp) {
+  const mx = inp.mx || 0, mz = inp.mz || 0, mag = Math.hypot(mx, mz), fwd = mag > 1 ? mz / mag : mz;
+  const reloading = !!a.ws && (a.ws.st === 'reload' || a.ws.st === 'shell' || a.ws.st === 'consol');
+  const busy = (inp.ads && canAim(a)) || !!inp.lean || !!inp.fire || a.trigT < SPRINT_HOLD || reloading;
+  return !!(inp.sprint && !busy && fwd > 0.55 && !a.down && !a.act && !a.cuffed && !a.comply && !(a.ws && a.ws.slot === 1 && a.inv && a.inv.long === 'shield') && !(S.deps && S.deps.length && wireAt(S, a.x, a.z, a.y)) && !(a.wet > 0.42));
+}
+// 頭の上に、立つだけの高さがあるか（下の姿勢の決まりと同じ 1.84m）
+export function canRise(w, a) { return ceilAt(w, a.x, a.z, a.y) - a.y >= 1.84 && !a.peek; }
 // 1人を1ステップ動かす。inp: {mx,mz,yaw,pitch,stance,lean,sprint}
 // 伏せた体のある点の床（体の真ん中の足の高さから -1.2〜+0.6m の間。その外は体の真ん中の高さ）
 function lieFloor(S, w, a, x, z) { const g = floorY(S, w, a, x, z, a.y + 0.6); return g < a.y - 1.2 || g > a.y + 0.6 ? a.y : g; }
@@ -213,9 +224,7 @@ export function moveActor(S, w, a, inp, dt, ev) {
   let mag = Math.hypot(mx, mz); if (mag > 1) { mx /= mag; mz /= mag; mag = 1; }
   // ダッシュ: 作戦・対戦とも（スティックを上へ押し込む・Shift）。立って前へ。盾を構えている・運んでいる・拘束されているときは走れない。
   // 押していても、ほかの操作が先（11-12）: 構える・リーン・撃つ（離して0.4秒まで）・リロードの間は走らず、やめるとまた走る
-  const reloading = !!a.ws && (a.ws.st === 'reload' || a.ws.st === 'shell' || a.ws.st === 'consol');
-  const busy = (inp.ads && canAim(a)) || !!inp.lean || a.trigT < SPRINT_HOLD || reloading;
-  a.sprint = !!(inp.sprint && !busy && a.st < 0.2 && mz > 0.55 && !a.down && !a.act && !a.cuffed && !a.comply && !(a.ws && a.ws.slot === 1 && a.inv && a.inv.long === 'shield') && !(S.deps && S.deps.length && wireAt(S, a.x, a.z, a.y)) && !(a.wet > 0.42));
+  a.sprint = a.st < 0.2 && sprintFree(S, a, inp);
   // まっすぐ走り続けた時間（大規模戦: 走る速さが少し上がる。向きを大きく変えると戻る）
   if (S.war) { const turn = Math.abs(Math.atan2(Math.sin(a.yaw - (a._sprYaw ?? a.yaw)), Math.cos(a.yaw - (a._sprYaw ?? a.yaw)))); a._sprYaw = a.yaw; a.sprT = a.sprint && Math.abs(mx) < 0.35 ? Math.max(0, (a.sprT || 0) + dt - turn * 1.5) : 0; }
   const vmax = maxSpeed(S, a, inp);

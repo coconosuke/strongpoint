@@ -8,12 +8,14 @@ import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
 import { kitNear, supplyNear } from '../engine/usebox.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
 import { warGun } from '../war/guns.js';
-import { vaultPlan, PRONE_TURN } from '../engine/move.js';
+import { vaultPlan, PRONE_TURN, sprintFree, canRise } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
+import { PressMemo, already, sceneOf } from './press.js';
 import { raycast, CS, LH, levelOfY, los } from '../engine/world.js';
 import { smokeBetween, fuseOf, THROW_PW } from '../engine/nades.js';
 import { adsSensK } from './settings.js';
 import { TC } from '../ui/teamcol.js';
+import { capDx } from '../ui/capfit.js';
 // 大規模戦のエイムアシストの強さ: [体の上での見回しの速さ]（敵の見かけの動きには 1 - これ だけついていく）
 // 双眼鏡を構えている時の倍率（構えきるまでは 1）
 const BINOC_OPTIC = { kind: 'binoc', scope: true, zoom: 6 };
@@ -66,6 +68,10 @@ function warView(st) { const g = gfxOf(st); return { viewDist: { near: 550, mid:
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+// 離した時に決まるボタン（短く押す・長押しで分かれる・指で送れる札）: 何も起きなかったかは、離した時に見る。ほかは押した時
+const AT_UP = /^(ads|crouch|nade|gad|comm|call|veh|zoom|map|pause|melee|seat\d|dgunr|dsecr|dmel|dgad|dattf|datt2?)$/;
+// 押している間だけ効くボタン（押したことが、そのまま入力になっている）
+const HELD = new Set(['sprint', 'vL', 'vR', 'vF', 'vB', 'pvdrag', 'dscroll']);
 const TEAMS = ['gold', 'red', 'blue'];
 const TEAMCOL = { gold: '#e8b830', red: '#e5483f', blue: '#3d8cf0' };
 
@@ -122,6 +128,10 @@ export class Match {
     this.net = o.net || null;
     if (this.net && this.net.role === 'host') this.netInitHost();
     if (this.net && this.net.role === 'guest') this.netInitGuest(o);
+    // 押した 1 回を「した・少しの間覚えた・できない合図」のどれかにする（press.js。大規模戦）。通信の参加側は、動きを主が決めるので今までどおり 1 回送るだけ
+    this.press = this.S.war && !(this.net && this.net.role === 'guest') ? new PressMemo({ cue: (b, q) => this._nope(b, q.el) }) : null;
+    this._pd = new Map(); // 押している間のボタン → 何かが起きたか（_edge）
+    this.presses = 0; if (this.hud) this.hud.cues = { nope: 0, nudge: 0 }; // 受け取った押し・出した合図（この試合で。fps の表示に出す。main.js _touchDiag）
     // 音: 壁ごしはこもる（視線が通らない）、屋内と屋外で残響、環境音とBGM
     // 音のこもり（間に壁があるか）: 同じ所（1m のマス）からの音は 0.2 秒・カメラが 0.5m 動くまで、調べた答えを使い回す
     //  （11-27 20:22 ボタンの反応: 大人数の足音・装備の音ごとに線を引いていた）
@@ -187,7 +197,8 @@ export class Match {
     this._edges(inp);
     // エンジンを進める（1/60秒ずつ。遅れたら最大4回）
     this.acc += Math.min(dt, 0.1);
-    const step0 = this.S.dt;
+    const step0 = this.S.dt, M = this.press;
+    if (M && fo.input === false) M.clear(); // メニュー・地図を開いた: 覚えている操作を捨てる
     let n = 0;
     const ev = [];
     const hostNet = this.net && this.net.role === 'host';
@@ -198,7 +209,8 @@ export class Match {
     if (inp.fire && this.acc < step0 && !(inp.hold && (inp.hold.has('fire') || inp.hold.has('fireL'))) && !(this.app.input.mouseBtn && this.app.input.mouseBtn.l)) this._fireCarry = true;
     while (this.acc >= step0 && n < 4) {
       const cmd = this._command(inp);
-      if (waiting) { this.acc -= step0; n++; continue; }
+      if (waiting) { if (M) M.clear(); this.acc -= step0; n++; continue; }
+      if (M) M.before(cmd, this.p, this.S, this._scene());
       const inputs = { [this.p.id]: cmd, ...(this.droneId != null ? { [this.droneId]: this._droneCmd(inp) } : {}) };
       if (hostNet) this.netInputs(inputs);
       this._savePrev();
@@ -208,6 +220,7 @@ export class Match {
         if (x.id===this.p.id && (x.e==='vehIn'||x.e==='vehOut'||x.e==='vehSeat')) this._rideReset();
         ev.push(x);
       }
+      if (M) M.after(this.p, this.S, e, this._scene());
       this.acc -= step0; n++;
       if (this.S.m && this.S.m.phase === 'end') break;
     }
@@ -424,32 +437,88 @@ export class Match {
     if (!other || gapToHull(other,p)>2.2 || Math.abs(other.y-p.y)>2.2) return v;
     return v && gapToHull(v,p)<gapToHull(other,p) ? v : other;
   }
+  // 押した操作を送る列へ積み、受け取られたかを見る（press.js）。b: 押したボタン（できない合図を出す所）・ok: まだ意味があるか（相手がいるか）を返す関数
+  _act(b, act, ok) {
+    this._hit = true;
+    if (this.press) {
+      const w = already(this.p, act);
+      if (w === 'doing') this.hud.nudge(b, this._pel); // もうしている（リロード中のリロードなど）: 受け取ったことだけ分かるように、絵が小さく動く
+      if (w === 'doing' && act.a === 'switch') return; // その物へ持ち替えている途中: 始めからやり直さない（前は、続けて押すとしまう動作が始めに戻った）
+      if (w === 'idle') this._nope(b, this._pel);
+      else if (!w) this.press.add(b, act, this.p, { el: this._pel, ok });
+    }
+    this.acts.push(act);
+  }
+  // 出撃の画面の選び: もう選んでいる物をもう一度押した時も、受け取ったことが分かるように、札の絵が小さく動く
+  _chose(e, same) { this._hit = true; if (same) this.hud.nudge(e.b, e.el); }
+  // 引き金を新しく引いた
+  _pull(b, el) {
+    const p = this.p; if (!this.press || !p || !p.alive) return;
+    this._hit = true; this._plHoldFire = false; // 新しく引いた: 建てる物を置いた時の指とは別
+    if (this.place) { this._plFire = b; return; } // 建てる物を置く（_command → _placeGo）
+    if (p.ws.slot === 2 && p.ws.cook != null) return; // 投げ物のピンを抜いて握っている: もう 1 つの射撃のボタンに触れても、投げない
+    this.press.shoot(b, p, el);
+  }
+  // 「押したのは受け取ったが、今はできない」の合図: 押したボタンを一瞬暗くする（文字は出さない。hud.js）
+  _nope(b, el) { if (this.S.war) this.hud.nope(b, el); }
+  // 場面の目印（変わったら、覚えている操作を捨てる。press.js）
+  _scene() { return sceneOf(this.p, this.S, this.place); }
+  // 押すと変わる、画面と手元の状態の目印（押す前と後を比べて、何かが起きたかを見る）
+  _uiNow() {
+    const i = this.app.input, q = this.place, r = i.radial;
+    return [this.adsOn, this._adsBr, this.stance, this._stPend, this.leanSide, this.breathOn, this.boardOn, this.vehFP, this.psgFP, this.cmdrTh, this.nvgOn, this.team, this.droneId, this.camView, this.done,
+      this.dsel, this.dcls, this.dlo, this.dloTab, this.dattF, this._boardId, this._guT, this.acts.length, q ? q.k + q.rel : '', r ? r.btn : '', i.enabled].join('|');
+  }
+  // ボタンの出来事 → 状態と命令
   _edges(inp) {
-    const st = this.app.settings, p = this.p;
-    // ダッシュを入れ直した（押し直した・スティックを押し込み直した）: リロードの最中ならやめて走る（11-12。エンジンが決める。weapon.js）
-    if (inp.sprPress && p && p.alive) this.acts.push({ a: 'sprint' });
-    for (const e of inp.edges) {
-      // キーボード: 大規模戦の G は投げ物。ほかのモードの 3・4・5 は前の「投げ物・装備」
-      const b = this.S.war ? (e.b === 'gear' ? 'nade' : e.b) : (e.b === 'heal' || e.b === 'gad' ? 'gear' : e.b), k = e.k;
-      if (this._rideBlock?.has(b)) {
-        if (k !== 'down') continue;
-        this._rideBlock.delete(b);
-      }
+    const p = this.p;
+    // ダッシュを入れ直した（押し直した・スティックを押し込み直した）: リロードの最中ならやめて走る（11-12。エンジンが決める。weapon.js）。
+    //  しゃがみ・伏せなら、走れる時に立つ（0.1.158。_command）
+    if (inp.sprPress && p && p.alive) { this.acts.push({ a: 'sprint' }); this._rise = true; }
+    for (const e of inp.edges) Match.prototype._edge.call(this, e); // （this に項目だけを持たせて、ここを単独で呼ぶ試験がある: tests/touch-return.mjs）
+  }
+  // 1 つの出来事。押した 1 回に何も起きなかったら、受け取った合図を出す（0.1.158。前は、条件に合わない押し方・場面では黙って捨てていた）
+  _edge(e) {
+    const st = this.app.settings, p = this.p, k = e.k;
+    // キーボード: 大規模戦の G は投げ物。ほかのモードの 3・4・5 は前の「投げ物・装備」
+    const b = this.S.war ? (e.b === 'gear' ? 'nade' : e.b) : (e.b === 'heal' || e.b === 'gad' ? 'gear' : e.b);
+    if (this._rideBlock?.has(b)) {
+      if (k !== 'down') return;
+      this._rideBlock.delete(b);
+    }
+    const s0 = this.press ? this._uiNow() : ''; this._hit = false; this._pel = e.el || null;
+    Match.prototype._doEdge.call(this, e, b, k, st, p);
+    this._pel = null;
+    if (!this.press || b === 'radial') return;
+    const D = this._pd, hit = this._hit || this._uiNow() !== s0;
+    if (k === 'down') { this.presses++; D.set(b, hit || HELD.has(b)); if (!D.get(b) && !AT_UP.test(b)) { this._nope(b, e.el); D.set(b, true); } }
+    else if (hit) D.set(b, true);
+    if (k !== 'down' && k !== 'long') { if (D.get(b) === false) this._nope(b, e.el); D.delete(b); }
+  }
+  _doEdge(e, b, k, st, p) {
+    const act = (...q) => Match.prototype._act.call(this, ...q);
       switch (b) {
+        case 'fire': case 'fireL': if (k === 'down') this._pull(b, e.el); break;
         case 'ads': {
           // C4 を持っている: 構えのボタン（右クリック）で起爆。構えにはしない
           if (p && p.ws && p.ws.slot === 2 && GEAR[p.ws.gear] && GEAR[p.ws.gear].kind === 'c4') { if (k === 'down') this.acts.push({ a: 'c4det' }); this.adsOn = false; break; }
+          // 近接武器を構えている: 構えられない（合図だけ）
+          if (this.S.war && p && p.ws && p.ws.slot === MELEE_SLOT && p.ws.st !== 'holster') break;
           const mode = st.adsMode || 'tap';
           if (e.mouse) { this.adsOn = k === 'down'; break; }
+          // 短く押した（押してすぐ、ボタンの外へ払って離したのも含む。0.1.158: 前は外へ出ると、構えをやめる操作が消えた）
+          const quick = k === 'tap' || (k === 'up' && e.slid && e.dur < 360);
+          // 乗り物の銃・砲の席には息止めがない: 押した瞬間に切り替える（0.1.158。前は 0.36 秒より長く押すと、息止めの分だけになって何も起きなかった）
+          const seat = this.S.war && p && p.veh ? seatView(this.S, p) : null, breath = !(seat === 'gun' || seat === 'tgun' || seat === 'cmdr');
           // ADS 長押しで息止め（11-26 の要望・大規模戦）: 押したままにすると息を止め、離すと戻る。構えは切替のまま残す。
           //  切替: 構えている時に押すと、離した時（短押し）に構えをやめる（長押しなら息止めだけ）
           //  息止めの仕方（11-27 14:11）: 長押し＝押している間だけ止める・切替＝長押しで止め、もう一度長押しで戻す（離しても止めたまま）
-          if (this.S && this.S.war && st.adsBreath !== false) {
+          if (this.S && this.S.war && st.adsBreath !== false && breath) {
             const tgl = st.adsBreathMode === 'toggle';
             if (k === 'long') { this._adsBr = tgl ? !this._adsBr : true; this._adsBrT = this.time; break; }
             if (k !== 'down' && !tgl) this._adsBr = false;
             if (k === 'longup' && tgl) break;
-            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (k === 'tap' && !this._adsPress) this.adsOn = false; break; }
+            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (quick && !this._adsPress) this.adsOn = false; break; }
             if (mode === 'hold') { this.adsOn = k === 'down'; break; }
           }
           if (mode === 'hold') { if (k === 'down') this.adsOn = true; else if (k !== 'long') this.adsOn = false; }
@@ -459,7 +528,7 @@ export class Match {
           else {
             // 「両方」の押下前の状態。効果音の _adsWas は毎フレーム更新されるので共用しない。
             if (k === 'down') { this._adsBeforePress = this.adsOn; this.adsOn = true; }
-            else if (k === 'tap') this.adsOn = !this._adsBeforePress;
+            else if (quick) this.adsOn = !this._adsBeforePress;
             else if (k === 'cancel') this.adsOn = !!this._adsBeforePress;
             else if (k === 'up' || k === 'longup') this.adsOn = false;
           }
@@ -473,13 +542,13 @@ export class Match {
         //  this._rl: 前の押し方 { pid, slot, own この押し方で始めた, t 押した時刻 ms, gt 試合の時刻, q 押した時のステップ }。OS に指を取られた・走ってやめた時は捨てる
         case 'reload': {
           if (k === 'down') {
-            if (e.multi) break; // もう 1 本の指で同じボタンを触った: 2 回押しと数えない
+            if (e.multi) { this._hit = true; break; } // もう 1 本の指で同じボタンを触った: 2 回押しと数えない（1 本目の指の操作が続いている）
             if (this.place) { this._placeRot(); this._rl = null; break; } // 建築の回転だけ。押している間に建築が終わっても、リロードへは渡さない
             // 2 回目: 1 回目を押してから、またはリロードが始まってから 0.4 秒以内（こまが遅い端末で、1 回目がリロードになるまでに窓が過ぎないように）。
             //  2 回とも同じこまに届いた時は、押した時刻だけで決める
             const win = st.rlDbl ?? 0.4, r = this._rl, t = e.t ?? performance.now(), soon = !!r && r.t != null && t - r.t < win * 1000;
             const dbl = !!r && r.own && (p.ws.st === 'reload' && p.ws.rk === 'tac' ? soon || this.time - r.gt < win || p.ws.rd - p.ws.t < win + 0.25 : soon && r.q === this.S.t);
-            this.acts.push({ a: 'reload', fast: dbl });
+            act(b, { a: 'reload', fast: dbl });
             this._rl = dbl ? null : { pid: e.pid, slot: p.ws.slot, own: p.ws.st === 'ready' || p.ws.st === 'pump' || p.ws.st === 'consol', t, gt: this.time, q: this.S.t };
           } else if (k === 'long' || (k === 'longup' && e.key)) {
             const r = this._rl;
@@ -492,22 +561,26 @@ export class Match {
         //  立ち → 押した時にしゃがむ（長押しでそのまま伏せ）。伏せ → 押した時にしゃがむ（長押しでそのまま立つ）。どちらも同じ向きへ動くだけ。
         //  しゃがみ → 押した時は動かさず、離した（短い）ら立つ・長押しで伏せ（前は押した時に立ち上がりかけてから伏せていた）
         case 'crouch':
+          this._rise = false; // しゃがむのを押した: 走り続けていても、しゃがむ方が先（もう一度ダッシュを入れると立つ）
           if (e.key) { if (k === 'down') this.stance = this.stance === 1 ? 0 : 1; break; }
           if (k === 'down') { this._stWas = this.stance; this._stPend = this.stance === 1; if (!this._stPend) this.stance = 1; }
           else if (k === 'long') { this._stPend = false; this.stance = this._stWas === 2 ? 0 : 2; }
           else if (k === 'tap' || k === 'up') { if (this._stPend && this.stance === 1) this.stance = 0; this._stPend = false; }
           else if (k === 'cancel') this._stPend = false;
           break;
-        case 'prone': if (k === 'down') this.stance = this.stance === 2 ? 0 : 2; break;
+        case 'prone': if (k === 'down') { this._rise = false; this.stance = this.stance === 2 ? 0 : 2; } break;
         // 乗り越え・跳ぶ
         // ダウン中にあきらめる（大規模戦）: 2.5 秒以内にもう一度押すと、倒れたことにして出撃の画面へ
         case 'giveup': if (k === 'down' && this.S.war && p.alive && p.down) { if (this.time - (this._guT ?? -99) < 2.5) { this.acts.push({ a: 'warRedeploy' }); this._guT = -99; } else this._guT = this.time; this.au.ui('tap'); } break;
         // 跳ぶ: しゃがみ・伏せの間は、まず立つ（11-20 の要望。跳ばない）
         // 設定で「分ける」にすると乗り越えだけ（11-26）
-        case 'vault': if (k === 'down') { if (this.stance > 0) { this.stance = 0; break; } this.acts.push(this.S && this.S.war ? (st.jumpBtn ? { a: 'vault', over: 1 } : { a: 'vault', jump: 1 }) : { a: 'vault' }); } break;
-        case 'jump': if (k === 'down' && this.S && this.S.war) { if (this.stance > 0) { this.stance = 0; break; } this.acts.push({ a: 'jump' }); } break;
+        case 'vault': if (k === 'down') { if (this.stance > 0) { this.stance = 0; break; } act(b, this.S && this.S.war ? (st.jumpBtn ? { a: 'vault', over: 1 } : { a: 'vault', jump: 1 }) : { a: 'vault' }); } break;
+        case 'jump': if (k === 'down' && this.S && this.S.war) { if (this.stance > 0) { this.stance = 0; break; } act(b, { a: 'jump' }); } break;
         // 息止め（11-19 13:31: 切り替えで）: 押すたびに入る・切れる。構えをやめる・息が切れると切れる（_command）
-        case 'breath': if (k === 'down' && (st.breathMode || 'toggle') === 'toggle') { this.breathOn = !this.breathOn; this._brT = this.time; } break;
+        case 'breath':
+          if (k !== 'down' || (!this.breathOn && (!this.adsOn || p.ws.gasp > 0 || (p.ws.br ?? 1) <= 0.2))) break; // 構えていない・息が切れている: 止められない（合図だけ）
+          if ((st.breathMode || 'toggle') === 'toggle') { this.breathOn = !this.breathOn; this._brT = this.time; } else this._hit = true;
+          break;
         case 'leanL': case 'leanR': {
           const s = b === 'leanL' ? -1 : 1;
           if ((st.leanMode || 'toggle') === 'hold' || e.key) { if (k === 'down') this.leanSide = s; else if (k !== 'long' && this.leanSide === s) this.leanSide = 0; }
@@ -518,9 +591,9 @@ export class Match {
         case 'peekx': if (k === 'tap' || k === 'down') this._peekQuit(); break;
         // 落ちた弾倉を拾う（大規模戦。近くにある間だけボタンが出る。キーボードは V）
         // 11-27: 倒れた味方の近くでは「引きずる」、引きずっている間は「離す」
-        case 'pick': if (k === 'down') this._ctxUse(); break;
+        case 'pick': if (k === 'down') this._ctxUse(b); break;
         case 'use':
-          if (this.S.war) { if (k === 'down') this._ctxUse(); break; }
+          if (this.S.war) { if (k === 'down') this._ctxUse(b); break; }
           if (p.peek) { if (k === 'tap' || (k === 'down' && e.key)) this._peekQuit(); break; }
           if (k === 'tap' || (k === 'down' && e.key)) { if (!e.key || k === 'down') this._useDefault(); }
           else if (k === 'long') this._useMenu(e);
@@ -535,54 +608,62 @@ export class Match {
         case 'nade': if (k === 'tap') this._slotUse('nade'); else if (k === 'long' && !(this.app.input.radial)) this._slotMenu('nade', e.pid, e.x, e.y); break;
         case 'gad': if (k === 'tap') this._slotUse('gad'); else if (k === 'long' && !(this.app.input.radial)) this._slotMenu('gad', e.pid, e.x, e.y); break;
         // 包帯: 近くに倒れた味方がいれば起こす。いなければ自分に巻く
-        case 'heal': if (k === 'tap') { const g = p.inv.gear.find(x => x.id === 'bandage'); if (g && g.n > 0) { const rt = this.S.war ? this._reviveTgt() : null; this.acts.push(rt ? { a: 'op', k: 'person', id: rt.id, op: 'revive' } : { a: 'gear', id: 'bandage' }); } } break;
+        //  押した瞬間に始める（0.1.158。前は短く押して離した時だけで、0.36 秒より長く押す・押したまま指がずれると、何も起きなかった）
+        case 'heal': {
+          if (k === 'down') this._healDn = true;
+          else if (k !== 'tap' || this._healDn) { if (k !== 'long') this._healDn = false; break; }
+          const g = p.inv.gear.find(x => x.id === 'bandage'); if (!g || g.n <= 0) break;
+          const rt = this.S.war ? this._reviveTgt() : null;
+          if (rt) act(b, { a: 'op', k: 'person', id: rt.id, op: 'revive' }, () => { const q = this._reviveTgt(); return !!q && q.id === rt.id; });
+          else act(b, { a: 'gear', id: 'bandage' });
+          break;
+        }
         case 'gear':
           // 手に持った物（投げ物・RPG など）を持っていれば銃に戻す。選んだのが RPG（@long）なら構える
           if (k === 'tap') { if (p.ws.slot === 2 || p.ws.slot === 3) this.acts.push({ a: 'switch', slot: p.ws.prev >= 0 && p.ws.prev < 2 ? p.ws.prev : 0 }); else if (this.gearSel === '@long') this.acts.push({ a: 'long' }); else if (this.gearSel) this.acts.push({ a: 'gear', id: this.gearSel }); }
           else if (k === 'long' && !this.app.input.radial) this._gearMenu(e);
           break;
-        case 'wpn1': if (k === 'down' || (k === 'tap' && e.wheel)) this.acts.push({ a: 'switch', slot: 0 }); break;
-        case 'wpn2': if (k === 'down' || (k === 'tap' && e.wheel)) this.acts.push({ a: 'switch', slot: 1 }); break;
+        case 'wpn1': if (k === 'down' || (k === 'tap' && e.wheel)) act(b, { a: 'switch', slot: 0 }); break;
+        case 'wpn2': if (k === 'down' || (k === 'tap' && e.wheel)) act(b, { a: 'switch', slot: 1 }); break;
         // 倍率を切り替えるか（構えている間）は手元で決めて送る（オンラインでホストの構えの具合とずれないように）
         // 射撃モード（フル・バースト・単発）。倍率は別のボタン（11-19 14:03）
         // 戦車の砲手: 弾の切り替え（徹甲 → 榴弾 → 同軸の機関銃）
-        case 'fmode': if (k === 'down') { if (this._tankGunner()) this.acts.push({ a: 'vehAmmo' }); else this.acts.push({ a: 'mode', zoom: false }); } break;
+        case 'fmode': if (k === 'down') { if (this._tankGunner()) act(b, { a: 'vehAmmo' }); else act(b, { a: 'mode', zoom: false }); } break;
         case 'zoom': {
           const wi = p?.ws && p.ws.slot !== 2 && curWeapon(p);
           if (wi && auxIndex(wi.att) >= 0) {
-            if (k === 'tap') this.acts.push({ a: 'zoom' });
-            if (k === 'long' || (k === 'longup' && e.key)) this.acts.push({ a: 'zoom', aux: true });
-          } else if (k === 'down') this.acts.push({ a: 'zoom' });
+            if (k === 'tap') act(b, { a: 'zoom' });
+            if (k === 'long' || (k === 'longup' && e.key)) act(b, { a: 'zoom', aux: true });
+          } else if (k === 'down') act(b, { a: 'zoom' });
           break;
         }
         // 敵に印をつける（大規模戦。PC は中ボタン）
-        case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) this.acts.push({ a: 'spot', lg: leadGen(this.S, p) }); break;
+        case 'spot': if (k === 'down' && this.S.war && p.alive && !p.down) act(b, { a: 'spot', lg: leadGen(this.S, p) }); break;
         // 指示・要請（土のう など）: ずらすか長押しで、その指で選ぶ（投げ物の円と同じ）。12-10 18:58「タップで全画面になるのなくていい」:
         //  前はタップで画面のまん中に大きな円が開いた。今はタップでは開かず、使い方を下に短く出す
-        case 'comm': if (!this.S.war || !p.alive) break; if (k === 'tap') this._radialTip(); else if (k === 'long' && !this.app.input.radial) this._commMenu({ pid: e.pid, x: e.x, y: e.y }); break;
+        case 'comm': if (!this.S.war || !p.alive) break; if (k === 'tap') this._radialTip(b); else if (k === 'long' && !this.app.input.radial) this._commMenu({ pid: e.pid, x: e.x, y: e.y }); break;
         case 'rally': if (k === 'down' && this.S.war && p.alive && !p.down) { this.acts.push({ a: 'rally', lg: leadGen(this.S, p) }); this.au.ui('tap'); } break;
-        case 'call': if (this.S.war && p.alive && !p.down && this._callBtn()) { if (k === 'tap') this._radialTip(); else if (k === 'long' && !this.app.input.radial) this._callMenu({ pid: e.pid, x: e.x, y: e.y }); } break;
+        case 'call': if (this.S.war && p.alive && !p.down && this._callBtn()) { if (k === 'tap') this._radialTip(b); else if (k === 'long' && !this.app.input.radial) this._callMenu({ pid: e.pid, x: e.x, y: e.y }); } break;
         // 乗り物（12-04）: 乗る・降りる・席を替える
         case 'veh': {
           if (!this.S.war || !p.alive || p.down) break;
           if (p.veh || e.key) {
-            if (k === 'down') this.acts.push({a:p.veh ? 'vehOut' : 'vehIn'});
+            if (k === 'down') act(b, {a:p.veh ? 'vehOut' : 'vehIn'});
             break;
           }
-          const car = this._boardCar();
-          if (k === 'down') this._ridePress = car?.id;
-          else if (car && this._ridePress === car.id) {
-            if (k === 'long') this._boardId = this._boardId === car.id ? null : car.id;
-            if (k === 'tap' && vehNear(this.S,p) === car) this.acts.push({a:'vehIn',id:car.id});
-            this._ridePress = null;
-          }
+          if (k === 'down') { this._ridePress = this._boardCar()?.id; break; }
+          // 押した時の車で決める（0.1.158。前は離した時にいちばん近い車を選び直し、押している間に近い車が替わると何も起きなかった）
+          const car = this._ridePress != null ? vehById(this.S, this._ridePress) : null; this._ridePress = null;
+          if (!car) break;
+          if (k === 'long') { if (this._boardCar() === car) this._boardId = this._boardId === car.id ? null : car.id; }
+          else if (k === 'tap' && vehNear({ veh: [car] }, p) === car) act(b, {a:'vehIn',id:car.id});
           break;
         }
         // 席の一覧の札: その席へ
         case 'seat0': case 'seat1': case 'seat2': case 'seat3': case 'seat4': case 'seat5': case 'seat6': case 'seat7': case 'seat8':
           if (k === 'tap' && !p.veh && this._seatPress?.empty && this._seatPress.seat === +b.slice(4)) {
             const {seat,v}=this._seatPress;
-            if (v===this._boardId && v===this._boardCar()?.id) this.acts.push({a:'vehIn',id:v,seat,direct:true});
+            if (v===this._boardId && v===this._boardCar()?.id) act(b, {a:'vehIn',id:v,seat,direct:true});
             this._seatPress=null;
           }
           if (k === 'long' && !this._seatPress?.empty && this._seatPress?.seat === +b.slice(4) && this._seatPress.pid === e.pid) {
@@ -600,39 +681,41 @@ export class Match {
                 this._seatPress = { pid: e.pid, v: v.id, other: v.seats[i], from: p.veh?.seat ?? -1, seat: i };
                 if (!p.veh) this.acts.push({ a:'callSeat', start:true, v:v.id, other:v.seats[i], seat:i });
               }
-            } else if (p.veh && i !== p.veh.seat) this.acts.push({ a: 'vehSeat', seat: i });
+            } else if (p.veh && i !== p.veh.seat) act(b, { a: 'vehSeat', seat: i });
           }
           break;
 
         // 視点: 車の外から ↔ 自分の目（運転・車の中の席）
         // 視点: 車の外から・自分の目の切り替え。戦車の車長は熱線の像の切り替え
         case 'view': if (k === 'down' && this.S.war && p.alive && p.veh) { if (seatView(this.S, p) === 'cmdr') this.cmdrTh = !this.cmdrTh; else if (this._isDriver(p)) this.vehFP = !this.vehFP; else this.psgFP = !this._fpOn(p); this.au.ui('tap'); } break;
-        case 'light': if (k === 'down') this.acts.push({ a: 'light' }); break;
+        case 'light': if (k === 'down') act(b, { a: 'light' }); break;
         case 'nvg': if (k === 'down' && p.armor.head === 'nvg') { this.nvgOn = !this.nvgOn; p.nvgOn = this.nvgOn; this.au.sfx('nvg', null, { vol: 0.5 }); } break;
         case 'map': if (k === 'tap' || (k === 'longup' && !e.key)) this.app.openTablet(); break;
         // 出撃の画面（大規模戦）
         //  予約をやめられた（選んだ場所が使えなくなった）あとに選び直した時は、自動で出撃の設定なら予約し直す
-        case 'dsel': if (k === 'down' && this.S.war && !p.alive) { const re = this._dpick && this.app.settings.autoDeploy; this.dsel = e.sub; this._dpick = null; if (p.deployAt || re) this.acts.push({ a: 'warDeploy', at: e.sub, ...this._warPick() }); } break;
-        case 'dcls': if (k === 'down' && this.S.war && !p.alive && canPick(p, e.sub)) { this.dcls = e.sub; this._warPickSave(); } break;
+        case 'dsel': if (k === 'down' && this.S.war && !p.alive) { const re = this._dpick && this.app.settings.autoDeploy; this._chose(e, this.dsel === e.sub && !this._dpick); this.dsel = e.sub; this._dpick = null; if (p.deployAt || re) this.acts.push({ a: 'warDeploy', at: e.sub, ...this._warPick() }); } break;
+        // 使える車がない・待ちの札: 選べない（合図だけ）
+        case 'dwait': if (k === 'down' && this.S.war && !p.alive) this.au.ui('deny'); break;
+        case 'dcls': if (k === 'down' && this.S.war && !p.alive && canPick(p, e.sub)) { this._chose(e, this.dcls === e.sub); this.dcls = e.sub; this._warPickSave(); } break;
         case 'dlo': if (k === 'down' && this.S.war) this.dlo = !this.dlo; break;
         case 'loadout': if (k === 'down' && this.S.war && this.S.m.mode === 'range' && p.alive) { this.acts.push({ a: 'warRedeploy' }); this.au.ui('tap'); } break;
         case 'dgun': case 'dsec': if (k === 'down' && this.S.war && !p.alive) { const W = this._warPrefs(); (b === 'dgun' ? W.guns : W.secs)[this.dcls] = e.sub; this._warPickSave(); } break;
         // 付属品（LOADOUT）: sub = 種類:物（例 grip:vert）。今の主の銃に付ける
-        case 'dlotab': if (k === 'down' && this.S.war && !p.alive) { this.dloTab = e.sub; this.dattF = null; this.au.ui('tap'); } break;
+        case 'dlotab': if (k === 'down' && this.S.war && !p.alive) { this._chose(e, this._loTab() === e.sub); this.dloTab = e.sub; this.dattF = null; this.au.ui('tap'); } break;
         // 銃の行（メイン・サブのいちばん上。12-03 21:09）: ◀ ▶ で銃を替える。行は指で送れるので離した時に決める
-        case 'dgunr': case 'dsecr': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(); (b === 'dgunr' ? W.guns : W.secs)[this.dcls || 'assault'] = e.sub; this.dattF = 'gun'; this._warPickSave(); this.au.ui('tap'); } break;
+        case 'dgunr': case 'dsecr': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(), G = b === 'dgunr' ? W.guns : W.secs, c = this.dcls || 'assault'; this._chose(e, G[c] === e.sub); G[c] = e.sub; this.dattF = 'gun'; this._warPickSave(); this.au.ui('tap'); } break;
         // 副の道具（LOADOUT の「道具」）
         //  一覧は指で上下に送れるので、離した時（ほとんど動かさずに）に決める
-        case 'dmel': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive && MELEE_W[e.sub]) { this._warPrefs().mel = e.sub; this.dattF = 'mel'; this._warPickSave(); this.au.ui('tap'); } break;
-        case 'dgad': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(); (W.gad || (W.gad = {}))[this.dcls || 'assault'] = e.sub; this.dattF = 'gad'; this._warPickSave(); this.au.ui('tap'); } break;
+        case 'dmel': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive && MELEE_W[e.sub]) { this._chose(e, this._warPrefs().mel === e.sub); this._warPrefs().mel = e.sub; this.dattF = 'mel'; this._warPickSave(); this.au.ui('tap'); } break;
+        case 'dgad': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(), D = W.gad || (W.gad = {}), c = this.dcls || 'assault'; this._chose(e, D[c] === e.sub); D[c] = e.sub; this.dattF = 'gad'; this._warPickSave(); this.au.ui('tap'); } break;
         // 付属品の行の名前をタップ: その行の説明を右の欄に出す（12-03「説明文が見切れる・枠の大きさがコロコロ変わる」）
         // 付属品の行は指で上下に送れるので、◀ ▶・名前は離した時（ほとんど動かさずに）に決める
-        case 'dattf': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { this.dattF = e.sub; this.au.ui('tap'); } break;
-        case 'datt': case 'datt2': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(), d = this._warDeployData(), [kk, v] = String(e.sub).split(':'), id = b === 'datt2' ? d.sec : d.gun; const A = W.att[id] || (W.att[id] = {}); A[kk] = v; this.dattF = kk; this._warPickSave(); this.au.ui('tap'); } break;
+        case 'dattf': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { this._chose(e, this.dattF === e.sub); this.dattF = e.sub; this.au.ui('tap'); } break;
+        case 'datt': case 'datt2': if (k === 'tap' && !(e.moved > 10) && this.S.war && !p.alive) { const W = this._warPrefs(), d = this._warDeployData(), [kk, v] = String(e.sub).split(':'), id = b === 'datt2' ? d.sec : d.gun; const A = W.att[id] || (W.att[id] = {}); this._chose(e, A[kk] === v); A[kk] = v; this.dattF = kk; this._warPickSave(); this.au.ui('tap'); } break;
         // 出撃の予約（待ちの間に押した）をもう一度押すとやめる（11-27 04:01）。自動で出撃の設定でも、やめたらこの死では予約し直さない
         case 'dgo': if (k === 'down' && this.S.war && !p.alive && !this.S.m.over && p.deployAt) { this.acts.push({ a: 'warDeploy', cancel: true }); this._adT = this.kiaT; this.au.ui('tap'); break; }
           if (k === 'down' && this.S.war && !p.alive && !this.S.m.over) { if (this.S.m.mode === 'conquest' && this.S.m.tickets[p.team] <= 0) break; if ((this._dpick && this.dsel == null && this._dpOpts) || unsafeAt(this.S, p, String(this.dsel))) { this.au.ui('deny'); break; } this.acts.push({ a: 'warDeploy', at: this.S.m.mode === 'conquest' || this.dsel === 'rally' || String(this.dsel).startsWith('sq:') ? (this.dsel || 'hq') : 'auto', ...this._warPick() }); this.au.ui('go'); } break;
-        case 'pause': if (this.place && e.key && k === 'down') { this._placeEnd(); break; } /* 建てる物の置き場所を決めている間の Esc はやめる */ if (k === 'tap' || (k === 'down' && e.key)) this.app.pauseGame(); break;
+        case 'pause': if (this.place && e.key && k === 'down') { this._placeEnd(); break; } /* 建てる物の置き場所を決めている間の Esc はやめる */ if (k === 'tap' || (k === 'longup' && !e.key) || (k === 'down' && e.key)) this.app.pauseGame(); break;
         case 'drone': if (k === 'down') this._droneToggle(); break;
         case 'zone': if (k === 'down') this._zoneNext(); break;
         case 'cams': if (k === 'down') this._camNext(); else if (k === 'long') this._camExit(); break;
@@ -643,11 +726,12 @@ export class Match {
           if (k === 'down') { this._melT = this.time; this._melHeld = false; }
           // 離した: 指を短く離すと入力からは 'tap' が来る（12-04 21:48「近接、単押しでも構えになる」: 前は 'up' だけ見ていて、短く押すと
           //  押した時刻が残ったまま 0.3 秒後に「長押し」として持ち替えていた）。取り消し（指を横取りされた）は何もしない
-          else if (k === 'tap' || k === 'up' || k === 'slid' || k === 'longup' || k === 'cancel') { if (this._melT != null && !this._melHeld && k !== 'cancel' && k !== 'longup') this.acts.push({ a: 'melee' }); this._melT = null; }
+          //  0.3 秒より長く押したのに、こまが遅くて押している間に決まらなかった（'longup' が先に届いた）: 離した時に構える
+          else if (k === 'tap' || k === 'up' || k === 'slid' || k === 'longup' || k === 'cancel') { if (this._melHeld) this._hit = true; else if (this._melT != null && k !== 'cancel') act(b, k === 'longup' ? { a: 'melee', hold: true } : { a: 'melee' }); this._melT = null; }
           break;
-        case 'radial': if (k === 'pick' && e.item && e.item.go) e.item.go(); break;
+        // 円から選んだ・選べない所（数が 0・何もない向き）で離した
+        case 'radial': if (k === 'pick' && e.item && e.item.go) e.item.go(); else if (k === 'none') this._nope(e.from); break;
       }
-    }
   }
   _shoutLine() {
     // 見ている相手で台詞を変える
@@ -678,7 +762,7 @@ export class Match {
     if (this.adsOn !== this._adsWas) { if (this._adsWas != null && this.S && this.S.war && p && p.alive && !p.down) this.au.sfx('act', null, { vol: 0.1, rate: this.adsOn ? 1.4 : 1.2 }); this._adsWas = this.adsOn; }
     if (inp.under && !inp.fire) this._underUntil = performance.now() + 250;
     // 近接のボタンを押し続けた: 近接武器を構える
-    if (this._melT != null && !this._melHeld && this.time - this._melT >= 0.3) { this._melHeld = true; this.acts.push({ a: 'melee', hold: true }); }
+    if (this._melT != null && !this._melHeld && this.time - this._melT >= 0.3) { this._melHeld = true; this._act('melee', { a: 'melee', hold: true }); }
     // 近接武器を構えている間は構えない（構えのボタンは何もしない）
     if (p && p.ws && p.ws.slot === MELEE_SLOT) this.adsOn = false;
     // C4 を持っている間は構えない（構えのボタンは起爆）
@@ -689,7 +773,8 @@ export class Match {
     const cmd = {
       mx, mz, yaw: this.yaw, pitch: this.pitch,
       // ローレディは人の操作からはなくした（0.1.13。撃てなくなるだけで使う理由がない）。AI は今までどおり使う（銃を下げて歩く・投降など）
-      fire: inp.fire && !this.app.input.radial, ads: this.adsOn, low: false, stance: this.stance, lean: this.leanSide, sprint: inp.sprint,
+      //  円を開いている指とは別の指で、撃てる（0.1.158。前は、投げ物・要請の円を開いている間、射撃の指が効かなかった）。タップで選ぶ方式の円の間だけ撃たない
+      fire: inp.fire && !(this.app.input.radial && this.app.input.radial.tapMode), ads: this.adsOn, low: false, stance: this.stance, lean: this.leanSide, sprint: inp.sprint,
       // 息止め: ボタン（構えている間だけ出る。切替か長押し）か、構えているときの Shift（押している間。走りにはならない）
       breath: brBtn || (this.adsOn && !!(this.app.input.keys && this.app.input.keys.has('ShiftLeft'))),
       act: this.acts.length ? this.acts.splice(0) : null, power: THROW_PW,
@@ -717,8 +802,13 @@ export class Match {
     if (p.peek) { if (cmd.fire || Math.hypot(cmd.mx, cmd.mz) > 0.3) this._peekQuit(); cmd.fire = false; cmd.ads = false; }
     // 建てる物の置き場所を決めている間: 撃つボタンで置く（撃たない）。置いた・選んだ時に押していた指は、離すまで撃たない
     if (this._plHoldFire) { if (!inp.fire) this._plHoldFire = false; cmd.fire = false; }
-    if (this.place) { if (cmd.fire) this._placeGo(); cmd.fire = false; cmd.ads = false; }
-    // しゃがみの状態を体に合わせる（伏せられないなど）
+    if (this.place) { if (cmd.fire) { this._placeGo(); if (this.place && this._plFire) this._nope(this._plFire); } this._plFire = null; cmd.fire = false; cmd.ads = false; }
+    // ダッシュを入れた（押し直した・スティックを押し込み直した）: しゃがみ・伏せをやめて立ち、そのまま走る（0.1.158。前は、立つボタンを別に押すまで走れなかった）。
+    //  立つのは走れる時だけ（sprintFree。構える・リーン・撃つ・リロード・包帯などの間は、そちらが先。終わった時にまだ入れていれば立つ）。天井が低い所では立たない。
+    //  立ち上がる速さ・走り出せる高さは engine の今までの決まりどおり（しゃがみから 0.2 秒・伏せから 1 秒）。途中でダッシュを離しても、立った後はふつうに歩く
+    if (!inp.sprint || !p.alive || p.down || p.veh) this._rise = false;
+    else if (this._rise && !(this.stance > 0)) this._rise = false;
+    else if (this._rise && sprintFree(this.S, p, cmd) && canRise(this.w, p)) { this.stance = cmd.stance = 0; this._rise = false; }
     return cmd;
   }
 
@@ -947,7 +1037,8 @@ export class Match {
   }
   // 円のボタンをタップした: 開き方を短く出す（はじめの 3 回だけ）
   // 要請・指示などのボタンを短くタップした時（12-11 11:46「タップした時の効果音と長押しでずらすのテキストいらない」）: 何も出さず鳴らさない
-  _radialTip() {}
+  //  押したのは受け取ったことが分かるように、ボタンの絵だけが小さく動く（0.1.158。文字・音・円は出さない）
+  _radialTip(b) { this._hit = true; if (this.S.war) this.hud.nudge(b, this._pel); }
   _commMenu(e) {
     const p = this.p; if (!this.S.war || !p.alive) return;
     const fol = this._follow && this._follow > this.time;
@@ -1006,14 +1097,14 @@ export class Match {
     const p = this.p; if (!p.alive) return;
     const held = p.ws.slot === 3 ? '@long' : p.ws.slot === 2 ? p.ws.gear : null;
     const isNade = (id) => id && id !== '@long' && GEAR[id] && GEAR[id].kind === 'nade';
-    if (held && (kind === 'nade') === isNade(held) && held !== 'bandage') { this.acts.push({ a: 'switch', slot: p.ws.prev >= 0 && p.ws.prev < 2 ? p.ws.prev : 0 }); return; }
+    if (held && (kind === 'nade') === isNade(held) && held !== 'bandage') { this._act(kind, { a: 'switch', slot: p.ws.prev >= 0 && p.ws.prev < 2 ? p.ws.prev : 0 }); return; }
     let id = kind === 'nade' ? this.nadeSel : this.gadSel;
     // C4 は残りが 0 でも、貼った物があれば持てる（起爆装置）
     const nOf = (q) => q === '@long' ? 1 : q === 'c4' && myC4(this.S, p).length ? 1 : ((p.inv.gear.find(x => x.id === q) || { n: 0 }).n);
     if (!id || nOf(id) <= 0) { for (const c of this._slotIds(kind)) { const it = this._slotItem(c); if (it && (it.n == null || nOf(it.id) > 0)) { id = it.id; break; } } }
     if (!id || nOf(id) <= 0) return;
     if (kind === 'nade') this.nadeSel = id; else this.gadSel = id;
-    if (id === '@long') this.acts.push({ a: 'long' }); else this.acts.push({ a: 'gear', id });
+    this._act(kind, id === '@long' ? { a: 'long' } : { a: 'gear', id });
   }
   // 選ぶ円（上・右・下・左の決まった場所。持っていない所は空き・数が 0 は薄く）。選ぶと持つ
   _slotMenu(kind, pid, x, y) {
@@ -1021,9 +1112,9 @@ export class Match {
     const items = this._slotIds(kind).map(c => {
       const it = this._slotItem(c); if (!it) return null;
       const det = it.id === 'c4' && it.n === 0 && myC4(this.S, p).length > 0;
-      return { label: it.lb, sub: it.n == null ? '' : det ? '起爆' : '×' + it.n, disabled: it.n === 0 && !det, go: () => {
+      return { label: it.lb, icon: it.id === '@long' ? p.inv.long : it.id, sub: it.n == null ? '' : det ? '起爆' : '×' + it.n, disabled: it.n === 0 && !det, go: () => {
         if (kind === 'nade') this.nadeSel = it.id; else this.gadSel = it.id;
-        if (it.id === '@long') { if (p.ws.slot !== 3) this.acts.push({ a: 'long' }); } else this.acts.push({ a: 'gear', id: it.id });
+        if (it.id === '@long') { if (p.ws.slot !== 3) this._act(kind, { a: 'long' }); else this._nope(kind); } else this._act(kind, { a: 'gear', id: it.id });
       } };
     });
     if (!items.some(Boolean)) return;
@@ -1062,7 +1153,7 @@ export class Match {
     if (magNear(S, p)) return { k: 'pick', act: { a: 'pickmag' } };
     return take || null;
   }
-  _ctxUse() { const c = this._ctxPick(); if (c) this.acts.push(c.act); }
+  _ctxUse(b) { const c = this._ctxPick(); if (c) this._act(b, c.act, () => { const q = this._ctxPick(); return !!q && q.act.a === c.act.a && q.act.id === c.act.id; }); }
   // テイクダウンできる相手が目の前にいるか（近接のボタンの絵と色を変える）。重くないよう 0.1 秒ごとに調べる
   _takeHint() {
     const S = this.S, p = this.p;
@@ -1210,7 +1301,7 @@ export class Match {
         case 'melee': { const a = S.byId[e.id], M = e.k && MELEE_W[e.k]; au.sfx('throw', e.id === me || !a ? null : [a.x, a.y + 1.3, a.z], { vol: e.id === me ? 0.75 : 0.55, rate: M ? (M.cut === 'heavy' ? 0.72 : M.cut === 'chop' ? 0.95 : M.cut === 'slash' ? 1.12 : 1.35) : 1.3 }); break; }
         // C4: 起爆の音・切り替えの音
         // 投げるは射撃のボタン・起爆は構えのボタン（11-26）。貼っていない時の起爆は音だけ（文字は出さない。11-27 04:13: いらない文字を消す）
-        case 'c4': if (e.id === me) { if (e.k === 'gone' && e.why === 'base') { hud.feed('敵の本陣の近くには置けない', 'warn'); au.ui('deny'); } else if (e.k === 'det') au.sfx('beep', null, { vol: 0.8, rate: 1.4 }); else if (e.k === 'none') au.sfx('dry', null, { vol: 0.5 }); } break;
+        case 'c4': if (e.id === me) { if (e.k === 'gone' && e.why === 'base') { hud.feed('敵の本陣の近くには置けない', 'warn'); au.ui('deny'); } else if (e.k === 'det') au.sfx('beep', null, { vol: 0.8, rate: 1.4 }); else if (e.k === 'none') { au.sfx('dry', null, { vol: 0.5 }); this._nope('ads'); } } break;
         case 'mine': if (e.k === 'place') { if (S.byId[e.by]) this.av.minePose.set(S.byId[e.by], {kind:e.kind, t:S.t}); if (e.x != null) this._waterFx(e.x, e.y ?? 0, e.z, 0.3, true); if (e.by === me) au.sfx('cuffs', null, { vol: 0.5, rate: 0.8 }); } break;
         case 'stick': { au.sfx('nadeBounce', [e.x, e.y, e.z], { vol: 0.6, rate: 0.7 }); break; }
         // 大ハンマー: 振る音・当たった音と粉（壁は面の色の欠片）
@@ -1504,7 +1595,7 @@ export class Match {
           // 工兵で初めて出た時: RPG-7 の出し方（1回だけ）
         } break;
         case 'end': hud.showBanner(e.res === 'fail' ? '作戦失敗' : e.res === 'abort' ? '撤収' : '作戦完了', 0, e.res === 'fail' ? 'bad' : 'ok'); au.ui(e.res === 'fail' ? 'lose' : 'win'); break;
-        case 'spot': if (e.by === me) { if (e.id < 0) au.ui('back'); else au.ui('spot'); } break;
+        case 'spot': if (e.by === me) { if (e.id < 0) { au.ui('back'); this._nope('spot'); } else au.ui('spot'); } break;
         // 撃つと見つかる: 敵が消音器なしで撃つと 2.5 秒ミニマップに出る。フラッシュハイダー・マズルブレーキ
         //  （炎が小さい）でなければ、60m までは頭の上にも。消音器は 25m より近い時だけミニマップに
         case 'shot': if (S.war && e.id !== me) { const a = S.byId[e.id]; if (a && a.team !== p.team) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (!e.supp || d < 25) { const R = this._reveal || (this._reveal = new Map()); R.set(a.id, { until: this.time + 2.5, world: !e.supp && (e.fl ?? 1) > 0.2 && d < 60 }); } } } break;
@@ -1574,7 +1665,7 @@ export class Match {
         case 'rally': {
           if (!S.war) break;
           const mine = e.team === p.team && e.sq === p.squad;
-          if (e.k === 'no' && e.by === me) { au.ui('back'); if (e.why === 'base') hud.feed('敵の本陣の近くには置けない', 'warn'); else (S.war ? () => {} : hud.feed.bind(hud))(e.why === 'pts' ? `分隊ポイントが足りない（${RALLY.cost} 要る）` : e.why === 'cool' ? 'ビーコンはまだ置けない（壊されたばかり）' : e.why === 'ground' ? '地面に立って置く' : 'ビーコンは分隊長だけ', 'warn'); }
+          if (e.k === 'no' && e.by === me) { au.ui('back'); this._nope('rally'); if (e.why === 'base') hud.feed('敵の本陣の近くには置けない', 'warn'); else (S.war ? () => {} : hud.feed.bind(hud))(e.why === 'pts' ? `分隊ポイントが足りない（${RALLY.cost} 要る）` : e.why === 'cool' ? 'ビーコンはまだ置けない（壊されたばかり）' : e.why === 'ground' ? '地面に立って置く' : 'ビーコンは分隊長だけ', 'warn'); }
           else if (e.k === 'place') {  au.sfx('pump', [e.x, e.y + 0.3, e.z], { vol: 0.6, rate: 1.4 }); }
           else if (e.k === 'gone') { if (mine) hud.feed('ビーコンが壊された', 'warn'); fx.debris(e.x, e.y + 0.35, e.z, [0.29, 0.32, 0.21]); au.sfx('impMetal', [e.x, e.y + 0.3, e.z], { vol: 1 }); }
           break;
@@ -3023,7 +3114,9 @@ export class Match {
   _warDeployData() {
     const S = this.S, p = this.p, m = S.m, MD = WAR_MODES[m.mode] || WAR_MODES.conquest;
     const r = m.respawn.find(q => q.id === p.id);
-    const left = r ? Math.max(0, (r.at - S.t) * S.dt) : 0;
+    // 時間が来ても、置き場が空くのを待つ間・安全な所を探す間は、engine が 0.1 秒ごとに試し直す。その 0.1 秒は「残り」に数えない
+    //  （0.1.158。数えると、残りの秒が出たり消えたりして、出撃のボタンの文字が点滅した）
+    const left0 = r ? Math.max(0, (r.at - S.t) * S.dt) : 0, left = left0 <= 0.1001 ? 0 : left0;
     const opts = [];
     if (m.mode === 'conquest') {
       opts.push({ id: 'hq', label: 'HQ', x: m.hq[p.team][0], z: m.hq[p.team][1], hq: true });
@@ -3094,7 +3187,7 @@ export class Match {
       cls, classes: CLASS_LIST.map(id => ({ id, en: CLASSES[id].en, short: CLASSES[id].short, name: CLASSES[id].name, hp: CLASSES[id].hp, desc: CLASSES[id].desc, tools: CLASSES[id].tools.join('・'), long: toolTxt(CLASSES[id], id), ok: canPick(p, id) })),
       lo: !!this.dlo, loTab: this._loTab(), attF: this.dattF || null, guns, secs, gun, sec, gunRow: gunRow(guns.map(g => g.id), gun, 'dgunr'), secRow: gunRow(secs.map(g => g.id), sec, 'dsecr'), att: this._attRows(gun, W.att[gun] || {}), stats: this.dlo && this._loTab() === 'pri' ? this._gunStats(gun, W.att[gun] || {}) : this.dlo && this._loTab() === 'sec' ? this._gunStats(sec, W.att[sec] || {}, true) : null, att2: this._attRows(sec, W.att[sec] || {}, true), gad: this._gadRow(cls, (W.gad || {})[cls]), mel: this._melRow(W.mel), gunName: WEAPONS[gun].name, secName: WEAPONS[sec].name, gear: C.gear.filter(([id]) => isThrow(id)).map(([id, n]) => `${GN[id] || id}×${n}`).join('・'),
       left, queued: !!p.deployAt, canGo: !(m.mode === 'conquest' && m.tickets[p.team] <= 0) && !(this._dpick && this.dsel == null) && !ng,
-      msg: this._dpick && this.dsel == null ? this._dpickMsg() : ng ? NO_SAFE : p.deployAt && left > 0 ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('gar:') ? `${(opts.find(o => o.id === this.dsel) || {}).label || '乗り物'} に乗って` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
+      msg: this._dpick && this.dsel == null ? this._dpickMsg() : ng ? NO_SAFE : p.deployAt ? 'もう一度押すとやめる' : m.mode === 'range' ? '射台から' : m.mode === 'conquest' && m.tickets[p.team] <= 0 ? 'NO TICKETS' : this.dsel === 'rally' ? 'ビーコンから' : String(this.dsel).startsWith('sq:') ? `${(S.byId[+String(this.dsel).slice(3)] || {}).name || '仲間'} のそばから` : String(this.dsel).startsWith('gar:') ? `${(opts.find(o => o.id === this.dsel) || {}).label || '乗り物'} に乗って` : String(this.dsel).startsWith('veh:') ? `${(VEH[(vehById(S, +String(this.dsel).slice(4)) || {}).type] || {}).name || '乗り物'} に乗って` : m.mode === 'conquest' ? (this.dsel === 'hq' ? 'HQ から' : `拠点 ${this.dsel} から`) : '自陣の側から',
     };
   }
   _visCache(a) {
@@ -3150,7 +3243,7 @@ export class Match {
       const p = this.p, my = p.team;
       const oob = p.alive && (p.oob || 0) > 0 ? `${foeBase(S, my, p.x, p.z) ? '敵の本陣' : '範囲の外'} ${Math.max(0, OUT_LIMIT - Math.floor(p.oob))}` : '';
       const goal = m.sqGoal && m.sqGoal[my + ':' + p.squad];
-      const fl = [...m.flags].sort((a, b) => a.id < b.id ? -1 : 1).map(f => `<i class="fl${f.owner < 0 ? '' : f.owner === my ? ' o0' : ' o1'}${f.contested || (f.owner >= 0 && Math.abs(f.prog) < 0.999) ? ' ct' : ''}${f.id === goal ? ' goal' : ''}">${f.id}</i>`).join('');
+      const fl = [...m.flags].sort((a, b) => a.id < b.id ? -1 : 1).map(f => `<i class="fl${f.owner < 0 ? '' : f.owner === my ? ' o0' : ' o1'}${f.contested || (f.owner >= 0 && Math.abs(f.prog) < 0.999) ? ' ct' : ''}${f.id === goal ? ' goal' : ''}" style="--dx:${capDx(f.id)}em">${f.id}</i>`).join('');
       const v = m.mode === 'conquest' ? m.tickets : m.score;
       const t0 = Math.ceil(v[my]), t1 = Math.ceil(v[1 - my]);
       const left = m.timeLimit ? Math.max(0, m.timeLimit - (S.t - m.startT) * S.dt) : 0;

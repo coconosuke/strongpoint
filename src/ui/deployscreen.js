@@ -27,6 +27,38 @@ const VEH_ICON = {
 export const clsIcon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${CLS_ICON[id] || ''}</svg>`;
 
 
+// 中身だけ差し替える（0.1.158）: 今ある部品を作り直さずに、文字・色分け（class）・場所だけを新しい形に合わせる。
+//  前は、待ちの秒や印が変わるたびに、欄の中の部品を全部作り直していた。押している札が消えて押したことが届かず（80 回に 10 回）、
+//  ボタンは秒が変わるたびに別の物になって、ちらついた。押せる部品（data-btn・data-sub）は、同じ物どうしを合わせる
+const pkey = (n) => n.nodeType === 1 && n.dataset && (n.dataset.btn || n.dataset.no) ? (n.dataset.no ? 'dsel' : n.dataset.btn) + '|' + (n.dataset.sub || '') : null;
+const RUN = ['down']; // 押している間の印は、差し替えても残す
+function patchNode(o, n) {
+  if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+  for (const a of [...n.attributes]) {
+    let v = a.value;
+    if (a.name === 'class') { const keep = RUN.filter(c => o.classList.contains(c)); if (keep.length) v += ' ' + keep.join(' '); }
+    if (o.getAttribute(a.name) !== v) o.setAttribute(a.name, v);
+  }
+  for (const a of [...o.attributes]) if (a.name !== 'style' && !n.hasAttribute(a.name)) { if (a.name === 'class') { const keep = RUN.filter(c => o.classList.contains(c)); if (keep.length) { o.className = keep.join(' '); continue; } } o.removeAttribute(a.name); }
+  patchKids(o, n);
+}
+function patchKids(o, n) {
+  const by = new Map(); for (const c of o.childNodes) { const k = pkey(c); if (k && !by.has(k)) by.set(k, c); }
+  let at = o.firstChild;
+  for (const c of [...n.childNodes]) {
+    const k = pkey(c);
+    let q = k ? by.get(k) : at;
+    if (q && k) by.delete(k);
+    if (q && !k && (pkey(q) || q.nodeType !== c.nodeType || q.nodeName !== c.nodeName)) q = null;
+    if (q && k && q.nodeName !== c.nodeName) q = null;
+    if (!q) { o.insertBefore(c, at); continue; }
+    if (q === at) at = at.nextSibling; else o.insertBefore(q, at);
+    patchNode(q, c);
+  }
+  while (at) { const x = at.nextSibling; at.remove(); at = x; }
+}
+export function patchHTML(root, html) { const t = document.createElement(root.tagName); t.innerHTML = html; patchKids(root, t); }
+
 // 兵科の名前の字幅（字の大きさを 1 とした幅）を測って --w に入れる。CSS がボタンの幅（cqi）に合わせて、入らない時だけ字を小さくする（「…」で切らない。12-03）
 let _fitCtx = null;
 function fitLabels(list) {
@@ -88,14 +120,14 @@ export class DeployScreen {
     const k1 = d.title + '|' + d.mode + '|' + d.scoreKey + '|' + (d.board ? 1 : 0);
     if (C.top !== k1) {
       C.top = k1;
-      this.top.innerHTML = `<div class="dps-t"><b>${esc(d.title)}</b><span>${esc(d.mode)}</span></div><div class="dps-score">${d.scoreHtml}</div>${d.board ? '<div class="dps-sb" data-btn="board" role="button" aria-label="スコア表">スコア</div>' : ''}<div class="dps-menu" data-btn="pause" role="button" aria-label="メニュー"><i></i><i></i><i></i></div>`;
+      patchHTML(this.top, `<div class="dps-t"><b>${esc(d.title)}</b><span>${esc(d.mode)}</span></div><div class="dps-score">${d.scoreHtml}</div>${d.board ? '<div class="dps-sb" data-btn="board" role="button" aria-label="スコア表">スコア</div>' : ''}<div class="dps-menu" data-btn="pause" role="button" aria-label="メニュー"><i></i><i></i><i></i></div>`);
     }
     const k2 = d.squad.name + '|' + d.squad.list.map(m => m.name + m.cls + (m.lead ? 'L' : '') + m.st).join(',') + '|' + !!d.noSquad;
     if (C.sq !== k2) {
       C.sq = k2;
       this.sq.style.display = d.noSquad ? 'none' : '';
-      this.sq.innerHTML = `<div class="dps-h"><span>SQUAD</span><b>${esc(d.squad.name)}</b><em>${d.squad.list.filter(m => m.st !== 'dead').length}/${d.squad.list.length}</em></div>` +
-        d.squad.list.map(m => `<div class="dps-m ${m.st}${m.me ? ' me' : ''}"><i${m.lead ? ' class="dps-ld"' : ''}>${m.lead ? leadIcon : ''}${clsIcon(m.cls)}</i><span>${esc(m.name)}</span><small>${m.st === 'dead' ? 'KIA' : m.st === 'down' ? 'DOWN' : m.st === 'wait' ? 'READY' : ''}</small></div>`).join('');
+      patchHTML(this.sq, `<div class="dps-h"><span>SQUAD</span><b>${esc(d.squad.name)}</b><em>${d.squad.list.filter(m => m.st !== 'dead').length}/${d.squad.list.length}</em></div>` +
+        d.squad.list.map(m => `<div class="dps-m ${m.st}${m.me ? ' me' : ''}"><i${m.lead ? ' class="dps-ld"' : ''}>${m.lead ? leadIcon : ''}${clsIcon(m.cls)}</i><span>${esc(m.name)}</span><small>${m.st === 'dead' ? 'KIA' : m.st === 'down' ? 'DOWN' : m.st === 'wait' ? 'READY' : ''}</small></div>`).join(''));
     }
     const k3 = d.cls + '|' + d.lo + '|' + d.gun + '|' + d.sec + '|' + d.classes.map(c => c.ok ? 1 : 0).join('') + '|' + (d.att || []).map(r => r.sel).join(',') + '|' + (d.att2 || []).map(r => r.sel).join(',') + '|' + d.loTab + '|' + (d.gad ? d.gad.sel : '') + '|' + (d.mel ? d.mel.sel : '') + '|' + d.classes.map(c => c.long).join(',') + '|' + (d.attF || '');
     if (C.card !== k3) {
@@ -149,10 +181,11 @@ export class DeployScreen {
     const k4 = d.cls + '|' + d.classes.map(c => c.ok ? 1 : 0).join('') + '|' + d.lo + '|' + Math.ceil(d.left) + '|' + d.queued + '|' + d.canGo + '|' + (d.msg || '');
     if (C.bot !== k4) {
       C.bot = k4;
-      const go = d.left > 0 ? (d.queued ? `READY ${Math.ceil(d.left)}` : `DEPLOY ${Math.ceil(d.left)}`) : 'DEPLOY';
-      this.bot.innerHTML = `<div class="dps-lo${d.lo ? ' on' : ''}" data-btn="dlo" role="button">LOADOUT</div>
+      // 予約している間は、出るまで READY のまま（0.1.158。前は、置き場が空くのを待つ間に READY 1 と DEPLOY が 1 秒に 10 回入れ替わった）
+      const go = (d.queued ? 'READY' : 'DEPLOY') + (d.left > 0 ? ' ' + Math.ceil(d.left) : '');
+      patchHTML(this.bot, `<div class="dps-lo${d.lo ? ' on' : ''}" data-btn="dlo" role="button">LOADOUT</div>
         <div class="dps-cls">${d.classes.map(c => `<div class="dps-c${c.id === d.cls ? ' on' : ''}${c.ok ? '' : ' dis'}" data-btn="dcls" data-sub="${c.id}" role="button" aria-label="${esc(c.name)}">${clsIcon(c.id)}<span>${esc(c.short)}</span></div>`).join('')}</div>
-        <div class="dps-go${d.canGo ? '' : ' dis'}${d.queued ? ' queued' : ''}" data-btn="dgo" role="button"><b>${go}</b>${d.msg ? `<small>${esc(d.msg)}</small>` : ''}</div>`;
+        <div class="dps-go${d.canGo ? '' : ' dis'}${d.queued ? ' queued' : ''}" data-btn="dgo" role="button"><b>${go}</b>${d.msg ? `<small>${esc(d.msg)}</small>` : ''}</div>`);
       fitLabels(this.bot.querySelectorAll('.dps-c span'));
     }
     // LOADOUT: 地図と分隊の欄を隠し、後ろに描く見本（兵士・銃）を見せる
@@ -183,11 +216,11 @@ export class DeployScreen {
       const card = (o) => {
         const head = !o.gar && o.at !== last ? `<span class="g">${o.at === 'HQ' ? 'HQ' : '拠点 ' + esc(o.at)}</span>` : ''; if (!o.gar) last = o.at;
         const st = !o.gar ? `${o.free}/${o.n}` : o.free ? `×${o.free}${o.wait != null ? ` <i>${mmss(o.wait)}</i>` : ''}` : o.wait != null ? mmss(o.wait) : '×0';
-        const cls = (o.id === d.sel ? ' on' : '') + (o.gar ? ' gar' + (o.free ? '' : o.wait != null ? ' wait' : ' used') : o.free ? '' : ' full'), press = !o.gar || o.free ? `data-btn="dsel" data-sub="${o.id}" role="button" ` : '';
+        const cls = (o.id === d.sel ? ' on' : '') + (o.gar ? ' gar' + (o.free ? '' : o.wait != null ? ' wait' : ' used') : o.free ? '' : ' full'), press = !o.gar || o.free ? `data-btn="dsel" data-sub="${o.id}" role="button" ` : `data-no="dwait" data-sub="${o.id}" `; // data-no: 今は選べない（押すと、受け取った合図だけ。input.js・game.js）
         const say = o.gar ? `${esc(o.label)}に乗って出る（使える ${o.free}/${o.n} 台${o.wait != null ? '・あと ' + mmss(o.wait) : ''}）` : `${esc(o.label)}${o.num ? ' ' + o.num : ''}に乗って出る（${o.at === 'HQ' ? '本陣' : '拠点 ' + esc(o.at)}・空き ${o.free}/${o.n} 席）`;
         return head + `<div class="dps-v${cls}" ${press}aria-label="${say}"><svg viewBox="0 0 24 24" aria-hidden="true">${VEH_ICON[o.kind] || VEH_ICON.car}</svg><b>${esc(o.label)}${o.num ? `<small>${o.num}</small>` : ''}</b><span>${st}</span></div>`;
       };
-      this.vehs.innerHTML = vo.length ? '<span class="t">乗り物</span>' + vo.filter(o => o.gar).map(card).join('') + vo.filter(o => !o.gar).map(card).join('') : '';
+      patchHTML(this.vehs, vo.length ? '<span class="t">乗り物</span>' + vo.filter(o => o.gar).map(card).join('') + vo.filter(o => !o.gar).map(card).join('') : '');
       // 選んでいる札が見える所まで送る
       const on = this.vehs.querySelector('.dps-v.on'); if (on && (on.offsetTop < this.vehs.scrollTop || on.offsetTop + on.offsetHeight > this.vehs.scrollTop + this.vehs.clientHeight)) this.vehs.scrollTop = on.offsetTop - 30;
     }
@@ -240,7 +273,7 @@ export class DeployScreen {
     const ord = po.filter(o => o.mate).concat(po.filter(o => !o.mate)).concat(sv ? [{ ...sv, vm: true }] : []);
     if (this.cache.pts !== k2) {
       this.cache.pts = k2;
-      this.pts.innerHTML = ord.map(o => { const [x, y] = toXY(o.x, o.z); if (o.vm) return `<div class="dps-p vm" style="left:${x}px;top:${y}px"><i></i></div>`; return `<div class="dps-p${o.id === d.sel || (o.hq && byGar) ? ' on' : ''}${o.hq ? ' hq' : ''}${o.mate ? ' mate' : ''}${o.id === 'rally' ? ' bcn' : ''}${o.ng ? ' ng' : ''}" data-btn="dsel" data-sub="${o.id}" role="button" style="left:${x}px;top:${y}px"><b>${esc(o.label)}</b></div>`; }).join('');
+      patchHTML(this.pts, ord.map(o => { const [x, y] = toXY(o.x, o.z); if (o.vm) return `<div class="dps-p vm" style="left:${x}px;top:${y}px"><i></i></div>`; return `<div class="dps-p${o.id === d.sel || (o.hq && byGar) ? ' on' : ''}${o.hq ? ' hq' : ''}${o.mate ? ' mate' : ''}${o.id === 'rally' ? ' bcn' : ''}${o.ng ? ' ng' : ''}" data-btn="dsel" data-sub="${o.id}" role="button" style="left:${x}px;top:${y}px"><b>${esc(o.label)}</b></div>`; }).join(''));
     } else {
       for (const o of ord) {
         if (!o.mate) continue;
