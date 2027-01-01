@@ -322,8 +322,13 @@ export class AudioSys {
     this.uwF.frequency.setTargetAtTime(k > 0.5 ? 380 : 20000, t, k > 0.5 ? 0.05 : 0.12);
     this.loop('underLoop', k > 0.5, { vol: 0.32, fade: 0.25 });
   }
+  // 制圧されている間のこもり（0〜1。0.1.160）。爆発で耳が遠くなっている間（deafen）は、そちらが先
+  press(k) {
+    if (!this.ctx || this.deafT > 0) return; const q = Math.round(k * 10) / 10; if (this._prK === q) return; this._prK = q;
+    const t = this.ctx.currentTime; this.muf.frequency.cancelScheduledValues(t); this.muf.frequency.setTargetAtTime(q < 0.15 ? 20000 : 9000 * Math.pow(0.24, q), t, 0.12);
+  }
   deafen(sec) {
-    if (!this.ctx) return;
+    if (!this.ctx) return; this._prK = null;
     const c = this.ctx, t = c.currentTime;
     this.muf.frequency.cancelScheduledValues(t);
     this.muf.frequency.setValueAtTime(350, t);

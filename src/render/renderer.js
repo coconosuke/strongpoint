@@ -977,7 +977,7 @@ export class Renderer {
     if (C.u.uThermal) gl.uniform1f(C.u.uThermal, p.thermal ? 1 : 0);
     gl.uniform1f(C.u.uFlashW, p.flash || 0);
     gl.uniform1f(C.u.uDamage, p.damage || 0);
-    gl.uniform1f(C.u.uSupp, p.supp || 0);
+    gl.uniform1f(C.u.uSupp, p.supp || 0); gl.uniform1f(C.u.uPress, p.press || 0);
     gl.uniform1f(C.u.uGas, p.gas || 0);
     gl.uniform1f(C.u.uTime2, this.time);
     gl.uniform1f(C.u.uSat, p.sat ?? 1.08);

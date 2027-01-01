@@ -694,6 +694,7 @@ export class Screens {
       row('周辺減光', '画面のふちを暗く', 'vignette'); ch('vignette', [[true, 'オン'], [false, 'オフ']]);
       row('流血表現', '', 'blood'); ch('blood', [[true, 'オン'], [false, 'オフ']]);
       row('画面の揺れ', '被弾・爆発・着地で画面が揺れる強さ', 'shakeK'); sl('shakeK', 0, 1, 0.05, pct);
+      row('制圧の見え方', '弾や爆発が近い時の、ふちのぼけと音のこもり（照準の震えは変わりません）', 'suppFx'); sl('suppFx', 0, 1, 0.05, pct);
       row('歩きの揺れ', '歩く・走る時に画面が上下左右に揺れる強さ（照準の向きは揺れない）', 'bobK'); sl('bobK', 0, 1.5, 0.05, pct);
       row('FPS表示', '', 'showFps'); ch('showFps', [[false, 'オフ'], [true, 'オン']]);
     } else if (tab === 'snd') {

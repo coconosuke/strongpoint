@@ -997,7 +997,9 @@ export class Match {
     const nmA = (a) => (a && a.name) || '味方';
     (this._reqMarks = this._reqMarks || []).push({ id: e.id, k: e.k, sq: e.sq, x: e.x, y: e.y, z: e.z, until: this.time + 8 });
     if (this._reqMarks.length > 24) this._reqMarks.shift();
-    const say = REQ[e.k] ? REQ[e.k].say : '';
+    const vq = e.k === 'repair' && e.v != null ? vehById(S, e.v) : null, vN = vq ? (VEH[vq.type].short || VEH[vq.type].name) : '';
+    const say = (REQ[e.k] ? REQ[e.k].say : '') + (vq ? `（${vN}${A !== p && p.warCls === 'engineer' ? '・' + this._wayTo(vq) : ''}）` : '');
+    if (e.k === 'repair') this._reqMarks.pop(); // 乗り物の上の印は S.m.fix から描く
     if (A !== p) { if (e.k !== 'thanks' || e.sq === p.squad) hud.feed(`<b style="color:${e.sq === p.squad ? '#6ee07a' : '#9cc8ff'}">${nmA(A)}</b>: ${say}`, 'cmd'); if (e.sq === p.squad && Math.hypot(A.x - p.x, A.z - p.z) < 200) au.ui('radio'); return; }
     hud.feed(`<b style="color:#6ee07a">自分</b>: ${say}`, 'cmd');
     const B = e.to && e.to.length ? S.byId[e.to[0]] : null, dB = B ? Math.round(Math.hypot(B.x - p.x, B.z - p.z)) : 0;
@@ -1006,9 +1008,12 @@ export class Match {
     else if (e.k === 'medic') re = e.why === 'fine' ? 'けがはしていない' : B ? `<b>${nmA(B)}</b>: ${p.down ? '今起こしに行く' : '今行く'}（${dB}m）` : '近くに衛生兵がいない';
     else if (e.k === 'follow') { if (e.off) { this._follow = 0; re = '分隊: 了解、ここで離れる'; } else if (B) { this._follow = this.time + 90; re = `<b>${nmA(B)}</b>${e.to.length > 1 ? ` ほか ${e.to.length - 1} 人` : ''}: 了解、ついて行く`; } else re = '近くに分隊の仲間がいない'; }
     else if (e.k === 'guard') re = B ? `<b>${nmA(B)}</b>${e.to.length > 1 ? ` ほか ${e.to.length - 1} 人` : ''}: 了解、ここを守る` : '近くに分隊の仲間がいない';
+    else if (e.k === 'repair') re = B ? `<b>${nmA(B)}</b>: 了解、${vN}を直しに行く（${dB}m）` : e.why === 'noveh' ? '直す所のある味方の乗り物がない' : e.why === 'hot' ? '敵が近くて、工兵が行けない' : e.why === 'busy' ? '工兵は手が離せない' : '近くに工兵がいない';
     else if (e.k === 'enemy') { re = e.tgt >= 0 ? '敵に印をつけた' : '照準の先を分隊に知らせた'; au.ui('spot'); }
     if (re) setTimeout(() => { if (this.hud) { hud.feed(re, B ? 'ok' : ''); if (B) au.ui('radio'); } }, B ? 650 : 250);
   }
+  // 自分から見た向きと距離（前・右前・右・右後ろ・後ろ・左後ろ・左・左前）
+  _wayTo(o) { const p = this.p; let r = Math.atan2(o.x - p.x, o.z - p.z) - this.yaw; r = Math.atan2(Math.sin(r), Math.cos(r)); const n = ((Math.round(-r / (Math.PI / 4)) % 8) + 8) % 8; return ['前', '右前', '右', '右後ろ', '後ろ', '左後ろ', '左', '左前'][n] + ' ' + Math.round(Math.hypot(o.x - p.x, o.z - p.z)) + 'm'; }
   // 要請の円（11-27 16:51「弾薬箱をくれ等の指示や要請ができるボタン。アイテム選択同様ホイールで選ぶ。ai もそれに反応するように」）
   //  弾薬をくれ・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう（requests.js）。倒れている間は衛生兵とありがとうだけ
   // こする音（乗り物ごとのつながった音。0.3 秒こすらなければ止まる）
@@ -1042,11 +1047,13 @@ export class Match {
   _commMenu(e) {
     const p = this.p; if (!this.S.war || !p.alive) return;
     const fol = this._follow && this._follow > this.time;
-    const items = REQ_ORDER.map(k => ({
+    // 傷んだ味方の乗り物が相手の時だけ、「ありがとう」の場所が「修理を頼む」になる（0.1.160。ほかの 5 つの向きは変わらない）
+    const fx = p.down ? null : fixTarget(this.S, this.w, p), nmV = (v) => (VEH[v.type] || {}).short || (VEH[v.type] || {}).name || '乗り物';
+    const items = REQ_ORDER.map(k0 => k0 === 'thanks' && fx ? 'repair' : k0).map(k => ({
       label: k === 'follow' && fol ? 'ついて来なくていい' : REQ[k].label,
-      sub: k === 'ammo' ? '弾薬箱' : k === 'medic' ? (p.down ? '起こして' : '治して') : k === 'follow' ? '分隊' : k === 'guard' ? '分隊・この場所' : k === 'enemy' ? '照準の先' : '',
+      sub: k === 'ammo' ? '弾薬箱' : k === 'medic' ? (p.down ? '起こして' : '治して') : k === 'follow' ? '分隊' : k === 'guard' ? '分隊・この場所' : k === 'enemy' ? '照準の先' : k === 'repair' ? `${nmV(fx)} ${Math.ceil(fx.hp / fx.hp0 * 100)}%` : '',
       disabled: p.down && k !== 'medic' && k !== 'thanks',
-      go: () => { this.acts.push({ a: 'req', k }); this.au.ui('radio'); },
+      go: () => { this.acts.push(k === 'repair' ? { a: 'req', k, v: fx.id } : { a: 'req', k }); this.au.ui('radio'); },
     }));
     this.app.input.openRadial('comm', items, e.pid, e.x, e.y);
     if (this.app.input.radial) this.app.input.radial.title = '要請';
@@ -1324,7 +1331,7 @@ export class Match {
         case 'meleehit': if (e.k === 'parry' && e.x != null) { au.sfx('impMetal', e.id === me || e.tgt === me ? null : [e.x, e.y, e.z], { vol: 1, rate: 1.3 }); fx.impact && fx.impact(e.x, e.y, e.z, 0, 1, 0, 6); if (e.id === me || e.tgt === me) { this.shake = Math.min(1, this.shake + 0.35); hud.feed('弾き合った', 'warn'); } break; }
         if ((e.k === 'body' || e.k === 'take') && e.x != null && e.c) { au.sfx('fleshHit', e.id === me ? null : [e.x, e.y, e.z], { vol: e.k === 'take' ? 1 : 0.85, rate: e.c === 'heavy' || e.c === 'chop' ? 0.8 : 1.05 }); const t = S.byId[e.tgt]; if (t && fx.bloodHit) fx.bloodHit(e.x, e.y, e.z, e.x - (S.byId[e.id] || t).x, 0, e.z - (S.byId[e.id] || t).z, e.k === 'take' ? 3 : 2); if (e.id === me) this.shake = Math.min(1, this.shake + (e.k === 'take' ? 0.5 : 0.3)); break; }
         if ((e.k === 'wall' || e.k === 'door') && e.x != null) { au.sfx(impSound(e.m), [e.x, e.y, e.z], { vol: 1 }); fx.impact && fx.impact(e.x, e.y, e.z, 0, 0, 0, e.m); } if (e.id === me && e.k !== 'air') this.shake = Math.min(1, this.shake + 0.3); break;
-        case 'whiz': if (e.id === me) { this._heatUp(0.35); this.suppK = Math.min(1, this.suppK + e.k * 0.5); au.sfx('whiz', null, { vol: 0.4 + e.k * 0.5, rate: 0.9 + Math.random() * 0.2 }); } break;
+        case 'whiz': if (e.id === me && S.war) { this._heatUp(0.12 + 0.25 * e.k); if (this.time - (this._whizAt || 0) > 0.045) { this._whizAt = this.time; au.sfx(e.p > 1.8 ? 'crackBig' : e.sonic ? 'whiz' : 'zip', [e.x, e.y, e.z], { vol: 0.45 + 0.5 * e.k, rate: 0.9 + Math.random() * 0.2 }); } } else if (e.id === me) { this._heatUp(0.35); this.suppK = Math.min(1, this.suppK + e.k * 0.5); au.sfx('whiz', null, { vol: 0.4 + e.k * 0.5, rate: 0.9 + Math.random() * 0.2 }); } break;
         case 'kill': {
           const v = S.byId[e.id], k = S.byId[e.by];
           if (v && !v.isDrone) hud.feed(feedKill(k, v, e, p), k === p ? 'mine' : '');
@@ -1513,6 +1520,10 @@ export class Match {
           // 水の中・水面の爆発（12-11）: 水柱と大きな波紋
           { const wl = this.w.waterAt ? this.w.waterAt(e.x, e.z) : null; if (wl != null && e.y < wl + 1.2 && fx.waterBlast && Math.hypot(e.x - this.cam.x, e.z - this.cam.z) < 160) fx.waterBlast(e.x, wl, e.z, hv ? 2 : e.kind === 'frag' || e.kind === 'impact' ? 0.7 : 1.2); } fx.explosion(e.x, e.y, e.z, Math.min(5, e.r || 3), e.kind || 'c2'); au.boom([e.x, e.y, e.z], { size: hv ? 1.7 : e.kind === 'frag' ? 1 : e.kind === 'rpg' ? 1.2 : e.kind === 'c4' || e.kind === 'atmine' ? 1.35 : 1.1 }); const d = Math.hypot(e.x - this.cam.x, e.z - this.cam.z); this.shake = Math.max(this.shake, Math.max(0, 1 - d / (hv ? 45 : 18))); this._heatUp(0.5 * Math.max(0, 1 - d / (hv ? 70 : 40))); break; }
         // 大きな爆発の爆風（傷の外。12-04 16:08）: 揺れ・耳鳴り・ぼやけ
+        // 隠れている物の向こう側へ当たった（0.1.160）: 鈍い音。見えている側の着弾は、いつもの音と土煙
+        case 'nearHit': if (e.id === me) { this._heatUp(0.08); if (!e.see && this.time - (this._covAt || 0) > 0.06) { this._covAt = this.time; au.sfx('coverHit', [e.x, e.y, e.z], { vol: 0.35 + 0.5 * e.k, rate: 0.9 + Math.random() * 0.2 }); } } break;
+        // 近くの爆発（0.1.160）: 強さの分だけ揺れ、とても近ければ、少しの間だけ耳が遠くなる（2 秒まで）
+        case 'press': if (e.id === me) { this._heatUp(0.3 * e.k); if (e.k > 0.3) this.shake = Math.max(this.shake, 0.3 * e.k); if (e.k > 0.6 && (this.app.settings.suppFx ?? 1) > 0 && !(au.deafT > 0)) au.deafen(0.5 + 3.75 * (e.k - 0.6)); } break;
         case 'shock': if (e.id === me) { this.shake = Math.max(this.shake, 0.35 + 0.5 * e.k); this.blurK = Math.max(this.blurK, 0.5 * e.k); this.suppK = Math.max(this.suppK || 0, e.k); if (au.deafen) au.deafen(1 + 2.5 * e.k); } break;
         case 'flashed': if (e.id === me) { this.flashW = Math.max(this.flashW, Math.min(1, 0.4 + e.k * 1.2)); au.deafen(2 + 4 * e.k); } break;
         case 'stung': if (e.id === me) { this.shake = 1; this.blurK = Math.max(this.blurK, 0.8); } break;
@@ -1601,7 +1612,8 @@ export class Match {
         case 'shot': if (S.war && e.id !== me) { const a = S.byId[e.id]; if (a && a.team !== p.team) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (!e.supp || d < 25) { const R = this._reveal || (this._reveal = new Map()); R.set(a.id, { until: this.time + 2.5, world: !e.supp && (e.fl ?? 1) > 0.2 && d < 60 }); } } } break;
         // 要請（11-27 16:51。requests.js）: 出来事の欄に言葉と、応えたボットの返事（無線の音）。味方の頭の上に印
         case 'req': if (S.war && e.team === p.team) this._onReq(e); break;
-        case 'reqDone': if (S.war && e.to === me) { const b = S.byId[e.id]; hud.feed(`<b style="color:#8fe08a">${nm(b)}</b>: ${e.k === 'ammo' ? '弾薬箱を置いたぞ' : '治療完了'}`, 'ok'); au.ui('radio'); } break;
+        case 'reqTake': if (S.war && e.to === me) { const b = S.byId[e.id], v = vehById(S, e.v); if (b && v) { hud.feed(`<b>${nm(b)}</b>: 手が空いた。${VEH[v.type].short || VEH[v.type].name}を直しに行く（${Math.round(Math.hypot(b.x - p.x, b.z - p.z))}m）`, 'ok'); au.ui('radio'); } } break;
+        case 'reqDone': if (S.war && e.to === me) { const b = S.byId[e.id]; hud.feed(`<b style="color:#8fe08a">${nm(b)}</b>: ${e.k === 'ammo' ? '弾薬箱を置いたぞ' : e.k === 'repair' ? '修理完了' : '治療完了'}`, 'ok'); au.ui('radio'); } break;
         case 'score': if (e.id === me && S.war) this._score(e); break;
         // 回収した C4・地雷（12-04 12:15）
         // 止めてある車が燃え始めた・焼け終わった（12-04。war/destruct.js）
@@ -2418,7 +2430,8 @@ export class Match {
     this.exposure += (tgtE - this.exposure) * (1 - Math.exp(-dt * (tgtE > this.exposure ? adaptUp : adaptDn)));
     this.flashW = Math.max(0, this.flashW - dt * 0.35);
     this.dmgK = Math.max(0, this.dmgK - dt * 1.2);
-    this.suppK = Math.max(0, this.suppK - dt * 0.8);
+    // 制圧（大規模戦。0.1.160）: 体の値（p.supp）に付いていく。見え方とこもりの強さは設定で変えられる（照準の震えは変わらない）
+    if (S.war) { const k = p.alive ? Math.min(1, p.supp || 0) : 0; this.suppK += (k - this.suppK) * (1 - Math.exp(-dt * (k > this.suppK ? 14 : 5))); this.au.press(this.suppK * (st.suppFx ?? 1)); } else this.suppK = Math.max(0, this.suppK - dt * 0.8);
     this.blurK = Math.max(0, this.blurK - dt * 0.5);
     const gas = p.gas > 0 && p.armor.head !== 'gasmask' ? Math.min(1, p.gas / 4) : 0;
     const flash = Math.max(this.flashW, p.flash > 0 ? Math.min(1, p.flash / 3) : 0);
@@ -2433,7 +2446,7 @@ export class Match {
     const room = roomOf(this.w, cam.x, cam.y - 1, cam.z);
     r.render({
       cam, doors: S.doors, lights, dt,
-      post: { smoke: smk, exposure: this.exposure * (st.bright || 1) * (S.war ? 1 : 1), nvg: nvg && !p.peek, thermal: (fp && p.alive && p.ads > 0.7 && !binocZoom(p) && !!opticOf(curWeapon(p)).thermal) || (!!this.cmdrTh && S.war && p.alive && !!p.veh && seatView(S, p) === 'cmdr'), flash, damage: Math.max(this.dmgK * 0.8, lowHp), supp: Math.max(this.suppK * 0.8, oobK * 0.7), gas, o2fx: this._o2fx, drown: this._drownP, blur: Math.max(this.blurK, gas * 0.5, (this._drownP || 0) * 0.35 + (this._o2fx || 0) * 0.12, p.stun > 0 ? 0.4 : 0, flash * 0.6), vig: (p.peek ? 0.15 : (st.vignette === false ? 0.08 : 0.32)) + 0.22 * (this.hpK || 0), grade: S.war ? this._grade(st) : null, glare, sat: (st.sat ?? 1.08) * (S.war ? WAR_GRADE.sat : 1) * (1 - 0.85 * oobK) * (1 - 0.45 * (this.hpK || 0)) * (1 - 0.7 * (this.deathK || 0)), peek: p.peek ? (p.peek.k === 'mirror' ? 2 : 1) : 0 },
+      post: { smoke: smk, exposure: this.exposure * (st.bright || 1) * (S.war ? 1 : 1), nvg: nvg && !p.peek, thermal: (fp && p.alive && p.ads > 0.7 && !binocZoom(p) && !!opticOf(curWeapon(p)).thermal) || (!!this.cmdrTh && S.war && p.alive && !!p.veh && seatView(S, p) === 'cmdr'), flash, damage: Math.max(this.dmgK * 0.8, lowHp), supp: Math.max(S.war ? 0 : this.suppK * 0.8, oobK * 0.7), press: S.war ? this.suppK * (st.suppFx ?? 1) : 0, gas, o2fx: this._o2fx, drown: this._drownP, blur: Math.max(this.blurK, gas * 0.5, (this._drownP || 0) * 0.35 + (this._o2fx || 0) * 0.12, p.stun > 0 ? 0.4 : 0, flash * 0.6), vig: (p.peek ? 0.15 : (st.vignette === false ? 0.08 : 0.32)) + 0.22 * (this.hpK || 0), grade: S.war ? this._grade(st) : null, glare, sat: (st.sat ?? 1.08) * (S.war ? WAR_GRADE.sat : 1) * (1 - 0.85 * oobK) * (1 - 0.45 * (this.hpK || 0)) * (1 - 0.7 * (this.deathK || 0)), peek: p.peek ? (p.peek.k === 'mirror' ? 2 : 1) : 0 },
       vm: fp ? { fov: vmFov, room } : null, pip: this._pip, shadows: st.shadows !== 'off' && st.quality !== 'low',
       ambMin: nvg ? 0.02 : 0,
     });
@@ -2755,6 +2768,8 @@ export class Match {
     if (S.rallies) for (const r of S.rallies) if (r.team === p.team && r.sq === p.squad) marks.push({ x: r.x, z: r.z, col: '#9be37a', r: 3.4, sq: true });
     // 味方の乗り物（12-04）: 四角
     if (S.veh) for (const vv of S.veh) if (!vv.dead && vv.team === p.team && !(p.veh && p.veh.id === vv.id)) marks.push({ x: vv.x, z: vv.z, col: TC.ally, r: 4, sq: true });
+    // 修理を頼まれた乗り物: 黄色い輪（頼んだ人と工兵。遠ければ、ミニマップのふちに向きだけ）
+    if (S.m && S.m.fix) for (const q of S.m.fix) { const vv = q.team === p.team && (p.warCls === 'engineer' || q.by === p.id) ? vehById(S, q.v) : null; if (vv && !vv.dead && Math.hypot(vv.x - p.x, vv.z - p.z) < 200) marks.push({ x: vv.x, z: vv.z, col: '#ffd84a', ring: true }); }
     if (S.deps) for (const d of S.deps) if (d.team === p.team && Math.abs(d.y - p.y) < 1.6) marks.push({ x: d.x, z: d.z, col: d.k === 'wire' ? 'rgba(190,190,180,0.85)' : 'rgba(120,160,140,0.95)', r: d.k === 'wire' ? 2.4 : 2.8, sq: true });
     v.marks = marks;
     hud.update(v);
@@ -2911,6 +2926,13 @@ export class Match {
           list.push({ k: 'req', x: pr[0], y: pr[1], t: REQ_TAG[r.k] || '', d });
         }
       }
+    }
+    // 修理の頼み（0.1.160。S.m.fix）: 乗り物の上に「修理 45%」と距離。頼んだ人と工兵には終わるまで、ほかの味方には 8 秒。画面の外の時は、ミニマップの黄色い輪（照準のまわりには出さない）
+    if (S.m.fix && S.m.fix.length) for (const q of S.m.fix) {
+      if (q.team !== p.team) continue; const v = vehById(S, q.v); if (!v || v.dead) continue;
+      const eng = p.warCls === 'engineer', age = (S.t - q.t) * S.dt, d = Math.hypot(v.x - cam.x, v.z - cam.z); if (!(eng && d < 200) && q.by !== p.id && (age > 8 || d > 200)) continue; if (p.veh && p.veh.id === v.id) continue;
+      const pr = proj(v.x, v.y + (VEH[v.type].H || 2) + 0.9, v.z);
+      if (pr && pr[0] > 0 && pr[0] < W && pr[1] > 0 && pr[1] < H) list.push({ k: 'req', x: pr[0], y: pr[1], t: `修理 ${Math.ceil(v.hp / v.hp0 * 100)}%`, d });
     }
     // 要請の印（味方だけ。war/air.js）: 補給は緑の札「補給 ◯秒」、爆撃は危険の輪「爆撃 ◯秒」。着いた味方の補給の箱は緑の札（200m まで）
     if (S.war && S.marks && S.marks.length) for (const mk of S.marks) {
@@ -3292,10 +3314,10 @@ export class Match {
 import { endMission } from '../engine/modes/pve.js';
 import { attackZones, OUT_GRACE, mapCams, CAM_YAW, CAM_PITCH } from '../engine/modes/pvp.js';
 import { netMixin } from './netgame.js';
-import { REQ, REQ_ORDER } from '../war/requests.js';
+import { REQ, REQ_ORDER, fixTarget } from '../war/requests.js';
 import { glintPx, glintSize } from './glint.js';
 const NO_SAFE = '安全に出られる所がない'; // 出撃の画面: 敵から見えている・仕掛けや攻撃が近い（どれかは言わない）
-const REQ_TAG = { ammo: '弾薬', medic: '衛生兵', follow: '集合', guard: '守れ', thanks: '感謝' };
+const REQ_TAG = { ammo: '弾薬', medic: '衛生兵', follow: '集合', guard: '守れ', thanks: '感謝', repair: '修理' };
 netMixin(Match);
 function import_end(S) { endMission(S, S.m.softDone ? 'done' : 'abort', 'player', []); }
 

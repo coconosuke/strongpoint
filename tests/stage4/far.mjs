@@ -18,7 +18,7 @@ const MV = { 止: {}, 歩: { mz: 1 }, 走: { mz: 1, sprint: true }, 曲: { mz: 1
 const qn = (a, p = 0.5) => { const q = a.map(v => v ?? 999).sort((x, y) => x - y); return q[Math.min(q.length - 1, Math.floor(q.length * p))]; }, f1 = (v) => v == null || v >= 999 ? '—' : v.toFixed(1), pc = (v) => (v * 100).toFixed(1) + '%', da = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // 人 1 人（相手の役）と、敵のボット 12 人（強さ 3 段階が混ざる）。ほかの人はいない
-function stage() {
+export function stage() {
   const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 5, bots: true, roster: [{ pid: 'p1', name: 'P', team: 0 }] }), { S, w } = G; step(G, {});
   const me = S.actors.find(a => a.pid != null), foes = S.actors.filter(a => a.team === 1 && a.ai && a.inv.w[0]).slice(0, 12), pals = S.actors.filter(a => a.team === 1 && a.ai && !foes.includes(a)), R = S.m.rect, mid = [(R[0] + R[2]) / 2, (R[1] + R[3]) / 2];
   for (const a of S.actors) if (a !== me) { a.alive = false; a.dead = true; } S.m.respawn.length = 0;

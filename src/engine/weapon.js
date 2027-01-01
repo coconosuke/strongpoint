@@ -6,6 +6,7 @@ import { spawnBullet, eyeOf, startMelee } from './combat.js';
 import { MELEE_W, MELEE_SLOT } from './data/melee.js';
 import { raycast } from './world.js';
 import { hrand } from './rng.js';
+import { SUPP, shiver } from '../war/suppress.js';
 export { hrand };
 
 const DEG = Math.PI / 180;
@@ -45,7 +46,7 @@ export function spreadDeg(S, a, W, wi) {
   if (a.st > 1.5) s *= 0.6; else if (a.st > 0.5) s *= 0.8;
   if (a.inj.arm) s *= 1.4;
   if (a.flash > 0.2 || (a.gas > 0 && a.armor.head !== 'gasmask')) s *= 1.6;
-  if (a.supp > 0) s *= 1 + 0.4 * a.supp;
+  if (a.supp > 0) s *= 1 + (S.war ? SUPP.spread : 0.4) * a.supp;
   if ((!a.ground && (a.airT || 0) > 0.12) || a.vault) s += 4;
   // 銃口の Accuracy
   s *= am.acc;
@@ -152,6 +153,8 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
     const Ab = a.bip ? 0 : A;
     ws.sx = Ab * (0.7 * (Math.sin(t * 0.83) * 0.65 + Math.sin(t * 1.91 + 1.3) * 0.35) + 0.15 * br + 0.05 * Math.sin(t * 10.3 + a.id));
     ws.sy = Ab * (0.5 * (Math.sin(t * 1.17 + 2.1) * 0.6 + Math.sin(t * 0.57 + 0.4) * 0.4) + br + 0.05 * Math.sin(t * 12.1 + 2 * a.id));
+    // 制圧されている間の震え（war/suppress.js）。高い倍率では、ふだんの揺れと同じに、角度を少し小さく
+    const q = S.war ? shiver(a, t, ws.hold || 0) : null; if (q) { const k = 1 / (1 + 0.1 * Math.max(0, zoomOf(curWeapon(a)) - 2)); ws.sx += q[0] * k; ws.sy += q[1] * k; }
   } else { ws.sx = 0; ws.sy = 0; ws.calm = 0; }
   // 走るのをやめた: 銃を上げるまで撃てない（重い銃ほど長い 0.1〜0.25秒）。その間に引いた引き金は覚えておき、上がったら撃つ
   if (ws.sprWas && !a.sprint) ws.so = sprintOutT(W);

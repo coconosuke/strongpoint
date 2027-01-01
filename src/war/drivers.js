@@ -66,6 +66,8 @@ export function driverThink(S, w, a, v, inp, dt, goal, foe) {
   const T = (S.t - D.t) * S.dt, to = (ph) => { D.ph = ph; D.t = S.t; D.progress = null; D.idleGuard = null; }, stop = () => { inp.mz = Math.abs(v.spd) > 0.5 ? -Math.sign(v.spd) : 0; };
   const g = flagOf(S, goal), dG = g ? Math.hypot(g.x - v.x, g.z - v.z) : 1e9, own = g && g.owner === a.team && !g.contested;
   if (!g) { stop(); return T > 20 ? 'exit' : null; }
+  // 修理を頼まれていて、直しに来た工兵がそば（25m）にいる: 撃たれていなければ、20 秒まで止まって待つ（0.1.160）
+  if (S.m.fix && S.m.fix.length && !foe && D.ph !== 'load' && !(v.hitT != null && (S.t - v.hitT) * S.dt < 4) && S.m.fix.some(q => q.v === v.id) && S.actors.some(b => b.alive && !b.down && b.ai && b.ai.req && b.ai.req.k === 'repair' && b.ai.req.v === v.id && Math.hypot(b.x - v.x, b.z - v.z) < 25)) { D.fixT = (D.fixT || 0) + dt; if (D.fixT < 20) { stop(); return null; } } else if (D.fixT && !(S.m.fix && S.m.fix.some(q => q.v === v.id))) D.fixT = 0;
   // 大きく傷んだ（1 秒に体力の 8%）: 戦う車は道を下がる・運ぶ車は、目標に近ければその場で降ろす
   const hit = v.hitT != null && (S.t - v.hitT) * S.dt < 0.2 && v.hitD > v.hp0 * 0.08;
   if (hit && D.ph !== 'load' && (S.t - (D.hurtT ?? -1e9)) * S.dt > 10) { D.hurtT = S.t; if (fight) { if (!inWay(S, w, v)) { D.back = 0; to('back'); } } else if (dG < 150 && D.ph === 'go' && !inWay(S, w, v)) to('drop'); }

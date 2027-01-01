@@ -4,6 +4,7 @@
 //  座標: 車の向き（+z 前・+x 左・y は車の下の地面から）。世界へは 前 = (sin yaw, cos yaw)、左 = (cos yaw, -sin yaw)（体の向きと同じ）
 //  動き: 前の車輪で曲がる（自転車の形）。加速・ブレーキ・坂・空気。曲がりの強さは横の加速度で上限（速いほど大回り）。
 //   車輪 4 つの下の地面で高さ・前後・左右の傾き。0.55m までの段差は乗り越え、それより高い物・木は壁としてぶつかる
+import { suppCrew } from './suppress.js';
 import { groundAt, heightAt, pushOut, PO_HITS, probeHits, raycast, los } from './world.js';
 import { knockDown, carve, shatter, knockCyl, crushCar, breakCyl, carDamage } from './destruct.js';
 import { M } from '../engine/data/materials.js';
@@ -1181,6 +1182,7 @@ export function damageVeh(S, v, d, by, ev, why, hx, hz) {
   v.hp -= d;
   if (by >= 0) { v.last = by; v.lastT = S.t; if (v.hitT == null || (S.t - v.hitT) * S.dt > 1) v.hitD = 0; v.hitD += d; v.hitT = S.t; } // hitD: 1 秒ほどの間に受けた傷（ボットの運転手が下がるか決める）
   ev.push({ e: 'vehDmg', v: v.id, d: Math.round(d), by, why, hp: Math.max(0, Math.round(v.hp)) });
+  if (v.hp > 0 && why !== 'crash' && why !== 'land') suppCrew(S, v, d, by, ev);
   if (v.hp > 0) return;
   v.hp = 0; v.dead = true; v.deadT = 0;
   // 壊したのは: 最後に傷つけた人（10 秒以内）

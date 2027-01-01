@@ -22,6 +22,7 @@ import { RALLY, hitRally } from './rally.js';
 import { AMMOBOX, hitAmmo, ammoHitR } from './ammobox.js';
 import { rayVeh, vehFrom, bulletVeh, VH, holdsGun, shellHit, glassHit, VEH, GLASS as VGLASS } from '../war/vehicles.js';
 import { guarded, blockedHit, passThru } from '../war/base.js';
+import { suppBullet } from '../war/suppress.js';
 
 const G = 9.81;
 // モードのきまり（engine が入れる）: canDown(S, a)
@@ -138,8 +139,9 @@ export function spawnBullet(S, a, W, wi, am, dx, dy, dz, m, extraPellet) {
 export function stepBullets(S, w, dt, ev) {
   const B = S.bullets;
   for (let i = B.length - 1; i >= 0; i--) {
-    const b = B[i];
-    if (!stepBullet(S, w, b, dt, ev)) { B[i] = B[B.length - 1]; B.pop(); }
+    const b = B[i], x = b.x, y = b.y, z = b.z, n = ev.length, go = stepBullet(S, w, b, dt, ev);
+    if (S.war) suppBullet(S, w, b, x, y, z, go, ev, n); // 制圧: そばを通った・そばに当たった
+    if (!go) { B[i] = B[B.length - 1]; B.pop(); }
   }
 }
 
@@ -178,8 +180,8 @@ function stepBullet(S, w, b, dt, ev) {
     if (d2 > (fallen ? margin * margin : 1.6 * 1.6)) {
       continue;
     }
-    // 近くを抜けた（制圧）
-    if (tc >= -1.3 && tc <= segL + 1.3 && a.alive && a.team !== b.team && d2 < 2.2 && a.id !== b.owner) { a._whiz = Math.max(a._whiz || 0, 1 - Math.sqrt(d2) / 1.5); a.whizBy = b.owner; a.whizT = S.t; }
+    // 近くを抜けた（制圧。大規模戦は war/suppress.js）
+    if (!S.war && tc >= -1.3 && tc <= segL + 1.3 && a.alive && a.team !== b.team && d2 < 2.2 && a.id !== b.owner) { a._whiz = Math.max(a._whiz || 0, 1 - Math.sqrt(d2) / 1.5); a.whizBy = b.owner; a.whizT = S.t; }
     const caps = capsOf(S, a);
     let best = -1, bp = null;
     for (const c of caps) {

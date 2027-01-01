@@ -346,6 +346,10 @@ function fleshHit(sr, seed) { const r = rng(seed), out = buf(sr, 0.18); const n 
 function plateHit(sr, seed) { const r = rng(seed), out = buf(sr, 0.3); mixInto(out, fleshHit(sr, seed), 0, 0.6); mixInto(out, clack(sr, r, 1300 + r() * 400, 0.25, 1.1), 0, 1); return fadeEdges(normalize(out, 0.85), sr); }
 // 弾がそばを抜ける（パシッ＋ヒュン）
 function whiz(sr, seed) { const r = rng(seed), out = buf(sr, 0.25); mixInto(out, crack(sr, r, 0.0009), 0, 0.9); const n = S(sr, 0.18); const z = noise(n, r); bp(z, 2600 + r() * 1500, 2.5, sr); mulEnv(z, env(n, sr, 0.01, 0.16, 2)); mixInto(out, z, S(sr, 0.004), 0.6); return fadeEdges(normalize(out, 0.8), sr); }
+// 音より遅い弾が抜ける（0.1.160。ヒュッという風の音だけ）・大口径がそばを抜ける（裂く音と、太いうなり）・隠れている物の向こうへ当たる（鈍い音と、こぼれる砂）
+function zip(sr, seed) { const r = rng(seed), out = buf(sr, 0.26); const n = S(sr, 0.22), z = noise(n, r); bp(z, 900 + r() * 500, 1.6, sr); mulEnv(z, env(n, sr, 0.03, 0.18, 2)); mixInto(out, z, 0, 1); return fadeEdges(normalize(out, 0.6), sr); }
+function crackBig(sr, seed) { const r = rng(seed), out = buf(sr, 0.5); mixInto(out, crack(sr, r, 0.0022), 0, 1); const n = S(sr, 0.4), z = noise(n, r); bp(z, 620 + r() * 260, 1.2, sr); mulEnv(z, env(n, sr, 0.008, 0.36, 2)); mixInto(out, z, S(sr, 0.004), 0.7); mixInto(out, thud(sr, r, 95, 45, 0.16, 0.8), 0, 0.8); return fadeEdges(normalize(sat(out, 1.4), 0.9), sr); }
+function coverHit(sr, seed) { const r = rng(seed), out = buf(sr, 0.4); mixInto(out, thud(sr, r, 140, 60, 0.09, 0.9), 0, 1); const n = S(sr, 0.05), z = noise(n, r); lp(z, 900, sr); mulEnv(z, expEnv(n, sr, 0.0006, 0.012)); mixInto(out, z, 0, 0.8); const m = S(sr, 0.28), g = noise(m, r); hp(g, 2600, sr); mulEnv(g, env(m, sr, 0.03, 0.24, 3)); mixInto(out, g, S(sr, 0.03), 0.12); return fadeEdges(normalize(out, 0.75), sr); }
 function shellCase(sr, seed, sg) {
   const r = rng(seed), out = buf(sr, 0.5);
   for (let k = 0; k < 3; k++) { const n = S(sr, 0.12); const t = S(sr, k * (0.07 + r() * 0.05)); if (sg) { const z = noise(n, r); bp(z, 700, 1.5, sr); mulEnv(z, expEnv(n, sr, 0.0005, 0.015)); mixInto(out, z, t, 0.8 / (k + 1)); } else { const s = sine(n, sr, 4200 + r() * 2200); mulEnv(s, expEnv(n, sr, 0.0002, 0.03)); mixInto(out, s, t, 0.6 / (k + 1)); const s2 = sine(n, sr, 7900 + r() * 1500); mulEnv(s2, expEnv(n, sr, 0.0002, 0.015)); mixInto(out, s2, t, 0.25 / (k + 1)); } }
@@ -888,7 +892,7 @@ export const SFX = {
   jumpUp: [(sr, i) => jumpUp(sr, 1200 + i), 3], jumpLand: [(sr, i) => jumpLand(sr, 1210 + i, false), 3], fallLand: [(sr, i) => jumpLand(sr, 1220 + i, true), 2], boxDown: [(sr, i) => boxDown(sr, 1230 + i), 2],
   // 当たる
   impHard: [(sr, i) => impact(sr, 300 + i, 'hard'), 3], impWood: [(sr, i) => impact(sr, 310 + i, 'wood'), 3], impMetal: [(sr, i) => impact(sr, 320 + i, 'metal'), 3], impGlass: [(sr, i) => impact(sr, 330 + i, 'glass'), 2], impSoft: [(sr, i) => impact(sr, 340 + i, 'soft'), 2],
-  fleshHit: [(sr, i) => fleshHit(sr, 350 + i), 3], plateHit: [(sr, i) => plateHit(sr, 360 + i), 3], whiz: [(sr, i) => whiz(sr, 370 + i), 3],
+  fleshHit: [(sr, i) => fleshHit(sr, 350 + i), 3], plateHit: [(sr, i) => plateHit(sr, 360 + i), 3], whiz: [(sr, i) => whiz(sr, 370 + i), 3], zip: [(sr, i) => zip(sr, 374 + i), 2], crackBig: [(sr, i) => crackBig(sr, 376 + i), 2], coverHit: [(sr, i) => coverHit(sr, 378 + i), 2],
   shell: [(sr, i) => shellCase(sr, 380 + i, false), 3], shellSg: [(sr, i) => shellCase(sr, 390 + i, true), 2],
   glass: [(sr, i) => glassBreak(sr, 400 + i), 2], wallBreak: [(sr, i) => wallBreak(sr, 410 + i), 2], reinforce: [(sr, i) => reinforce(sr, 420 + i), 1],
   // 扉

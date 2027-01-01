@@ -1072,7 +1072,9 @@ export class Hud {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const toXY = (x, z) => { const u = (x - p.x) * ppm, w = (z - p.z) * ppm; return [Wc / 2 + u * c - w * s, Wc / 2 + u * s + w * c]; };
     drawWarMarks(ctx, P.m, p.team, toXY, 1);
-    for (const mk of v.marks || []) { const [x, y] = toXY(mk.x, mk.z); ctx.fillStyle = mk.col; ctx.beginPath(); if (mk.sq) ctx.rect(x - 3, y - 3, 6, 6); else ctx.arc(x, y, mk.r ? Math.min(4, mk.r) : 3.2, 0, Math.PI * 2); ctx.fill(); }
+    for (const mk of v.marks || []) { let [x, y] = toXY(mk.x, mk.z);
+      if (mk.ring) { const dx = x - Wc / 2, dy = y - Wc / 2, d = Math.hypot(dx, dy), R = Wc / 2 - 13; if (d > R) { x = Wc / 2 + dx / d * R; y = Wc / 2 + dy / d * R; } ctx.strokeStyle = mk.col; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x, y, 8.5, 0, Math.PI * 2); ctx.stroke(); continue; }
+      ctx.fillStyle = mk.col; ctx.beginPath(); if (mk.sq) ctx.rect(x - 3, y - 3, 6, 6); else ctx.arc(x, y, mk.r ? Math.min(4, mk.r) : 3.2, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
     this._mmArrow(ctx, Wc, fixed ? -(Math.PI + (v.yaw || 0)) : 0);
     const n = this.info.minimap.querySelector('.hud-mm-n'), yw = fixed ? Math.PI : v.yaw || 0;

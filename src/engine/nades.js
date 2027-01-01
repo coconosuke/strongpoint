@@ -18,6 +18,7 @@ import { rayAir, rayDrops, damageAir, damageDrop, blastAir, AIR_ROCKET, BOMB } f
 import { blastMines, MINE, TRIG } from './mines.js';
 import { rayVeh, vehFrom, clearTo, blastVeh, covered, vehById, toLocal, dirToLocal, vehToWorld, vehRot } from '../war/vehicles.js';
 import { guarded, blockedHit, keepOut, passThru } from '../war/base.js';
+import { suppBlast } from '../war/suppress.js';
 
 const _rc = { out: [], seenProp: new Set(), seenDoor: new Set() };
 
@@ -343,6 +344,7 @@ export function stepBlasts(S, w, dt, ev) {
     S.blasts.splice(i, 1);
     const by = S.byId[b.by];
     if (b.kind !== 'c2') ev.push({ e: 'boom', x: b.x, y: b.y, z: b.z, kind: b.kind, r: b.r });
+    if (S.war) suppBlast(S, w, b, ev);
     // 乗り物（大規模戦）: 車体からの距離で傷む
     if (S.veh && S.veh.length) blastVeh(S, b, ev);
     for (const a of S.actors) {
@@ -354,7 +356,7 @@ export function stepBlasts(S, w, dt, ev) {
       // 出撃した直後で守られている人には、傷も怯みも入らない（war/base.js）
       if (guarded(S, a, by, 'blast')) { if (d < b.r) blockedHit(S, a, by, ev); continue; }
       // 爆風（大きな爆発。12-04 16:08）: 傷の届く外でも、shock までは怯んで耳が遠くなり、押さえつけられる（傷はない。見えない所は半分）
-      if (d > b.r) { if (b.shock && d < b.shock && !(S.war && by && a.team === by.team && a.id !== by.id)) { const q = (1 - (d - b.r) / (b.shock - b.r)) * (los(w, b.x, b.y + 0.3, b.z, a.x, a.y + 1.4, a.z, S.doors) ? 1 : 0.5); a.stun = Math.max(a.stun, 0.6 * q); a.deaf = Math.max(a.deaf, 1 + 3 * q); a.supp = Math.max(a.supp || 0, q); ev.push({ e: 'shock', id: a.id, k: q }); } continue; }
+      if (d > b.r) { if (b.shock && d < b.shock && !(S.war && by && a.team === by.team && a.id !== by.id)) { const q = (1 - (d - b.r) / (b.shock - b.r)) * (los(w, b.x, b.y + 0.3, b.z, a.x, a.y + 1.4, a.z, S.doors) ? 1 : 0.5); a.stun = Math.max(a.stun, 0.6 * q); a.deaf = Math.max(a.deaf, 1 + 3 * q); if (!S.war) a.supp = Math.max(a.supp || 0, q); ev.push({ e: 'shock', id: a.id, k: q }); } continue; }
       // クレイモア: 前の扇の中だけ
       if (b.dir) { const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz); if (l > 0.4 && (dx * b.dir[0] + dz * b.dir[1]) / l < b.cone) continue; }
       // 見通し: 爆発の点と、その 0.3m 上（地面すれすれの爆発でも、小さな起伏で全部さえぎられないように。上が天井なら使わない）

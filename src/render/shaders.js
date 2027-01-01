@@ -611,7 +611,7 @@ export const COMP_FS = `
 uniform sampler2D uSrc; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uVig;
 uniform float uNVG; uniform float uFlashW; uniform float uDamage; uniform float uSupp; uniform float uGas; uniform float uTime2; uniform float uSat; uniform vec4 uGrade; uniform vec3 uLift; uniform vec3 uGain; uniform float uBlur; uniform vec2 uTexel2; uniform float uPeek; uniform float uSmoke;
 uniform sampler2D uPip; uniform vec4 uPipC; uniform float uThermal; uniform vec4 uSunG; uniform vec3 uSunGC;
-uniform vec4 uUW;
+uniform vec4 uUW; uniform float uPress;
 in vec2 vUV; layout(location=0) out vec4 oCol;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main(){
@@ -626,6 +626,16 @@ void main(){
     b += texture(uSrc, uv + uTexel2 * vec2(t, 0.0)).rgb; b += texture(uSrc, uv - uTexel2 * vec2(t, 0.0)).rgb;
     b += texture(uSrc, uv + uTexel2 * vec2(0.0, t)).rgb; b += texture(uSrc, uv - uTexel2 * vec2(0.0, t)).rgb;
     c = mix(c, b * 0.25, clamp(uBlur, 0.0, 1.0));
+  }
+  // 制圧（0.1.160）: まん中はそのまま、ふちだけをぼかして色を少し抜く（視野が狭まる）。暗くはしない。スコープの像は、この後に描くのでぼけない
+  if (uPress > 0.0) {
+    vec2 dq = uv - 0.5; float e = smoothstep(0.075 - 0.04 * uPress, 0.34, dot(dq, dq)) * uPress;
+    if (e > 0.02) {
+      float t = 2.0 + 7.0 * e; vec2 s = uTexel2 * t, d = s * 0.7; vec3 b = c;
+      b += texture(uSrc, uv + vec2(s.x, 0.0)).rgb + texture(uSrc, uv - vec2(s.x, 0.0)).rgb + texture(uSrc, uv + vec2(0.0, s.y)).rgb + texture(uSrc, uv - vec2(0.0, s.y)).rgb;
+      b += texture(uSrc, uv + d).rgb + texture(uSrc, uv - d).rgb + texture(uSrc, uv + vec2(d.x, -d.y)).rgb + texture(uSrc, uv + vec2(-d.x, d.y)).rgb;
+      c = mix(c, b / 9.0, min(1.0, e * 1.5)); c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.35 * e);
+    }
   }
   // スコープの中の像（倍率の低いスコープ）: レンズの丸の中だけ、拡大して描いた世界。縁はレンズの筒の影で暗く
   float pipIn = 0.0;

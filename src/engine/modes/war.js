@@ -579,7 +579,7 @@ export default {
     // 敵に印をつける: 狙っている向きから 5° 以内・450m 以内・見えている敵のうち一番まっすぐの1人
     if (ac.a === 'spot') { spotEnemy(S, w, a, ev, { lg: ac.lg }); return true; }
     // 要請（11-27 16:51。弾薬・衛生兵・ついて来い・ここを守れ・敵発見・ありがとう）
-    if (ac.a === 'req') { request(S, w, a, ac.k, ev, spotEnemy); return true; }
+    if (ac.a === 'req') { request(S, w, a, ac.k, ev, spotEnemy, ac.v); return true; }
     // 置いた箱を使う（engine/usebox.js）
     if (ac.a === 'usebox') { startUse(S, w, a, ac, ev); return true; }
     if (ac.a === 'rally') { placeRally(S, w, a, ev, ac.lg); return true; }

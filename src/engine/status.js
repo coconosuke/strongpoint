@@ -2,6 +2,7 @@
 import { killActor, fatal } from './combat.js';
 import { WAR_DOWN, DBNO, downSec } from './data/down.js';
 import { holdProt } from '../war/base.js';
+import { calmDown } from '../war/suppress.js';
 
 export const WAR_DOWN_T = WAR_DOWN[0]; // 1 回目に倒れていられる秒（残りの帯の全体）
 export function stepStatus(S, w, dt, ev) {
@@ -14,7 +15,7 @@ export function stepStatus(S, w, dt, ev) {
     if (a.deaf > 0) a.deaf = Math.max(0, a.deaf - dt);
     if (a.spawnProt > 0 && !(S.war && holdProt(S, a))) a.spawnProt = Math.max(0, a.spawnProt - dt);
     if (a.spot > 0) a.spot = Math.max(0, a.spot - dt);
-    a.supp *= Math.pow(0.25, dt);
+    if (S.war) calmDown(S, a, dt); else a.supp *= Math.pow(0.25, dt);
     a.flinch *= Math.pow(0.004, dt);
     if (!a.alive) continue;
     // 出血（隊員・PvE）。止血するまで毎秒1.9HP
