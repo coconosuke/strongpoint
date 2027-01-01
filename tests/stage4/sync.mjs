@@ -37,13 +37,14 @@ export function prepare(n) {
 }
 // 試験の準備: 台本の時刻の前に、箱・傷・倒れた味方などを置く（ホストの側だけ）
 function stage(S, w, p, sec, did, ev) {
-  const at = (k, t, f) => { if (sec >= t && !did[k]) { did[k] = sec; f(); } }, mate = S.actors.find(a => a.team === p.team && a.squad === p.squad && a !== p), foe = S.actors.find(a => a.team !== p.team);
+  const at = (k, t, f) => { if (sec >= t && !did[k]) { did[k] = sec; f(); } }, foe = S.actors.find(a => a.team !== p.team); let mate = S.actors.find(a => a.team === p.team && a.squad === p.squad && a !== p);
   const drain = () => { const g = p.inv.w[0]; g.mags = g.mags.slice(0, 2); g.mag = Math.min(g.mag, 9); }, box = (id) => { placeAmmo(S, p, id, ev); S.ammo[S.ammo.length - 1].by = mate.id; };
   at('box1', 7.5, () => { drain(); box('ammobig'); }); at('box2', 16.5, () => { drain(); const b = S.ammo[S.ammo.length - 1]; if (!b || Math.hypot(b.x - p.x, b.z - p.z) > 1.8) box('ammobig'); });
   at('mag', 25.7, () => { const g = p.inv.w[0]; while (g.mags.length < 4) g.mags.push(30); g.mag = 12; }); at('part', 34.6, () => { const g = p.inv.w[0]; g.mags = [30, 11, 9, 14]; g.mag = 20; });
   at('kit', 39.5, () => { box('aidkit'); p.hp = 35; p.bleed = 1; });
   // 倒す前に、その味方を車から降ろし、出撃した直後の守りを外し、止める（2027-01-01 18:48 の承認。準備だけ。押す数・順番・ずれの基準は変えていない）。0.1.159 の 128 人では、ちょうど走り出した車に守られて乗っていて、倒れなかった
-  at('down', 47.5, () => { const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); if (!mate.alive || mate.down) did.mateBad = 1; if (mate.veh) { const v = S.veh.find(q => q.id === mate.veh.id); if (v && v.seats[mate.veh.seat] === mate.id) v.seats[mate.veh.seat] = null; mate.veh = null; } Object.assign(mate, { spawnProt: 0, hqProt: 0, vx: 0, vy: 0, vz: 0 }); mate.x = p.x + fx * 0.6; mate.z = p.z + fz * 0.6; mate.y = p.y; mate.act = null; pvpDamage(S, mate, 300, foe, 'chest', 0, 1, ev, 'bullet'); did.mate = mate.id; });
+  // 128 人の場面で、倒す役の味方が、試合の中でもう死んでいた時だけ、生きている別の分隊員にする（2027-01-02 00:30 の承認。準備だけ。押す 11 個・順番・ずれの基準は変えていない）
+  at('down', 47.5, () => { if (S.actors.length > 64 && !mate.alive) { mate = S.actors.find(a => a.team === p.team && a.squad === p.squad && a !== p && a.alive && !a.down) || mate; did.mateSwap = mate.id; } const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); if (!mate.alive || mate.down) did.mateBad = 1; if (mate.veh) { const v = S.veh.find(q => q.id === mate.veh.id); if (v && v.seats[mate.veh.seat] === mate.id) v.seats[mate.veh.seat] = null; mate.veh = null; } Object.assign(mate, { spawnProt: 0, hqProt: 0, vx: 0, vy: 0, vz: 0 }); mate.x = p.x + fx * 0.6; mate.z = p.z + fz * 0.6; mate.y = p.y; mate.act = null; pvpDamage(S, mate, 300, foe, 'chest', 0, 1, ev, 'bullet'); did.mate = mate.id; });
   at('sqp', 54, () => { const k = leadKey(p); (S.m.sqp || (S.m.sqp = {}))[k] = 1000; if (!isLead(S, p)) { const L = S.m.lead[k]; L.id = p.id; L.gen++; } });
   // 相手が押すのと同じ頃に、役職をほかの人へ移す（相手はまだ知らない）
   at('steal', 58.99, () => { const L = S.m.lead[leadKey(p)]; L.id = mate.id; L.gen++; }); at('back', 61, () => { const L = S.m.lead[leadKey(p)]; L.id = p.id; L.gen++; });

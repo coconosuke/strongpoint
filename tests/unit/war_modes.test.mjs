@@ -66,7 +66,8 @@ test('war modes: チームデスマッチ（倒した数で点・目標で勝ち
   ok(m.per === 8 && m.limit === 50 && m.flags.length === 0, `8対8・50キル（${m.per}・${m.limit}）`);
   ok(S.actors.every(a => a.x >= m.rect[0] && a.x <= m.rect[2] && a.z >= m.rect[1] && a.z <= m.rect[3]), '全員が町の範囲に出る');
   let kills = 0;
-  for (let i = 0; i < 60 * 60; i++) for (const e of step(G, {})) if (e.e === 'kill' && S.byId[e.by] && S.byId[e.by].team !== S.byId[e.id].team) kills++;
+  // 敵が 1 人以上倒れるのを待つ: 60 秒 → 90 秒（2027-01-02 00:30 の承認。点の数え方の判定は変えていない。制圧が入り、このシードで最初に倒れるのが 45 秒から 65 秒になった）
+  for (let i = 0; i < 60 * 90; i++) for (const e of step(G, {})) if (e.e === 'kill' && S.byId[e.by] && S.byId[e.by].team !== S.byId[e.id].team) kills++;
   ok(kills > 0 && m.score[0] + m.score[1] === kills, `点は倒した数 ${m.score.join('/')}・キル${kills}`);
   m.startT = S.t - Math.round((m.timeLimit - 1) / S.dt);
   m.score = [3, 3];
