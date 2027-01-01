@@ -63,6 +63,7 @@ export function addRamp(ww, r) {
 export function addCyl(ww, c) {
   const cyl = { id: ww.cyls.length, x: c.x, z: c.z, r: c.r, y0: c.y0, y1: c.y1, mat: c.mat ?? M.WOOD, kind: c.kind || 'tree', alive: true, opaque: c.opaque !== false };
   if (c.col) { cyl.col = c.col; cyl.seg = c.seg || 8; cyl.layer = c.layer; cyl.far = !!c.far; cyl.r1 = c.r1 ?? c.r; if (c.rot) cyl.rot = c.rot; }
+  if (c.bld != null) cyl.bld = c.bld; // 建物の一部（とがった屋根）: 建物が崩れたら、いっしょに消える
   ww.cyls.push(cyl);
   return cyl;
 }

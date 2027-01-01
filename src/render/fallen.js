@@ -124,7 +124,7 @@ export class WarFallen {
       }
     }
     // 根もとと電線（世界の座標の形。倒れている途中は毎こま作る）
-    const key = list.length + ':' + (this.lite ? 1 : 0);
+    const key = list.length + ':' + (this.lite ? 1 : 0) + ':' + ((ww && ww._wireN) || 0); // _wireN: 落ちた電線の数（家が崩れて、家の側のはしだけが落ちた線もある）
     if (moving || key !== this.statKey) { this.statKey = moving ? '' : key; this._buildStatic(ww, list); }
   }
   // 柱のつなぎ点の今の位置（倒れている途中なら回した位置）

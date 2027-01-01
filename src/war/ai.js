@@ -29,6 +29,7 @@ import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo,
 import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths, canDepart } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
+import { EYE, eyesOf, gazeOf, gazeK, lensOf, seatLens, glassOf, seeRate, blendK, luckOf, shareK, forget, doubt, tell, heardBy, TRACK, track, drift } from './eyes.js';
 
 export const SQUAD = 8; // 分隊の人数
 const SCAN_EVERY = 6;             // 見回す間隔（ステップ）
@@ -78,7 +79,7 @@ export function command(S, w) {
     const threatened = own.filter(f => near(f, 1 - t));
     const hold = own.slice().sort((p, q) => dMin(p, theirs) - dMin(q, theirs)).slice(0, 1);
     const frontC = atk.length ? atk[0] : hold.length ? hold[0] : ehq;
-    const losing = eOwn.length > own.length, seen = (f) => { let c = 0; if (m.intel) for (const p of m.intel[t].values()) if (S.t - p.t <= SEC(S, 8) && Math.hypot(p.x - f.x, p.z - f.z) < f.r * 2.2) c++; return c; };
+    const losing = eOwn.length > own.length, seen = (f) => { let c = 0; if (m.intel) for (const p0 of m.intel[t].values()) { const p = p0.at != null && S.t < p0.at ? p0.old : p0; if (p && S.t - p.t <= SEC(S, 8) && Math.hypot(p.x - f.x, p.z - f.z) < f.r * 2.2) c++; } return c; };
     const ease = (f) => dMin(f, mine) + 12 * seen(f), easy = losing && notOwn.length ? notOwn.map(f => [ease(f), f]).sort((p, q) => p[0] - q[0])[0][1] : null;
     const cycle = easy ? [easy] : (atk.length ? [atk[0], atk[1] || atk[0], atk[0], atk[1] || atk[0]] : []).concat(hold);
     // 回り込み: 敵の拠点のうち前線から遠い順（前線の攻める目標は除く）。後ろの守り: 自分の拠点のうち前線から遠い順（敵が来ていればそこ）
@@ -334,17 +335,20 @@ function leaderCalls(S, w, a, inp, ctx) {
   }
 }
 
-// 分隊で分け合う敵の場所（見えた・撃ってきた。8秒で古くなる）
-function tellSquad(S, a, b) {
-  const I = S.m.intel[a.team];
-  I.set(b.id, { x: b.x, z: b.z, y: b.y, t: S.t, sq: a.squad });
-}
-function nearestIntel(S, a, maxD = 140) {
-  const I = S.m.intel[a.team];
+// 分隊で分け合う敵の場所（見えた・撃ってきた。8秒で古くなる）。伝わるまでの間・おおよその場所・届く範囲は eyes.js
+const tellSquad = tell;
+// at: 測るまん中（倒れた味方など）。知っているかどうかは a で決める
+function nearestIntel(S, a, maxD = 140, at = a) {
+  const I = S.m.intel[a.team], ai = a.ai;
   let best = null, bd = maxD;
-  for (const [id, p] of I) {
-    if (S.t - p.t > SEC(S, 8)) { I.delete(id); continue; }
-    const d = Math.hypot(p.x - a.x, p.z - a.z);
+  // 自分で見た敵は、自分で見た所のまま覚えている（知らせのような、おおよそではない）
+  const mine = ai.tgtPos && ai.tgtId != null && S.t - (ai.seenT ?? -1e9) <= SEC(S, 8) ? { x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], t: ai.seenT, sq: a.squad } : null;
+  if (mine) { const d = Math.hypot(mine.x - at.x, mine.z - at.z); if (d < bd) { bd = d; best = mine; } }
+  for (const [id, p0] of I) {
+    if (S.t - p0.t > SEC(S, 8)) { I.delete(id); continue; }
+    if (mine && id === ai.tgtId) continue;
+    const p = heardBy(S, a, p0); if (!p || S.t - p.t > SEC(S, 8)) continue;
+    const d = Math.hypot(p.x - at.x, p.z - at.z);
     if (d < bd) { bd = d; best = p; }
   }
   return best;
@@ -400,9 +404,13 @@ function think(S, w, a, dt, ctx) {
       const ang = yawTo(b.x - a.x, b.z - a.z) + err, r0 = dd * (0.8 + 0.4 * hrand(a.id, S.t, 42));
       const gx = a.x + Math.sin(ang) * r0, gz = a.z + Math.cos(ang) * r0;
       ai.threat = { x: gx, z: gz, y: b.y, t: S.t }; ai.wantCover = true;
-      S.m.intel[a.team].set(b.id, { x: gx, z: gz, y: b.y, t: S.t, sq: a.squad });
+      tell(S, a, { id: b.id, x: gx, z: gz, y: b.y }, 0.5); // ずらした「あのあたり」を伝える
       if (!tgt) { ai.look = [gx, b.y + 1.3, gz]; ai.lookT = S.t; }
     }
+  }
+  // 弾がかすめた（当たっていない）: 来た方へ、おおよそ（±8〜16°）目を向ける。居場所は分からない（0.1.159）
+  else if (a.whizT != null && S.t - a.whizT < 3 && !tgt && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
+    const b = S.byId[a.whizBy], dd = b ? Math.hypot(b.x - a.x, b.z - a.z) : 0; if (b && b.team !== a.team && dd > TRACK.near) { const y = yawTo(b.x - a.x, b.z - a.z) + (hrand(a.id, S.t, 48) - 0.5) * (0.28 + Math.min(0.28, dd / 400)); ai.look = [a.x + Math.sin(y) * 60, b.y + 1.3, a.z + Math.cos(y) * 60]; ai.lookT = S.t; }
   }
   // 弾が尽きる（11-27 からボットの弾も減る）: 主の銃が空なら拳銃へ、戻ったら主の銃へ。少なくなったら近くの弾薬箱へ
   ammoSwitch(S, a, inp, tgt);
@@ -451,6 +459,12 @@ function think(S, w, a, dt, ctx) {
   if (wet) { /* 泳いでいる: 撃てないので、向かう先へ泳ぎ続ける */ }
   else if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) || (onBox(S, a, tgt) && toAmmo(S, w, a, inp, ctx, sk, dt))) return inp; } // 遠すぎて撃たずに進む時は、目標の拠点より先に、向かっていた箱へ
   else if (ai.tgtPos && S.t - (ai.seenT ?? -1e9) < SEC(S, ai.clearing != null ? 22 : 9) && ai.tgtId != null) { if (lost(S, w, a, inp, ctx, sk, dt)) return inp; }
+  // 何かいる所を、倍率のある照準器でのぞいて確かめる（足を止める。最大 3 秒。見つけた・撃たれた・時間が過ぎたらやめる）
+  else if (ai.glass && S.t < ai.glass.until && !((a.supp || 0) > 0.3) && a.ws.st === 'ready' && a.ws.slot === 0 && a.ground !== false) {
+    const e = eyeAI(S, a), g = ai.glass, h = Math.hypot(g.x - e[0], g.z - e[2]), st = sk.turn * Math.PI / 180 * dt;
+    inp.yaw = turnToward(a.yaw, yawTo(g.x - e[0], g.z - e[2]) + (g.sweep ? g.sweep * Math.sin((S.t - g.t) * dt * 1.6) : 0), st); inp.pitch = a.pitch + Math.max(-st, Math.min(st, Math.atan2(g.y - e[1], h) - a.pitch));
+    inp.ads = true; inp.mx = inp.mz = 0; inp.stance = Math.max(1, a.stance | 0); return inp;
+  }
   else if (ai.look && S.t - ai.lookT < SEC(S, 1.5)) { const e = eyeAI(S, a); inp.yaw = turnToward(a.yaw, yawTo(ai.look[0] - e[0], ai.look[2] - e[2]), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; ai.lookLock = true; }
 
   // ---- 味方の運転する車が近くに止まっていれば乗る（目標の拠点が遠い時）
@@ -534,7 +548,7 @@ function crewFree(v) {
 function crewFoe(S, v) {
   let b = null;
   for (const q of v.seats) { const c = q != null ? S.byId[q] : null; if (!c || !c.ai || c.ai.tgt == null || S.t - (c.ai.seenT ?? -1e9) > SEC(S, 1.5) || S.t - (c.ai.blkT ?? -1e9) < SEC(S, 1)) continue; const e = S.byId[c.ai.tgt]; if (!e || !e.alive || e.down) continue; const d = Math.hypot(e.x - v.x, e.z - v.z); if (!b || d < b.d) b = { d }; }
-  if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
+  if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3) || (p.at != null && S.t < p.at)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
   return b;
 }
 // 乗っている間: 降りる（車がひどく傷んだ・運転する人がいない・止まったまま・目標の拠点の近くで止まった・運転するボットが降ろした）。銃座と荷台は敵を撃つ。
@@ -580,7 +594,7 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
   if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 3))) { ai.tgt = null; tgt = null; }
   if (!tgt) { inp.yaw = a.yaw; inp.pitch = a.pitch * 0.95; return inp; }
-  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z), visible = S.t - ai.seenT < SCAN_EVERY * 2;
+  const visible = S.t - ai.seenT < SCAN_EVERY * 2, at = visible || !ai.tgtPos ? tgt : ghostOf(ai, tgt), d = Math.hypot(at.x - a.x, at.z - a.z);
   // 戦車の砲手: 乗り物の敵には徹甲、人には榴弾（近くの 1 人なら同軸の機関銃）。替えるのは 0.6 秒に 1 回
   if (VEH[v.type].tank && s.gun) {
     const want = tgt.veh ? 'ap' : d < 40 ? 'mg' : 'he';
@@ -644,7 +658,9 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
     }
     ai.boxGo = box.id; ai.boxTo = S.t + SEC(S, 15 + bd / 2);
   }
-  const d = Math.hypot(box.x - a.x, box.z - a.z);
+  const d = Math.hypot(box.x - a.x, box.z - a.z), P = ai.path, e = P && P[P.length - 1];
+  // ★26 道の終わりまで来たのに、箱はまだ先（止まっている車や生け垣でふさがれ、行ける道がない）: そこで立って待たず、その箱はしばらくあきらめる（0.1.159）
+  if (e && d > 2.5 && ai.pathTo && Math.hypot(ai.pathTo[0] - box.x, ai.pathTo[1] - box.z) < 1 && !ai.repath && (ai.pi || 0) >= P.length - 1 && Math.hypot(e[0] - a.x, e[1] - a.z) < 0.4 && (a.spd || 0) < 0.5) { ai.boxNo = box.id; ai.boxNoT = S.t + SEC(S, 30); ai.boxGo = null; return false; }
   if (d > 1.6 || !canUse(w, a, box)) { moveToPoint(S, w, a, inp, [box.x, box.z, box.y], ctx, sk, dt, { sprint: d > 12, face: true }); return true; }
   // 着いた: かがんで使う
   inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1;
@@ -740,12 +756,15 @@ const glimpse = (S, a) => a.ai.seenT - (a.ai.see0 ?? -1e9) < SEC(S, 1);
 const brief = (S, a, b) => !a.swim && quiet(S, a, b) && (glimpse(S, a) || (!fighting(S, a) && tooFar(S, a, b)));
 const onBox = (S, a, b) => a.ai.boxGo != null && S.t <= a.ai.boxTo && a.ai.reviving == null && !a.swim && quiet(S, a, b);
 // ---- 撃ち合い（見えている敵）。true: この入力で決まり
-function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
+function fight(S, w, a, inp, tgt0, ctx, sk, dt, rEff, rMax) {
   const ai = a.ai;
-  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z);
   const visible = S.t - ai.seenT < SCAN_EVERY * 2;
+  // 見えていない間は、最後に見た所にいると思って動く（0.1.159）。前は 6 秒の間、見えない相手の本当の今の場所を知っていて、狙いも物陰もそれに合わせていた
+  if (visible || !ai.tgtPos || ai.tgtId !== tgt0.id) ai.tgtPos = [tgt0.x, tgt0.y, tgt0.z];
+  const tgt = visible ? tgt0 : ghostOf(ai, tgt0);
+  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z);
   const ready = S.t >= (ai.reactAt || 0);
-  ai.tgtPos = [tgt.x, tgt.y, tgt.z]; ai.tgtId = tgt.id; ai.clearing = null;
+  ai.tgtId = tgt.id; ai.clearing = null;
   if (tooFar(S, a, tgt)) return false;
   const err = aimAtTgt(S, a, inp, visible ? tgt : null, sk, dt, visible);
   // 遮蔽物: 撃たれた・開けた所に立っている・前の遮蔽物が向きに合わない → 探す（2.5秒ごと）
@@ -811,11 +830,13 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
     if (empty || a.ws.st === 'reload' || back || hrand(a.id, Math.floor(S.t / 20), 41) < 0.06) { pushAct(inp, { a: 'melee' }); inp.fire = false; ai.stuckT = 0; return true; }
   }
   inp.ads = d > 12 && canShoot;
-  if (canShoot) trigger(S, a, inp, d > rEff ? { ...sk, burst: [2, 4] } : sk, err < (d > 60 ? 0.02 : 0.06));
+  if (canShoot) trigger(S, a, inp, d > TRACK.near ? { ...sk, burst: d > rEff ? [2, 4] : sk.burst, rest: Math.min(1, (d - TRACK.near) / 70), rest2: Math.max(0, Math.min(1, (d - 100) / 80)) } : sk, err < (d > 60 ? 0.02 : 0.06));
   ai.stuckT = 0;
   return true;
 }
 
+// 見えなくなった相手（最後に見た所に、立っていると思う）
+const ghostOf = (ai, b) => ({ id: b.id, x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], st: 0, lean: 0, yaw: b.yaw, veh: b.veh, team: b.team, spd: 0 });
 const hardVeh = (S, b) => { const v = vehById(S, b.veh.id), s = v && seatOf(S, b); return !!s && !s.open && (!!VEH[v.type].tank || !!VEH[v.type].apc); };
 // ---- 工兵の RPG（11-20）: 15〜150m の見えている敵が、しゃがむ・伏せる・身を出している（物陰）か、5m 以内に2人以上固まっている、
 //  または 3 割の運で、構えて撃つ（考えるのは 4 秒ごと、撃ったら 20〜35 秒は使わない）。味方が敵の 7m 以内にいれば撃たない。
@@ -849,14 +870,13 @@ function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
-  const err = aimAtTgt(S, a, inp, tgt, sk, dt, true);
+  // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）・走る車の先（弾の分は aimAtTgt が足している）
+  const tofR = d / 170, tofB = d / 800, up = Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
+  const side = tgt.veh ? Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d) : 0;
+  const err = aimAtTgt(S, a, inp, tgt, sk, dt, true, { up, side });
   if (a.ws.slot !== 3) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'long' }); } return true; }
   // 撃った（空になった）: 銃へ
   if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
-  // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）
-  const tofR = d / 170, tofB = d / 800;
-  inp.pitch += Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
-  if (tgt.veh) inp.yaw += Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d); // 走る車の先を狙う（弾の分は aimAtTgt が足している）
   inp.ads = true;
   if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) {
     // 構えている間に、前がふさがった: 撃たずに銃へ戻す
@@ -905,7 +925,8 @@ function lost(S, w, a, inp, ctx, sk, dt) {
   const inCover = ai.cov && covAt(ai.cov, a);
   if (inCover && since < 7) {
     const e = eyeAI(S, a);
-    inp.yaw = turnToward(a.yaw, yawTo(tx - e[0], tz - e[2]), sk.turn * 0.5 * Math.PI / 180 * dt);
+    // 出てきそうな範囲（時間で広がる）を、左右に見回す
+    inp.yaw = turnToward(a.yaw, yawTo(tx - e[0], tz - e[2]) + Math.sin(S.t / 50 + a.id) * Math.min(0.5, doubt(S, ai) / Math.max(4, d)), sk.turn * 0.5 * Math.PI / 180 * dt);
     inp.pitch = a.pitch * 0.9;
     const kind = covKind(ctx, ai.cov, tx, tz);
     inp.stance = kind === 1 ? 1 : 0;
@@ -969,6 +990,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       const lx = threat ? threat.x : ai.hold.lx, lz = threat ? threat.z : ai.hold.lz;
       inp.yaw = turnToward(a.yaw, yawTo(lx - a.x, lz - a.z) + (threat ? 0 : ai.watchOff), sk.turn * 0.4 * Math.PI / 180 * dt);
       inp.pitch = a.pitch * 0.9;
+      if (!threat && glassOf(a) >= 1.9 && a.ws.st === 'ready' && a.ws.slot === 0) { if (!ai.watchZ || S.t > ai.watchZ.until) { const on = !(ai.watchZ && ai.watchZ.on); ai.watchZ = { on, until: S.t + SEC(S, on ? 3 + 3 * hrand(a.id, S.t, 17) : 1.5 + 1.5 * hrand(a.id, S.t, 18)) }; } inp.ads = ai.watchZ.on; }
       inp.stance = ai.hold.win ? 0 : ind ? (hrand(a.id, Math.floor(S.t / SEC(S, 8)), 14) < 0.6 ? 1 : 0) : ai.hold.k >= 0 && coverAgainst(ctx.nav, ctx.cv, ai.hold.k, lx, lz) === 1 ? 1 : (hrand(a.id, Math.floor(S.t / SEC(S, 8)), 14) < 0.5 ? 1 : 0);
       // 窓: 窓の外を見る（敵の来る方が窓の向きから外れていたら、窓の向きのまま少し振る）
       if (ai.hold.win && !threat) { const n = ai.hold.win; inp.yaw = turnToward(a.yaw, yawTo(n[0], n[1]) + ai.watchOff * 0.8, sk.turn * 0.4 * Math.PI / 180 * dt); }
@@ -1010,7 +1032,21 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       ai.bound = { x: a.x, z: a.z, until: S.t - 1 };
     }
   }
+  if (dg > 60 && !threat && scout(S, w, a, goalF)) return;
   moveToPoint(S, w, a, inp, to, ctx, sk, dt, { sprint: !!a.swim || (dg > 30 && !threat && !a.ai.tgt), face: !!a.swim || !a.ai.tgt });
+}
+// 倍率の高い照準器（3.5 倍から）を持つ人: 進む途中で、ときどき足を止めて、行く手の遠くをのぞいて探す（0.1.159。14〜26 秒ごとに 2.5〜4 秒。160m 先まで開けている向きだけ）
+function scout(S, w, a, f) {
+  const ai = a.ai; if (ai.spyT == null) ai.spyT = S.t + SEC(S, 4 + 14 * hrand(a.id, S.seed, 49));
+  if (S.t < ai.spyT || glassOf(a) < 3.5 || a.ws.slot !== 0 || a.ws.st !== 'ready' || a.swim || a.ground === false || (a.supp || 0) > 0.3) return false;
+  const e = eyeAI(S, a), y0 = yawTo(f.x - a.x, f.z - a.z);
+  for (let k = 0; k < 2; k++) {
+    const y = y0 + (hrand(a.id, S.t, 50 + k) - 0.5) * 0.9, x = a.x + Math.sin(y) * 160, z = a.z + Math.cos(y) * 160, h = heightAt(w, x, z) + 1.5;
+    if (!wLos(w, e[0], e[1], e[2], x, h, z)) continue;
+    ai.glass = { x, y: h, z, t: S.t, sweep: 0.14, until: S.t + SEC(S, 2.5 + 1.5 * hrand(a.id, S.t, 53)) }; ai.spyT = S.t + SEC(S, 14 + 12 * hrand(a.id, S.t, 54));
+    return true;
+  }
+  ai.spyT = S.t + SEC(S, 3); return false;
 }
 
 // クレイモア・対人地雷を、敵の来る方（lx, lz）へ向けて足もとの前に置く。置き終えたら（か、持っていなければ）false
@@ -1151,7 +1187,7 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
   if (ai.smokePlan && smokeGo(S, w, a, inp, dt)) return true;
   //  衛生だけ・新しい知らせ（4 秒）・敵が 20〜100m（近すぎると煙より撃ち合い、遠いと煙が届かない）・半分ほど（人によって使わない）
   if (a.warCls === 'medic' && !ai.smokePlan && d > 3 && d < 35 && (S.t + a.id) % 10 === 0 && hrand(S.seed + a.id, b.id, 88) < 0.5) {
-    const th = nearestIntel(S, b, 100);
+    const th = nearestIntel(S, a, 100, b);
     if (th && S.t - th.t < SEC(S, 4) && Math.hypot(th.x - b.x, th.z - b.z) > 20 && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, b.x, b.y + 0.4, b.z) && smokeBetween(S, th.x, (th.y ?? b.y) + 1.5, th.z, b.x, b.y + 0.4, b.z) < 0.5) {
       const L = Math.hypot(th.x - b.x, th.z - b.z), sx = b.x + (th.x - b.x) / L * 5, sz = b.z + (th.z - b.z) / L * 5;
       if (Math.hypot(sx - a.x, sz - a.z) < 30 && smokeOK(S, a, sx, sz)) { ai.smokePlan = { x: sx, z: sz, until: S.t + SEC(S, 3), r: 'revive' }; if (smokeGo(S, w, a, inp, dt)) return true; }
@@ -1250,7 +1286,7 @@ function downThink(S, w, a, inp, ctx, sk, dt) {
   if (ai.dgo && (S.t > ai.dgo.until || Math.hypot(ai.dgo.x - a.x, ai.dgo.z - a.z) < 0.6)) ai.dgo = null;
   if (!ai.dgo && (S.t + a.id) % 20 === 0) {
     const tb = ai.tgt != null ? S.byId[ai.tgt] : null;
-    const th = tb && tb.alive && !tb.down ? tb : nearestIntel(S, a, 150);
+    const th = tb && tb.alive && !tb.down ? (ai.tgtPos ? { x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2] } : tb) : nearestIntel(S, a, 150); // 最後に見た所から逃げる
     let goal = null;
     if (th && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, a.x, a.y + 0.35, a.z)) {
       if (ctx.covers > 0) { ctx.covers--; const c = findCover(S, w, a, ctx, th.x, th.z, { R: 6, pref: 0 }); if (c) goal = [c.x, c.z]; }
@@ -1707,6 +1743,8 @@ function scan(S, w, a, ctx, sk) {
   const ai = a.ai, foes = ctx.live[1 - a.team];
   const e = eyeAI(S, a);
   const maxD = rangeOf(a)[2] * 1.1;
+  // 目（eyes.js）: 人ごとの違い・目の向き・のぞいている照準器。戦車の砲手と車長・装甲車の砲は、席の倍率のある照準器で見ているので、今までの速さより遅くしない
+  const E = eyesOf(S, a), sighted = a.veh ? seatLens(S, a) : null, Ls = sighted || lensOf(a), gaze = ai.tgt != null || (ai.look && S.t - ai.lookT < SEC(S, 1.5)) || (a.ads || 0) > 0.7 || Ls.half ? 0 : gazeOf(S, a), busy = (a.spd || 0) > 3.5 ? 0.75 : 1; // 走りながらは、遠くを見つけにくい
   const cand = [];
   for (const b of foes) {
     const d = Math.hypot(b.x - a.x, b.z - a.z);
@@ -1716,18 +1754,20 @@ function scan(S, w, a, ctx, sk) {
     if (b.veh && !worth(S, a, b, d)) { if (ai.tgt === b.id) ai.tgt = null; continue; }
     cand.push([d, b]);
   }
+  // のぞいている時は、像の中の人を先に調べる
+  if (Ls.half) for (const c of cand) if (Math.abs(angDiff(yawTo(c[1].x - a.x, c[1].z - a.z), a.yaw)) < Ls.half) c[0] *= 0.1;
   cand.sort((p, q) => p[0] - q[0]);
   // 今の相手（c0）が見えている間は、近さが同じくらいの敵（今の相手までの 2/3 より近くはない）が見えても、狙う相手を替えない（12-27 05:02）。
   //  前は、いつも見えた中でいちばん近い敵へ替えていた: 身を乗り出す・向きを変えるだけで見える敵が入れ替わり、替えるたびに撃ち始めるまでの待ち（reactAt）が
   //  やり直しになって、撃たないまま止まることがあった。見えなくなって 0.3 秒までも、替えない。
   //  銃で撃てない相手（戦車・装甲車の中）と、足を止めて撃つには遠い相手（ちょうどよい距離の 2 倍より先）からは、撃てる敵へ替える。砲口がふさがっている間は、前のとおり近い順
-  const c0 = ai.tgt != null ? S.byId[ai.tgt] : null, dc = c0 ? Math.hypot(c0.x - a.x, c0.z - a.z) : 0, dF2 = rangeOf(a)[1] * 2;
+  const c0 = ai.tgt != null ? S.byId[ai.tgt] : null, p0 = c0 && ai.tgtPos && S.t - (ai.seenT ?? -1e9) >= SCAN_EVERY * 2 ? { x: ai.tgtPos[0], z: ai.tgtPos[2] } : c0, dc = p0 ? Math.hypot(p0.x - a.x, p0.z - a.z) : 0, dF2 = rangeOf(a)[1] * 2;
   const keep = !!c0 && c0.alive && !c0.down && S.t - (ai.blkT ?? -1e9) > SEC(S, 0.5), hard = (b) => !!b.veh && hardVeh(S, b);
   const better = (b, d) => d < dc * KEEP_D || (!a.veh && ((dc > dF2 && d <= dF2) || (hard(c0) && !hard(b))));
-  let found = null, alt = null, n = 0;
-  for (const [d, b] of cand) {
+  let found = null, alt = null, n = 0, odd = null;
+  for (const [, b] of cand) {
     if (n >= 4 || alt) { if (!keep) break; if (b !== c0) continue; }
-    const ang = Math.abs(angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw));
+    const d = Math.hypot(b.x - a.x, b.z - a.z), turn = angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw), ang = Math.abs(turn);
     // 聞こえる: 撃った音（90m まで）・走る足音（16m まで）
     const heard = (b.fireK || 0) > 0.2 && d < 90, steps = !heard && d < 16 && (b.spd || 0) > 3.2 && b.ground !== false;
     const fov = ai.tgt === b.id ? 2.0 : 1.05;
@@ -1737,7 +1777,7 @@ function scan(S, w, a, ctx, sk) {
     n++;
     const by = b.y + (b.st > 1.5 ? 0.35 : b.st > 0.5 ? 0.95 : 1.35);
     const mem = ai.seen || (ai.seen = {});
-    const r = mem[b.id] || (mem[b.id] = { det: 0, t: -1e9 });
+    const r = mem[b.id] || (mem[b.id] = { det: 0, n: 0, t: -1e9 });
     // 胸が隠れていても、頭が出ていれば（低い壁・窓の下・土のうの向こう）見える。体の一部だけなので見つけにくい（11-20）
     //  見通しの結果は 0.3 秒・どちらも 0.6m 動かない間は使い回す（11-26: 撃ち合いの間、同じ相手を何度も遠くまで調べて重かった）
     let part;
@@ -1751,7 +1791,9 @@ function scan(S, w, a, ctx, sk) {
     }
     // 見えないが聞こえた（壁・角の向こうの銃声や足音）: 人と同じく、音のしたおおよその向き（±8°・遠いほどずれる）へ振り向く（11-26）。
     //  狙う相手がいるとき・振り向いてすぐ（1.5 秒）はしない。振り向けば、見回しで見つけられる
-    if (!part && (heard || steps) && ai.tgt == null && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
+    //  50m より遠い銃声は、線が通っていても、視野の外なら同じ（back。0.1.159）。前は、背中の向こうの遠い敵も、音だけで正確に見つけた
+    const back = ang > fov && d > EYE.near && !edge;
+    if ((!part || back) && (heard || steps) && ai.tgt == null && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
       const err = (hrand(a.id, S.t, 43) - 0.5) * (0.28 + Math.min(0.3, d / 300)), ang2 = yawTo(b.x - a.x, b.z - a.z) + err;
       ai.look = [a.x + Math.sin(ang2) * d, b.y + 1.3, a.z + Math.cos(ang2) * d]; ai.lookT = S.t;
     }
@@ -1759,25 +1801,36 @@ function scan(S, w, a, ctx, sk) {
     // 煙（発煙弾）の向こうは見えない。薄いところは見つけにくい（11-19 18:16）
     const sm = smokeBetween(S, e[0], e[1], e[2], b.x, by, b.z);
     if (sm >= 0.6) continue;
+    forget(S, r, b); // 見えなかった間に忘れた分
     // 遠い・伏せ・しゃがみ・茂みの向こう・麦畑の伏せは見つけにくい（見ている時間をためる）
     // 遠くの相手を見つける速さ（12-04 12:51「高所で一方的に撃っているときに…遠い距離から多数の敵が一瞬で見つけて集中砲火するのはおかしい」）:
     //  遠いほど遅い（30m まで 1・100m 0.6・200m 0.3・その先 0.18）。撃っている相手の光と音で見つけやすいのは近い時だけ（60m で 2 倍 → 300m で 1 倍）。
     //  高い所（6m 以上上・60m より先）は見上げないので 0.7 倍。撃っていても 150m より先は茂み・葉の隠れが効く
     const fire = (b.fireK || 0) > 0.2, fireK = fire ? 1 + Math.max(0, Math.min(1, 1 - (d - 60) / 240)) : 1;
-    let k = (d < 30 ? 1 : d < 100 ? 0.6 : d < 200 ? 0.3 : 0.18) * (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 0.75 : 1) * ((b.spd || 0) > 1 ? 1.3 : 1) * fireK * (ang < 0.5 ? 1 : ang <= fov || heard ? 0.6 : 0.35) * part;
-    if (d > 60 && b.y - a.y > 6 && ai.tgt !== b.id) k *= 0.7;
-    //  もう 3 人以上が狙っている遠く（120m より先）の相手は、ほかの人は気づくのが半分の速さ（それぞれ自分の前を見ている）
-    if (d > 120 && ai.tgt !== b.id && ctx.focus && (ctx.focus[a.team].get(b.id) || 0) >= 3) k *= 0.5;
+    //  50m までは、この表のまま。50〜90m で、見かけの大きさ・倍率・目の向きの決まり（eyes.js の seeRate）へ移る（0.1.159）
+    let k = (d < 30 ? 1 : d < 100 ? 0.6 : d < 200 ? 0.3 : 0.18) * (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 0.75 : 1) * ((b.spd || 0) > 1 ? 1.3 : 1) * fireK * (ang < 0.5 ? 1 : ang <= fov || heard ? 0.6 : 0.35) * part, kn = k;
+    const mix = Math.max(0, Math.min(1, (d - EYE.near) / (EYE.far - EYE.near)));
+    if (mix > 0) {
+      const [ki0, ka0] = seeRate(S, E, Ls, b, d, Math.abs(turn - gaze * gazeK(d)), part, fire), bl = back ? 0 : blendK(w, b) * busy * luckOf(S, a, b), ki = ki0 * bl, ka = ka0 * bl;
+      k = sighted ? Math.max(k, ki) : k * (1 - mix) + ki * mix; kn = Math.max(kn * (1 - mix) + ka * mix, k);
+      // 撃ち合っている間は、ほかの遠い相手（60m から）に気づきにくい（目の前の相手に集中している）
+      if (!sighted && d > 60 && ai.tgt != null && ai.tgt !== b.id && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) { const q = 1 - 0.5 * Math.min(1, (d - 60) / 30); k *= q; kn *= q; }
+    }
+    let hid = 1;
+    if (d > 60 && b.y - a.y > 6 && ai.tgt !== b.id) hid *= 0.7;
+    //  もう何人も狙っている遠くの相手は、ほかの人は気づくのが遅い（それぞれ自分の前を見ている。前は 120m より先・3 人から半分だけ）
+    if (d > 50 && ai.tgt !== b.id && ctx.focus) hid *= shareK(ctx.focus[a.team].get(b.id) || 0, d);
     if (d > 12 && (!fire || d > 150)) {
-      const ck = concealK(w, e, b, by); if (ck < 0.07) continue; k *= ck;
+      const ck = concealK(w, e, b, by); if (ck < 0.07) continue; hid *= ck;
       // 明るい外から、屋根の下（建物の中の影）にいる相手は見えにくい（撃てば光で分かる）
-      if (d > 8 && underRoof(w, b.x, b.y, b.z) && !underRoof(w, a.x, a.y, a.z)) k *= 0.55;
+      if (d > 8 && underRoof(w, b.x, b.y, b.z) && !underRoof(w, a.x, a.y, a.z)) hid *= 0.55;
     }
     // 撃たれて頭を下げている（制圧）と、見回しが鈍る
-    k *= 1 - 0.5 * Math.min(1, a.supp || 0);
-    k *= 1 - sm;
-    r.det = Math.min(1.5, r.det + k * SCAN_EVERY * S.dt * 2.4);
-    r.t = S.t;
+    hid *= (1 - 0.5 * Math.min(1, a.supp || 0)) * (1 - sm);
+    r.det = Math.min(1.5, r.det + k * hid * SCAN_EVERY * S.dt * EYE.rate); r.n = Math.min(1.5, (r.n || 0) + kn * hid * SCAN_EVERY * S.dt * EYE.rate);
+    r.t = S.t; r.x = b.x; r.z = b.z;
+    // 何かいる（敵とは、まだ分からない）: そちらを見る。倍率のある照準器を持っていれば、のぞいて確かめる（glance）
+    if (r.det < 1 && r.n >= 1 && !odd && S.t - (r.g ?? -1e9) > SEC(S, 8)) odd = [b, d, r];
     if (r.det >= 1) { if (b === c0 || !keep || better(b, d)) { found = b; break; } alt = b; }
   }
   if (alt && !found && S.t - (ai.seenT ?? -1e9) > SEC(S, KEEP_T)) found = alt;
@@ -1785,10 +1838,25 @@ function scan(S, w, a, ctx, sk) {
   if (found) {
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 0.5)) ai.see0 = S.t; // 敵が見え始めた時（だれでも。0.5 秒より長くとぎれたら、始めから）
     // 撃ち返すまで: 人ごとの反応に、遠いほど長い間（狙いを合わせる。200m で +0.5 秒）
-    if (ai.tgt !== found.id) { const dF = Math.hypot(found.x - a.x, found.z - a.z); ai.tgt = found.id; ai.reactAt = S.t + Math.round((sk.react[0] + (sk.react[1] - sk.react[0]) * hrand(a.id, S.t, 21) + Math.min(1.2, Math.max(0, dF - 60) / 280)) / S.dt); }
+    if (ai.tgt !== found.id) { const dF = Math.hypot(found.x - a.x, found.z - a.z), slow = 1 + (E.react - 1) * Math.max(0, Math.min(1, (dF - TRACK.near) / 30)); ai.tgt = found.id; ai.reactAt = S.t + Math.round(((sk.react[0] + (sk.react[1] - sk.react[0]) * hrand(a.id, S.t, 21)) * slow + Math.min(1.2, Math.max(0, dF - 60) / 280)) / S.dt); }
     ai.seenT = S.t; ai.tgtPos = [found.x, found.y, found.z]; ai.tgtId = found.id;
     tellSquad(S, a, found);
+  } else if (ai.tgt == null && !a.veh) {
+    if (odd) glance(S, a, odd[0], odd[1], odd[2]);
+    // そばの味方が撃っている: 撃っている方へ、おおよそ目をやる（敵の場所は分からない）
+    else if ((S.t + a.id * 11) % SEC(S, 1) < SCAN_EVERY && S.t - (ai.lookT ?? -1e9) > SEC(S, 3)) {
+      const m = ctx.live[a.team].find(q => q !== a && (q.fireK || 0) > 0.2 && Math.hypot(q.x - a.x, q.z - a.z) < 30);
+      if (m && hrand(a.id, S.t, 45) < 0.5) { const y = m.yaw + (hrand(a.id, S.t, 46) - 0.5) * 0.4; ai.look = [m.x + Math.sin(y) * 80, a.y + 1.3, m.z + Math.cos(y) * 80]; ai.lookT = S.t; }
+    }
   }
+}
+// 何かいる: おおよその向き（±2°）を見る。倍率のある照準器があれば、足を止めて 3 秒までのぞく（think の glass）
+function glance(S, a, b, d, r) {
+  const ai = a.ai; if (S.t - (ai.lookT ?? -1e9) <= SEC(S, 1.5)) return;
+  r.g = S.t; // 同じ相手を確かめ直すのは 8 秒たってから（分からない物を見つめて、止まり続けない）
+  const y = yawTo(b.x - a.x, b.z - a.z) + (hrand(a.id, S.t, 47) - 0.5) * 0.07;
+  ai.look = [a.x + Math.sin(y) * d, b.y + 1.2, a.z + Math.cos(y) * d]; ai.lookT = S.t;
+  if (glassOf(a) >= 1.9 && !((a.supp || 0) > 0.3) && !a.swim && S.t - (ai.glass ? ai.glass.until : -1e9) > SEC(S, 4)) ai.glass = { x: ai.look[0], y: ai.look[1], z: ai.look[2], until: S.t + SEC(S, 3) };
 }
 // 屋根の下（頭の上 4m までに天井・床がある）
 function underRoof(w, x, y, z) { return ceilAt(w, x, z, y + 0.5) < y + 4; }
@@ -1881,7 +1949,7 @@ function bushGrid(w) {
 }
 
 // 狙う（弾の落ちと、相手の動きの見越しを足す）。戻り値: 狙いのずれ（ラジアン）
-function aimAtTgt(S, a, inp, b0, sk, dt, visible) {
+function aimAtTgt(S, a, inp, b0, sk, dt, visible, o = {}) {
   const ai = a.ai, e = eyeAI(S, a);
   const b = b0 || { id: ai.tgt, x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], st: 0, vx: 0, vz: 0 };
   const head = Math.hypot(b.x - a.x, b.z - a.z) < 20 && hrand(a.id, Math.floor(S.t / 120), 22) < 0.35;
@@ -1889,22 +1957,40 @@ function aimAtTgt(S, a, inp, b0, sk, dt, visible) {
   const ty = Math.max(b.y + (b.st > 1.5 ? 0.3 : b.st > 0.5 ? (head ? 1.15 : 0.85) : (head ? 1.62 : 1.25)), b.wet > 0.05 ? b.y + b.wet + 0.3 : -1e9);
   const W = curW(a), v = (W && W.vel) || 800;
   const dx0 = b.x - e[0], dz0 = b.z - e[2], d = Math.hypot(dx0, dz0), tof = d / v;
-  const tx = b.x + (b.vx || 0) * tof, tz = b.z + (b.vz || 0) * tof;
-  const dx = tx - e[0], dy = ty - e[1], dz = tz - e[2], h = Math.hypot(dx, dz);
+  // 相手の場所・速さ・高さは、目で追って見積もる（eyes.js の track）。30m までは今までどおり、60m から先は見積もりだけ。
+  //  見越しは人ごと・2 秒ごとに ±24% ずれる。走る向きを変える・跳ぶと、追いつくまで外れる（前は遅れなしで、走っても跳んでも同じだけ当たった）
+  //  戦車の砲手と車長・装甲車の砲は、今までどおり（砲の照準が、相手の速さと距離から狙う先を決める）
+  const eyeZ = a.veh ? seatLens(S, a) : null, far = b0 && !eyeZ ? Math.max(0, Math.min(1, (d - TRACK.near) / (TRACK.far - TRACK.near))) : 0, q = b0 && b0.id != null ? track(S, a, b0, dt) : null, E = eyesOf(S, a);
+  const z = Math.max(1, a.mountW ? 4 : (a.ads || 0) > 0.7 ? glassOf(a) : 1), fine = Math.pow(z, -0.3); // 倍率の高い照準器で見ているほど、動きを読み違えにくい
+  const mixed = (x, y) => q ? x + (y - x) * far : x, lead = 1 + far * TRACK.lead * fine * 2 * (hrand(a.id, Math.floor(S.t / 120), 331) - 0.5) / E.far;
+  const px = mixed(b.x, q && q.x), pz = mixed(b.z, q && q.z), py = mixed(b.y, q && q.y) - b.y, vx = mixed(b.vx || 0, q && q.vx), vz = mixed(b.vz || 0, q && q.vz);
+  const tx = px + vx * tof * lead, tz = pz + vz * tof * lead;
+  const dx = tx - e[0], dy = ty + py - e[1], dz = tz - e[2], h = Math.hypot(dx, dz);
   let wantYaw = yawTo(dx, dz), wantPitch = Math.atan2(dy + 0.5 * G * tof * tof, h);
   // ぶれ: 目標が変わったら大きく、狙い続けると小さく。遠いと少し大きい（体が小さく見える）。動きながらは大きい
   if (ai.aimId !== b.id) { ai.aimId = b.id; ai.aimErr = sk.err * (0.7 + 0.6 * hrand(a.id, S.t, 31)) * Math.PI / 180; ai.aimT = 0; ai.aimDir = hrand(a.id, S.t, 32) * Math.PI * 2; }
   ai.aimT += dt;
+  // 急に向きを変えた・跳んだ: 狙い直し（ずれが大きくなり、また 1 秒ほどで合っていく。遠いほど効く）
+  if (far > 0) { const swerve = Math.hypot((b0.vx || 0) - q.vx, (b0.vz || 0) - q.vz) > 2.5, hop = b0.ground === false || Math.abs(b0.vy || 0) > 1.2, lim = hop ? 0.7 : 1.0; if ((swerve || hop) && ai.aimT > lim) ai.aimT += (lim - ai.aimT) * far; }
   const settle = Math.exp(-ai.aimT * 1.4);
-  const rk = h < 20 ? 1 : Math.max(0.35, 1 - (h - 20) / 200);
+  //  遠い相手への角度のずれは、照準器の倍率で決まる（0.1.159。前は、等倍でも 150m で 0.35 倍まで小さくなった）
+  const rk0 = h < 20 ? 1 : Math.max(0.35, 1 - (h - 20) / 200);
+  const rk = rk0 + ((z > 1.5 ? Math.max(0.7 / Math.sqrt(z), 1 - (h - 20) / 200) : Math.max(0.6, 1 - (h - 20) / 320)) / E.far - rk0) * far;
   const mv = Math.min(1, (a.spd || 0) / 4);
-  let err = ai.aimErr * (0.22 + 0.78 * settle) * rk * (1 + (a.supp || 0)) * (visible ? 1 : 2) * (1 + mv * 0.6);
+  // 横へ動く相手は、追いながら撃つので外しやすい（見かけの速さに比例）
+  const run = b0 ? far * fine * Math.min(0.03, Math.abs(vx * dz - vz * dx) / Math.max(1, h * h) * 0.09) : 0;
+  let err = (ai.aimErr * (0.22 + 0.78 * settle) * rk + run) * (1 + (a.supp || 0)) * (visible ? 1 : 2) * (1 + mv * 0.6);
+  if (far > 0) err *= 1 + far * (drift(S, a) - 1);
+  if (!b0 && h > TRACK.near) err += doubt(S, ai) / h; // 見えない間: 最後に見た所から、時間で広がる範囲のどこか
   const wob = ai.aimDir + ai.aimT * 0.9;
   wantYaw += Math.cos(wob) * err; wantPitch += Math.sin(wob) * err * 0.6;
   if (W) { wantPitch -= (a.ws.rp * Math.PI / 180) * sk.comp; wantYaw -= (a.ws.ry * Math.PI / 180) * sk.comp; }
-  const step = sk.turn * Math.PI / 180 * dt;
-  inp.yaw = turnToward(a.yaw, wantYaw, step);
-  inp.pitch = a.pitch + Math.max(-step, Math.min(step, wantPitch - a.pitch));
+  wantPitch += o.up || 0; wantYaw += o.side || 0;
+  // 振り向く速さ: 30m までは今までどおり一定。遠い相手には、合うほどゆっくり（追いながら、細かく合わせる）。前は、遠くても一定の速さで向き、ぴたりと止まった
+  const full = sk.turn * Math.PI / 180 * dt, flow = far > 0 ? Math.abs(vx * dz - vz * dx) / Math.max(1, h * h) : 0, pace = (x) => far > 0 ? full + (Math.min(full, (Math.max(0.03, Math.abs(x) * 8) + flow) * dt) - full) * far : full;
+  const sp = pace(wantPitch - a.pitch);
+  inp.yaw = turnToward(a.yaw, wantYaw, pace(angDiff(wantYaw, a.yaw)));
+  inp.pitch = a.pitch + Math.max(-sp, Math.min(sp, wantPitch - a.pitch));
   return Math.abs(angDiff(inp.yaw, wantYaw)) + Math.abs(inp.pitch - wantPitch);
 }
 

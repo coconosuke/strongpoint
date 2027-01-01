@@ -328,15 +328,16 @@ export function trigger(S, a, inp, sk, onTarget) {
     if (!ai.burst) { ai.burst = Math.round(sk.burst[0] + (sk.burst[1] - sk.burst[0]) * hrand(a.id, S.t, 41)); ai.burstN = a.stats.sh; ai.burstGap = 0; }
     if (a.stats.sh - ai.burstN >= ai.burst) {
       ai.burstGap = (ai.burstGap || 0) + S.dt;
-      if (ai.burstGap > 0.18 + 0.25 * hrand(a.id, S.t, 42)) { ai.burst = 0; }
+      if (ai.burstGap > 0.18 + 0.25 * hrand(a.id, S.t, 42) + (sk.rest2 || 0) * (0.25 + 0.35 * hrand(a.id, ai.burstN, 43))) { ai.burst = 0; } // sk.rest2: 遠い相手（0〜1）は、狙い直す間を長く
       return;
     }
     inp.fire = true;
   } else {
     // 単発: 押して離す
     ai.semiT = (ai.semiT || 0) + S.dt;
-    const gap = W.cat === 'shotgun' ? 0.45 : W.cat === 'pistol' ? 0.22 : 0.18;
-    if (ai.semiT > gap) { inp.fire = true; ai.semiT = 0; }
+    //  sk.rest: 遠い相手（0〜1）は、反動がおさまって狙い直してから、次を撃つ
+    const gap = (W.cat === 'shotgun' ? 0.45 : W.cat === 'pistol' ? 0.22 : 0.18) + (sk.rest || 0) * (0.35 + 0.4 * hrand(a.id, a.stats.sh, 44));
+    if (ai.semiT > gap && !(sk.rest > 0.5 && a.ws.rp > 0.35 && ai.semiT < 1.6)) { inp.fire = true; ai.semiT = 0; }
   }
 }
 

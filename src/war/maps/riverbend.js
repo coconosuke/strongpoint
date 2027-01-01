@@ -889,7 +889,7 @@ export function buildRiverbend(seed = 7) {
       addBox(ww, { x0: a, z0: z1, x1: b, z1: z1 + 0.3, y0: y - 0.2, y1: y + 1.0, mat: M.CONCRETE, kind: 'rail', col: '#9b9a94' });
     }
     // 橋脚（川床から板の下まで）
-    for (const t of [0.33, 0.66]) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; addBox(ww, { x0: x - 0.6, z0: z0 + 1, x1: x + 0.6, z1: z1 - 1, y0: gy(x, zc) - 0.5, y1: y - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
+    for (const t of [0.33, 0.66]) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; addBox(ww, { x0: x - 0.6, z0: z0 + 1, x1: x + 0.6, z1: z1 - 1, y0: Math.min(...[-0.6, 0, 0.6].flatMap(k => [z0 + 1, zc, z1 - 1].map(z => gy(x + k, z)))) - 0.5, y1: y - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
     // 橋台（盛り土の端を止めるコンクリートの壁。板の端の下）
     if (BR.abA) addBox(ww, { x0: xa, z0: z0 - 0.3, x1: xa + 4, z1: z1 + 0.3, y0: BR.W - 0.6, y1: ya - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' });
     if (BR.abB) addBox(ww, { x0: xb - 4, z0: z0 - 0.3, x1: xb, z1: z1 + 0.3, y0: BR.W - 0.6, y1: yb - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
@@ -1015,18 +1015,34 @@ export function buildRiverbend(seed = 7) {
       let clear = true; for (let k = 1; k < 8; k++) { const t = k / 8; if (inOther(bd, q.x + (cx - q.x) * t, q.z + (cz - q.z) * t)) { clear = false; break; } }
       if (!clear) continue;
       const py = q.pts[1][1] - 2.3, hy = bd.y + Math.min(bd.floors || 1, 2) * 2.9 - 0.45;
-      const a = [q.x + dx * 0.18, py, q.z + dz * 0.18], b = [cx - dx * 0.14, hy, cz - dz * 0.14];
+      const a = [q.x + dx * 0.18, py, q.z + dz * 0.18]; let b = [cx - dx * 0.14, hy, cz - dz * 0.14];
+      // 家の範囲の端に壁がない所（引っ込んだ入口・壁の低い側）: いちばん近い壁の、電柱の側の面へ付ける（前は、壁のない宙に金具が浮いた。0.1.159）
+      { let w0 = null; for (const wb of ww.boxes) { if (wb.bld !== bd.id || (wb.kind !== 'wall' && wb.kind !== 'pillar') || wb.y1 < hy + 0.06 || wb.y0 > hy - 0.1) continue; const wx = Math.max(wb.x0, Math.min(wb.x1, b[0])), wz = Math.max(wb.z0, Math.min(wb.z1, b[2])), d = Math.hypot(wx - b[0], wz - b[2]); if (!w0 || d < w0.d) w0 = { d, wx, wz }; }
+        if (w0 && w0.d > 0.2) { const ex = q.x - w0.wx, ez = q.z - w0.wz, el = Math.hypot(ex, ez) || 1; b = [w0.wx + ex / el * 0.08, hy, w0.wz + ez / el * 0.08]; } }
       const mc = { mat: M.METAL, kind: 'pole', col: '#4a4d4f', layer: 10, walk: false, detail: true };
-      addBox(ww, { x0: a[0] - 0.05, z0: a[2] - 0.05, x1: a[0] + 0.05, z1: a[2] + 0.05, y0: py - 0.25, y1: py + 0.08, ...mc });
-      addBox(ww, { x0: b[0] - 0.06, z0: b[2] - 0.06, x1: b[0] + 0.06, z1: b[2] + 0.06, y0: hy - 0.1, y1: hy + 0.06, ...mc });
-      (ww.wires || (ww.wires = [])).push({ a, b, sag: 0.02 * bdist, pa: q.pts.pole ?? -1, pb: -1, drop: 1 });
+      // 柱の側の金具は、腕木と同じ「柱の部品」: 電柱が倒れたら、いっしょに消える（前は一覧になく、倒れた後も 6.6m の高さに浮いて残った。0.1.159）。家の側の金具（hook）が消えたら、電線のはしも落ちる
+      const on = addBox(ww, { x0: a[0] - 0.05, z0: a[2] - 0.05, x1: a[0] + 0.05, z1: a[2] + 0.05, y0: py - 0.25, y1: py + 0.08, ...mc }); if (q.pts.pole != null && ww.poleParts[q.pts.pole]) ww.poleParts[q.pts.pole].push(on.id);
+      const hk = addBox(ww, { x0: b[0] - 0.06, z0: b[2] - 0.06, x1: b[0] + 0.06, z1: b[2] + 0.06, y0: hy - 0.1, y1: hy + 0.06, ...mc });
+      (ww.wires || (ww.wires = [])).push({ a, b, sag: 0.02 * bdist, pa: q.pts.pole ?? -1, pb: -1, drop: 1, hook: hk.id });
     } }
   // 舗装（広場は石畳・工場の構内はコンクリート）と歩道（町の通り）
   ww.paved = PAVED;
+  seat(ww);
   ww.walks = [[[704, 700], [902, 700]], [[748, 612], [748, 846]], [[840, 608], [840, 846]], [[748, 652], [884, 652]], [[700, 772], [884, 772]], [[790, 772], [790, 846]], [[790, 604], [790, 700]]];
   return finishWorld(ww);
 }
 
+// 斜面に置いた物の据え付け（0.1.159）: 土のうの列・荷の積み場の台は、低い側が浮かないように、底を地面の下まで伸ばす（上の高さは変えない）。岩は、浮いた分だけ沈める。
+//  地面に着いている箱だけ（屋根の上の土のうなどは、そのまま）。箱の数と番号は変えない（保存とオンラインの箱の番号が同じ）
+function seat(ww) {
+  for (const b of ww.boxes) {
+    const bag = b.kind === 'sandbag' || (b.kind === 'floor' && b.y1 - b.y0 < 1.5); if (!b.alive || (!bag && b.kind !== 'rock')) continue;
+    let lo = 1e9, hi = -1e9; const nx = Math.max(1, Math.ceil((b.x1 - b.x0) / 0.5)), nz = Math.max(1, Math.ceil((b.z1 - b.z0) / 0.5)), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const u = i / nx * 2 - 1, v = j / nz * 2 - 1; if (!bag && u * u + v * v > 0.85) continue; const h = heightAt(ww, cx + u * (b.x1 - b.x0) / 2, cz + v * (b.z1 - b.z0) / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    if (b.y0 > hi + 0.12 || b.y0 <= lo + 0.1) continue;
+    if (bag) b.y0 = lo - 0.1; else { const dy = Math.min(b.y0 - lo - 0.05, (b.y1 - b.y0) * 0.5); b.y0 -= dy; b.y1 -= dy; }
+  }
+}
 function rock(ww, x, z, s, rnd) {
   const y = heightAt(ww, x, z) - 0.3 * s;
   const col = ['#8a8780', '#7c7a74', '#95918a'][Math.floor(rnd() * 3)];

@@ -430,7 +430,7 @@ export function latticeTower(ww, cx, cz, h = 30, o = {}) {
   addBox(ww, { x0: cx + w + 0.1, z0: cz - 0.25, x1: cx + w + 0.14, z1: cz - 0.21, y0: y, y1: y + h, ...D, col: '#8a8d90', detail: true });
   addBox(ww, { x0: cx + w + 0.1, z0: cz + 0.21, x1: cx + w + 0.14, z1: cz + 0.25, y0: y, y1: y + h, ...D, col: '#8a8d90', detail: true });
   // 板のアンテナ（上の 3 面）・皿のアンテナ（2 つ）
-  for (const [sx, sz] of [[0, -1], [1, 0], [0, 1]]) addBox(ww, { x0: cx + sx * (w + 0.25) - (sz ? 0.25 : 0.06), z0: cz + sz * (w + 0.25) - (sx ? 0.25 : 0.06), x1: cx + sx * (w + 0.25) + (sz ? 0.25 : 0.06), z1: cz + sz * (w + 0.25) + (sx ? 0.25 : 0.06), y0: y + h - 2.6, y1: y + h - 0.4, ...D, col: '#e1e1dc', detail: true });
+  for (const [sx, sz] of [[0, -1], [1, 0], [0, 1]]) addBox(ww, { x0: cx + sx * (w + 0.25) - (sz ? 0.25 : 0.06), z0: cz + sz * (w + 0.25) - (sx ? 0.25 : 0.06), x1: cx + sx * (w + 0.25) + (sz ? 0.25 : 0.06), z1: cz + sz * (w + 0.25) + (sx ? 0.25 : 0.06), y0: y + h - 2.6, y1: y + h - 0.1, ...D, col: '#e1e1dc', detail: true }); // 上の端は、上の台の下の面に付ける
   for (const [sx, hy] of [[-1, h - 7], [1, h - 11]]) addBox(ww, { x0: cx + sx * (w + 0.1) - (sx < 0 ? 0.25 : 0), z0: cz - 0.45, x1: cx + sx * (w + 0.1) + (sx > 0 ? 0.25 : 0), z1: cz + 0.45, y0: y + hy - 0.45, y1: y + hy + 0.45, ...D, col: '#d8d8d2', detail: true });
 }
 // 機器の小屋（コンクリートの箱・鉄の扉・空調の室外機・ケーブルの橋）。rot 1 で長い方が z

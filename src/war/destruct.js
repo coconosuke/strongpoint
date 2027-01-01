@@ -33,6 +33,49 @@ function copyProps(b) {
 }
 const chunkOf = (ww, x, z) => { const NX = Math.ceil(ww.sx / CH), NZ = Math.ceil(ww.sz / CH); return Math.min(NZ - 1, Math.max(0, Math.floor(z / CH))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x / CH))); };
 
+// ---- 支えを失った物（0.1.159）: 壊れた物に付いていただけの小さな物（街灯の腕と灯り・看板・ひさし・電線の金具・積んだ上の箱）は、いっしょに壊れる。
+//  前は、付いていた先だけが消えて、空中に残った（倒れた電柱の金具・崩れた教会のとがった屋根・倒された街灯の灯り）。
+//  壊れた物（areas: [x0,y0,z0,x1,y1,z1]）に触れていた物から、触れ合う物をたどり、地面・建物の壁と床・坂の板・立っている柱に着くか、40 個より多いかたまりなら残す
+const TOUCH = 0.12, LOOSE_MAX = 40, FRAME = new Set(['wall', 'floor', 'container', 'pier']);
+const hits = (a, b, m = TOUCH) => a.x0 <= b.x1 + m && b.x0 <= a.x1 + m && a.z0 <= b.z1 + m && b.z0 <= a.z1 + m && a.y0 <= b.y1 + m && b.y0 <= a.y1 + m;
+const aabb = (d) => { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (const p of d.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); } return { x0, y0, z0, x1, y1, z1 }; };
+const grounded = (ww, e) => { let h = -1e9; for (const x of [e.x0, (e.x0 + e.x1) / 2, e.x1]) for (const z of [e.z0, (e.z0 + e.z1) / 2, e.z1]) h = Math.max(h, heightAt(ww, x, z)); return e.y0 <= h + TOUCH; };
+const nextTo = (ww, e) => nearBoxes(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.3).filter(b => b.alive && b !== e && hits(b, e));
+const onCyl = (ww, e) => cylsNear(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.4).some(c => hits({ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }, e));
+const onRamp = (ww, e) => (ww.ramps || []).some(r => !r.dead && e.x0 <= r.x1 + TOUCH && e.x1 >= r.x0 - TOUCH && e.z0 <= r.z1 + TOUCH && e.z1 >= r.z0 - TOUCH && e.y0 <= Math.max(r.y0, r.y1) + TOUCH && e.y1 >= Math.min(r.y0, r.y1) - 0.5);
+function dropLoose(ww, areas, ks) {
+  const m = mods(ww), seen = new Set(), lost = [], hid = [];
+  for (const g of areas) for (const b0 of nearBoxes(ww, (g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / 2 + 0.5)) {
+    if (!b0.alive || seen.has(b0) || !hits(b0, g)) continue;
+    const comp = [b0], q = [b0]; seen.add(b0); let held = false;
+    while (q.length && !held) {
+      const e = q.pop();
+      if (FRAME.has(e.kind) || grounded(ww, e) || onRamp(ww, e) || onCyl(ww, e)) { held = true; break; }
+      for (const n of nextTo(ww, e)) if (!comp.includes(n)) { comp.push(n); seen.add(n); q.push(n); }
+      if (comp.length > LOOSE_MAX) held = true;
+    }
+    if (!held) for (const b of comp) { b.alive = false; m.dead.push(b); lost.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
+  }
+  // 消えた物だけに付いていた、描くだけの面
+  const all = [...areas, ...lost];
+  for (const d of ww.decos || []) {
+    if (d.hide || !d.pts) continue;
+    const p0 = d.pts[0]; if (!all.some(g => p0[0] > g.x0 - 3 && p0[0] < g.x1 + 3 && p0[2] > g.z0 - 3 && p0[2] < g.z1 + 3)) continue;
+    const r = aabb(d); if (!all.some(g => hits(r, g, 0.06)) || grounded(ww, r) || nextTo(ww, r).length || onRamp(ww, r) || onCyl(ww, r)) continue;
+    d.hide = true; m.decos.push(d); hid.push(d); ks.add(chunkOf(ww, p0[0], p0[2]));
+  }
+  fixItems(ww, lost, [], hid);
+  // 家の側の金具が消えた引き込み線: そのはしを、真下の地面へ落とす
+  for (const wi of ww.wires || []) if (wi.hook != null && !wi.cut && !ww.boxes[wi.hook].alive) { wi.cut = true; wireDown(ww, wi); const b = wi.b0; wi.b = [b[0], heightAt(ww, b[0], b[2]) + 0.06, b[2]]; wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]); ks.add(chunkOf(ww, (wi.a0[0] + b[0]) / 2, (wi.a0[2] + b[2]) / 2)); }
+  return lost;
+}
+// 電線を、張ってある物から、落ちた物（render/fallen.js が描く）へ移す
+function wireDown(ww, wi) {
+  const C = ww._chunkItems;
+  if (!wi.down) { wi.a0 = wi.a; wi.b0 = wi.b; wi.sag0 = wi.sag; mods(ww).wires.push(wi); }
+  wi.down = true; ww._wireN = (ww._wireN || 0) + 1;
+  if (C) for (const L of C.it) { const i = L.wires.indexOf(wi); if (i >= 0) { L.wires.splice(i, 1); break; } }
+}
 // 箱 b から、範囲 [hx0,hx1]×[hy0,hy1]×[hz0,hz1] を抜いた残りの箱を作る（抜く向きの軸 ax: 'x'|'y'|'z' は箱を貫く）
 function cut(ww, b, hx0, hy0, hz0, hx1, hy1, hz1, ax) {
   mods(ww); // 足す前の箱の数を覚える
@@ -66,8 +109,8 @@ export function restoreWorld(ww) {
   for (const r of m.ramps || []) r.dead = false;
   for (const bd of m.blds || []) { bd.down = false; bd.sdmg = 0; }
   for (const c of m.cyls || []) c.alive = true;
-  for (const wi of m.wires || []) { wi.a = wi.a0; wi.b = wi.b0; wi.sag = wi.sag0; wi.down = false; }
-  ww.fallen = [];
+  for (const wi of m.wires || []) { wi.a = wi.a0; wi.b = wi.b0; wi.sag = wi.sag0; wi.down = false; delete wi.cut; }
+  ww.fallen = []; ww._wireN = 0;
   for (const c of m.cars || []) { c.hp = c.hp0; c.st = 0; c.t = 0; for (const i of c.ids) { const b = ww.boxes[i]; if (b && b.col0) { b.col = b.col0; b.cols = b.cols0 || b.cols; b.col0 = null; } } }
   ww._treeGrid = null;
   if (ww.boxes.length > m.base) { ww.boxes.length = m.base; for (const c of ww.cellBox) for (let i = c.length - 1; i >= 0; i--) if (c[i] >= m.base) c.splice(i, 1); }
@@ -110,7 +153,8 @@ export function applyWorld(ww, o) {
     for (const i of o.ramps) { ww.ramps[i].dead = true; m.ramps.push(ww.ramps[i]); }
     for (const [i, d, down] of o.blds) { const b = ww.blds[i]; b.sdmg = d; b.down = !!down; m.blds.push(b); }
     for (const id of o.cyls) { ww.cyls[id].alive = false; m.cyls.push(ww.cyls[id]); }
-    for (const [i, a, b, sag] of o.wires) { const q = ww.wires[i]; q.a0 = q.a; q.b0 = q.b; q.sag0 = q.sag; q.a = a; q.b = b; q.sag = sag; q.down = true; m.wires.push(q); }
+    for (const [i, a, b, sag] of o.wires) { const q = ww.wires[i]; q.a0 = q.a; q.b0 = q.b; q.sag0 = q.sag; q.a = a; q.b = b; q.sag = sag; q.down = true; if (q.hook != null && !ww.boxes[q.hook].alive) q.cut = true; m.wires.push(q); }
+    ww._wireN = o.wires.length;
     ww.fallen = unpack(o.fallen);
   }
   for (const [id, n] of o.ham) ww.boxes[id].ham = n;
@@ -163,6 +207,7 @@ export function carve(ww, x, y, z, R = 1.2, o = {}) {
     if (holes.some(h => d.pts.every(p => inside(p[0], p[1], p[2], h)))) { d.hide = true; mods(ww).decos.push(d); hid.push(d); changed.add(chunkOf(ww, p0[0], p0[2])); }
   }
   fixItems(ww, gone, made, hid);
+  dropLoose(ww, holes.map(h => ({ x0: h[0], y0: h[1], z0: h[2], x1: h[3], y1: h[4], z1: h[5] })), changed);
   return [...changed];
 }
 // ---- 建物が崩れる（11-26）。
@@ -191,6 +236,9 @@ export function collapseBld(ww, bd) {
   for (const b of ww.boxes) if (b.alive && b.bld === id) { b.alive = false; m.dead.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
   for (const r of ww.ramps) if (r.bld === id && !r.dead) { r.dead = true; m.ramps.push(r); }
   for (const d of ww.decos || []) if (d.bld === id && !d.hide) { d.hide = true; m.decos.push(d); }
+  for (const c of ww.cyls) if (c.bld === id && c.alive) { c.alive = false; m.cyls.push(c); } // とがった屋根（教会）
+  // 壁に付いていた物（電線の金具など）
+  dropLoose(ww, [{ x0: bd.rect[0] - 0.3, x1: bd.rect[2] + 0.3, z0: bd.rect[1] - 0.3, z1: bd.rect[3] + 0.3, y0: bd.y, y1: bldTop(bd) + 6 }], ks);
   // がれき: 床の広さに合わせて 4〜12 の山（高さ 0.4〜1.2m。位置は建物の番号で決まる＝オンラインの全員で同じ）
   const [x0, z0, x1, z1] = bd.rect, W = x1 - x0, D = z1 - z0;
   let s = (id * 2654435761) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -211,7 +259,8 @@ export function knockBox(ww, b) {
   if (!b || !b.alive) return [];
   b.alive = false; mods(ww).dead.push(b);
   fixItems(ww, [b], [], []);
-  return [chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)];
+  const ks = new Set([chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)]); dropLoose(ww, [b], ks);
+  return [...ks];
 }
 export function knockDown(S, ww, b, ev, x, y, z) {
   const ks = knockBox(ww, b); if (!ks.length) return false;
@@ -228,8 +277,12 @@ export function knockCyl(ww, c, dx = 0, dz = 1) {
   ww._treeGrid = null; // ボットの見通し（葉のかさ）を作り直す
   const tree = !c.col && (ww.trees || []).some(t => t.cyl === c.id);
   if (tree) {
-    const len = Math.min(9, (c.y1 - c.y0) * 0.75), th = Math.max(0.24, c.r * 1.7), alongX = Math.abs(dx) >= Math.abs(dz), sg = alongX ? Math.sign(dx || 1) : Math.sign(dz || 1);
-    const y0 = c.y0 + 0.2, a0 = (alongX ? c.x : c.z) + sg * 0.4, a1 = a0 + sg * len;
+    const full = Math.min(9, (c.y1 - c.y0) * 0.75), th = Math.max(0.24, c.r * 1.7); let alongX = Math.abs(dx) >= Math.abs(dz), sg = alongX ? Math.sign(dx || 1) : Math.sign(dz || 1);
+    //  斜面（0.1.159）: 横に寝た幹は傾けられないので、地面の高さの差が 0.4m までの所だけに置く。倒れる向きで 3m に足りなければ、いちばん長く置ける向き（斜面の横）へ転がる。
+    //   前は、根もとの高さのまま 9m 伸ばしていて、下り坂では先が 1〜3m 浮き、上り坂では埋まった
+    const fit = (ax, s) => { let lo = 1e9, hi = -1e9, n = 0, r = [0.8, c.y0 + 0.2]; for (let k = 0.4; k <= 0.4 + full + 1e-6; k += 0.4) { const h = heightAt(ww, c.x + (ax ? s * k : 0), c.z + (ax ? 0 : s * k)); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > 0.4) break; n = k; r = [Math.max(0.8, n - 0.4), (lo + hi) / 2]; } return r; };
+    let [len, base] = fit(alongX, sg); if (len < 3 && len < full - 0.5) for (const [ax, s] of [[!alongX, 1], [!alongX, -1], [alongX, -sg]]) { const q = fit(ax, s); if (q[0] > len + 0.3) { [len, base] = q; alongX = ax; sg = s; } }
+    const y0 = base, a0 = (alongX ? c.x : c.z) + sg * 0.4, a1 = a0 + sg * len;
     const box = alongX ? { x0: a0, x1: a1, z0: c.z - th / 2, z1: c.z + th / 2 } : { z0: a0, z1: a1, x0: c.x - th / 2, x1: c.x + th / 2 };
     mods(ww);
     const nb = addBox(ww, { ...box, y0, y1: y0 + th, mat: M.WOOD, kind: 'log', col: '#5a4330', opaque: false });
@@ -252,6 +305,7 @@ export function fellPole(ww, c, dx = 0, dz = 1) {
   const parts = ((ww.poleParts && ww.poleParts[c.id]) || []).map(id => ww.boxes[id]).filter(b => b && b.alive);
   for (const b of parts) { b.alive = false; m.dead.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
   fixItems(ww, parts, [], []);
+  dropLoose(ww, [{ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }], ks); // 柱に付いていた、ほかの物（引き込み線の金具など）
   const y = c.pole.y, H = c.y1 - y, tx = c.x + ux * H, tz = c.z + uz * H, top = heightAt(ww, tx, tz);
   // 倒れた柱の当たり（細い。描かない）: 根もとから先まで、地面の高さの低い方から 0.3m
   const th = 0.28, gy = Math.min(y, top), a0 = along ? c.x : c.z;
@@ -264,11 +318,10 @@ export function fellPole(ww, c, dx = 0, dz = 1) {
   const down = (p) => { const rx = p[0] - c.x, ry = p[1] - y, rz = p[2] - c.z, la = rx * ux + rz * uz; const nx = c.x + (rx - la * ux) + ux * ry, nz = c.z + (rz - la * uz) + uz * ry; return [nx, heightAt(ww, nx, nz) + 0.06 + Math.max(0, -la) * 0.2, nz]; };
   for (const wi of ww.wires || []) {
     if (wi.pa !== c.id && wi.pb !== c.id) continue;
-    if (!wi.down) { wi.a0 = wi.a; wi.b0 = wi.b; wi.sag0 = wi.sag; m.wires.push(wi); }
+    wireDown(ww, wi);
     if (wi.pa === c.id) wi.a = down(wi.a0);
     if (wi.pb === c.id) wi.b = down(wi.b0);
-    wi.down = true; wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]);
-    if (C) { for (const L of C.it) { const i = L.wires.indexOf(wi); if (i >= 0) { L.wires.splice(i, 1); break; } } }
+    wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]);
     ks.add(chunkOf(ww, (wi.a0[0] + wi.b0[0]) / 2, (wi.a0[2] + wi.b0[2]) / 2));
   }
   return [...ks];

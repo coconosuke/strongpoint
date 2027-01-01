@@ -680,12 +680,12 @@ function containerMesh(B, b, col, r, onGround) {
 //  縦の継ぎ目は段ごとにずらす。full: 画質「中」以上（5〜6 段）・画質「低」は 3 段
 function sandbagMesh(B, b, r, col, full = true) {
   const alongX = b.x1 - b.x0 >= b.z1 - b.z0, L = alongX ? b.x1 - b.x0 : b.z1 - b.z0, th = alongX ? b.z1 - b.z0 : b.x1 - b.x0;
-  const H = b.y1 - b.y0, layers = full ? Math.max(3, Math.round(H / 0.19)) : 3, lh = H / layers;
+  const H = b.y1 - b.y0, layers = Math.max(3, Math.round(H / (full ? 0.19 : 0.36))), lh = H / layers; // 斜面で底を伸ばした列も、袋の厚さは同じ
   B.room = 1;
   for (let k = 0; k < layers; k++) {
     // 小口の段（壁を横切る袋）は壁の厚さが袋の長さほどある時だけ（細い列は長手だけ）
     const header = full && k % 2 === 1 && th > 0.45, bl = header ? 0.34 : 0.6;
-    const off = header ? 0.17 * ((k >> 1) % 2) : (k % 4 === 2 ? bl / 2 : 0), y0 = b.y0 + k * lh, y1 = y0 + lh, ins = k * (full ? 0.022 : 0.04);
+    const off = header ? 0.17 * ((k >> 1) % 2) : (k % 4 === 2 ? bl / 2 : 0), y0 = b.y0 + k * lh, y1 = y0 + lh, ins = Math.min(0.11, k * (full ? 0.022 : 0.04));
     for (let s = -off; s < L - 1e-3; s += bl) {
       const a = Math.max(0, s) + 0.012, e = Math.min(L, s + bl) - 0.012;
       if (e - a < 0.1) continue;

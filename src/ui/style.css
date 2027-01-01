@@ -654,21 +654,24 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-under b { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; font: 800 11px var(--f-body); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); background: rgba(12,15,13,.55); padding: 1px 6px; border-radius: 4px; }
 .hud-under.arm b { color: #ffb36b; }
 .hud-radial { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 30; }
-.hud-radial.on { display: block; background: rgba(0,0,0,.38); }
-.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(12,15,13,.86) 0, rgba(12,15,13,.95) 100%); border: 1px solid var(--line2); }
-.hud-radial .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: max(12px, calc(12px * var(--rs, 1))); font-weight: 800; font-family: var(--f-body); }
-.hud-radial .mid small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: var(--sub); font-weight: 500; white-space: nowrap; }
-.hud-radial .ri { position: absolute; transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 5px; background: rgba(20,26,34,.96); border: 1px solid var(--line); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; font-family: var(--f-body); white-space: nowrap; text-align: center; }
-.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: var(--sub); font-weight: 500; }
-.hud-radial .ri.sel { background: var(--accent); color: #111; border-color: var(--accent2); } .hud-radial .ri.sel small { color: var(--on-accent2); }
-.hud-radial .ri.dis { opacity: .35; }
+/* 選ぶ円（0.1.159）: 開いている間も、ゲームの画面を暗くしない（前は全体に黒を 38%、円の中はほぼ黒を敷いていた）。札は明るい地に濃い字。選んでいる物は、明るい色と光る枠と大きい絵で示す */
+.hud-radial.on { display: block; }
+.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(255,255,255,.62); box-shadow: 0 0 0 1px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.1); }
+.hud-radial .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: max(12px, calc(12px * var(--rs, 1))); font-weight: 800; font-family: var(--f-body); text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 4px rgba(0,0,0,.9); }
+.hud-radial .mid small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #f0f2ea; font-weight: 600; white-space: nowrap; }
+.hud-radial .ri { position: absolute; transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 5px; background: rgba(250,251,246,.9); color: #171a14; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; font-family: var(--f-body); white-space: nowrap; text-align: center; }
+.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #454c3f; font-weight: 600; }
+.hud-radial .ri.sel { background: #ffe08a; color: #171307; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); z-index: 1; } .hud-radial .ri.sel small { color: #55430f; }
+/* 数が 0・今は使えない物: 地を薄く、枠を点線に（暗くはしない） */
+.hud-radial .ri.dis { background: rgba(250,251,246,.56); border: 1px dashed #5b6154; color: #33382e; } .hud-radial .ri.dis small { color: #8a330a; }
+.hud-radial .ri.dis.sel { background: #ffd0a4; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
 /* 投げ物・道具の札（0.1.158）: ふだんのボタンと同じ絵を、名前の上に。選んでいる物は、色と絵の大きさの両方で分かる */
 .hud-radial .ri.ic { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .hud-radial .ri.ic svg { order: -1; width: calc(23px * var(--rs, 1)); height: calc(23px * var(--rs, 1)); margin-bottom: calc(1px * var(--rs, 1)); }
-.hud-radial .ri.ic.sel svg { transform: scale(1.18); }
+.hud-radial .ri.ic.sel svg { transform: scale(1.22); }
 /* 選んでいる物の札（指と手のひらに隠れない所に出す。hud.js radial） */
-.hud-radial .pk { position: absolute; visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 6px; background: var(--accent); color: #111; border: 1px solid var(--accent2); font-family: var(--f-body); white-space: nowrap; line-height: 1.2; }
-.hud-radial .pk.sel { visibility: visible; } .hud-radial .pk.dis { background: rgba(30,35,38,.96); color: var(--sub); border-color: var(--line2); }
+.hud-radial .pk { position: absolute; visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 6px; background: #ffe08a; color: #171307; border: 1px solid #fff; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); font-family: var(--f-body); white-space: nowrap; line-height: 1.2; }
+.hud-radial .pk.sel { visibility: visible; } .hud-radial .pk.dis { background: #ffd0a4; color: #5c2205; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
 .hud-radial .pk svg { grid-row: 1 / span 2; width: calc(30px * var(--rs, 1)); height: calc(30px * var(--rs, 1)); }
 .hud-radial .pk b { font-size: max(14px, calc(15px * var(--rs, 1))); font-weight: 800; } .hud-radial .pk small { font-size: max(11px, calc(12px * var(--rs, 1))); font-weight: 700; opacity: .8; }
 .hud-radial .dz { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.45); pointer-events: none; }

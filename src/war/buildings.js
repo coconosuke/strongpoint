@@ -350,7 +350,7 @@ export function apartment(ww, o) {
   plinth(B, 0.3);
   // 入口のひさし・屋上の機械
   box(B, 4.6, 2.6, -1.4, 7.4, 2.78, 0, { kind: 'roof', col: TRIM_DARK, mat: M.CONCRETE });
-  box(B, 8.6, H + 0.25, 13, 10.4, H + 1.35, 15.4, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
+  box(B, 8.6, H, 13, 10.4, H + 1.35, 15.4, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
   return B;
 }
 
@@ -406,8 +406,8 @@ export function office(ww, o) {
   flatRoof(B, H - SL, 1.0, { hole: SH });
   roofHut(B, 6, 4, 9, 9 + T, H);
   plinth(B, 0.3);
-  box(B, 2, H + 0.25, 7, 4.2, H + 1.6, 9.6, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, bev: 0.06 });
-  box(B, 10, H + 0.25, 2, 11.2, H + 1.1, 3.4, { kind: 'roof', col: '#8d9396', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
+  box(B, 2, H, 7, 4.2, H + 1.6, 9.6, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, bev: 0.06 });
+  box(B, 10, H, 2, 11.2, H + 1.1, 3.4, { kind: 'roof', col: '#8d9396', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
   return B;
 }
 
@@ -496,9 +496,9 @@ export function bunker(ww, o) {
   const bw = 8, bd = 6, H = 2.5;
   const B = begin(ww, { ...o, kind: 'bunker', floors: 1 }, bw, bd, M.CONCRETE, o.col || '#8f8e86');
   B.layer = 1;
-  const W = 0.6, slit = { w: 1.4, y0: 1.25, y1: 1.6 };
-  const wx = (z, ops) => wallLine(B, 0, bw, (a, b, ya, yb) => box(B, a, ya, z, b, yb, z + W), 0, H, ops);
-  const wz = (x, ops) => wallLine(B, W, bd - W, (a, b, ya, yb) => box(B, x, ya, a, x + W, yb, b), 0, H, ops);
+  const W = 0.6, WH = H + 0.15, slit = { w: 1.4, y0: 1.25, y1: 1.6 }; // WH: 壁の上の端＝屋根の板の下の面（前は 15cm のすき間があり、屋根が浮いていた。0.1.159）
+  const wx = (z, ops) => wallLine(B, 0, bw, (a, b, ya, yb) => box(B, a, ya, z, b, yb, z + W), 0, WH, ops);
+  const wz = (x, ops) => wallLine(B, W, bd - W, (a, b, ya, yb) => box(B, x, ya, a, x + W, yb, b), 0, WH, ops);
   wx(0, [{ at: 2, ...slit }, { at: 6, ...slit }]); wx(bd - W, [{ at: 6.4, w: 1.2, y0: 0, y1: 2.1 }]);
   wz(0, [{ at: 2.4, ...slit }]); wz(bw - W, [{ at: 2.4, ...slit }]);
   slab(B, -0.3, -0.3, bw + 0.3, bd + 0.3, H + 0.4, null, { col: '#86857e' });
@@ -578,7 +578,7 @@ export function chapel(ww, o) {
   slab(B, 2.85, -0.15, 7.15, 4.45, TH + SL, null, { col: '#77726a' });
   box(B, 2.8, TH + SL, -0.2, 7.2, TH + SL + 0.25, 4.5, { kind: 'roof', col: B.trimCol, mat: M.CONCRETE });
   const [sx, sz] = xf(B, 5, 2.15);
-  addCyl(ww, { x: sx, z: sz, r: 2.95, r1: 0.06, y0: B.y + TH + SL + 0.25, y1: B.y + TH + 5.4, mat: M.WOOD, kind: 'roof', col: B.roofCol, seg: 4, rot: Math.PI / 4, layer: 22, far: true });
+  addCyl(ww, { x: sx, z: sz, r: 2.95, r1: 0.06, y0: B.y + TH + SL + 0.25, y1: B.y + TH + 5.4, mat: M.WOOD, kind: 'roof', col: B.roofCol, seg: 4, rot: Math.PI / 4, layer: 22, far: true, bld: B.id });
   plinth(B);
   // 中: 長いすの列と祭壇
   for (let k = 0; k < 6; k++) { furn(B, 'pew', 0.7, 0, 7.2 + k * 1.9); furn(B, 'pew', 6.3, 0, 7.2 + k * 1.9); }
