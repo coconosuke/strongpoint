@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2027-01-01T03:28:39.080Z）
+STRONGPOINT ソース一式（2027-01-01T10:02:46.256Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 358789
+@@@@ FILE DESIGN.md text 365125
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -183,6 +183,53 @@ STRONGPOINT ソース一式（2027-01-01T03:28:39.080Z）
 **投げ物・道具の円**: 名前の上に、戦闘のボタンと同じ絵を出す。選んでいる物は、指と親指に隠れない所にもう1つ大きく出す。戦闘のボタンには名前を出さない。
 
 **上の帯の字**（`src/ui/capfit.js`）: 端末の書体で大文字の高さを測り、陣地の字と数字を見た目のまん中へ動かす。円と帯の大きさは変えない。
+
+### 作業21（0.1.159、COMPAT 9） 遠くの敵・壊れた物の片付け・選ぶ円
+
+2027-01-01の指示3件（遠距離AI、選ぶ円を暗くしない、空中に浮く物）。
+
+**ボットの目**（`src/war/eyes.js`、`src/war/ai.js` の `scan`・`glance`・`scout`）
+
+- 「線が通る → 何かいると気づく → 敵と分かる → 狙う → 撃つ」を別々に進める。50mまでは前の決まりのまま、90mから先は新しい決まりだけ、間はなめらかに混ぜる。
+- 見分ける力は、見かけの大きさ（見えている体の大きさ÷距離×のぞいている照準器の倍率）で決まる。等倍では、立っている人が敵と分かるのは約215mまで、何かいると気づくのは約465mまで。近いほど、倍率が高いほど早い。伏せ・しゃがみ・頭だけ・止まったまま草の上にいる相手は遅く、動く・撃つ相手は早い。
+- のぞいている間は、像の中だけがよく見える。像の外はほとんど見えない。等倍の照準は、構えた銃が視野の端をふさぐ。
+- 目の向きは体の向きから左右35°まで、1.6〜3.8秒ごとに変わる。走っている間は前の方だけ。まん中ほど早く気づく。
+- 人ごとに、目の早さ（0.6〜1.3倍）、反応（0.85〜1.25倍）、遠くの得意（0.8〜1.2倍）、目を動かす間が違う。試合の種と人の番号で決まり、出直しても同じ。同じ相手でも、8秒ごとに運（0.65〜1.35倍）が変わる。
+- 何かいると気づいたら、そちらを見る。1.9倍より高い照準器を持っていれば、足を止めて3秒までのぞいて確かめる。3.5倍より高い照準器を持つ人は、進む途中で14〜26秒ごとに足を止め、行く手の遠くをのぞく。見張りの間は、のぞく・休むをくり返す。
+- もう何人もが狙っている遠い相手には、ほかの人は気づきにくい（3人で半分、6人で3割）。撃ち合っている間は、ほかの遠い相手に気づきにくい。
+- 見えない間は忘れる。8秒までは覚えていて、その後40秒ほどで、初めて見る相手と同じになる。離れた所にまた出た相手は、気づき直しから。
+- 戦車の砲手（4倍）・車長（3倍）・装甲車の砲（3倍）は、人がその席でのぞけるのと同じ倍率で見る。前の速さより遅くはしない。屋根の銃座と荷台は自分の目だけ。
+
+**知らせ**（`tell`・`heardBy`）
+
+- 見つけた敵は、0.7〜1.6秒たってから伝わる。伝わるのは、伝えた人から見たおおよその向き（遠いほどずれ、±12°まで）と、目で測った距離（±10〜30%）だけ。同じ分隊には届き、ほかの分隊には伝えた人から35mまで。人が付けた印と「敵発見」の要請は、画面に出るのと同じにすぐ伝わる。
+- 弾がかすめた時、30mより遠い相手なら、来た方へおおよそ目を向けるだけ。居場所は分からない。50mより遠い背中の向こうの銃声は、振り向くだけ。
+
+**見失った敵**: 見えている間だけ、場所を新しくする。見えなくなったら、最後に見た所にいると思って動く。時間がたつほど、探す範囲が1秒に1.5mずつ広がる（12mまで）。
+
+**遠くへの狙い**（`aimAtTgt`・`track`・`trigger`）
+
+- 30mまでは前の式のまま、60mから先は新しい式。相手の場所は0.12秒、速さは0.35秒、高さは0.22秒遅れて追う。弾の届く先の見越しは、人ごと・2秒ごとに±24%ずれる。
+- 走る向きを変える・跳ぶと、狙い直しになる。横へ動く相手には、見かけの速さに比べてずれが増える。
+- 角度のずれの下限は、照準器の倍率で決まる（等倍0.6、4倍0.35、8倍0.25）。倍率が高いほど、動きも読み違えにくい。
+- 単発の銃は、遠いほど間をあけ、反動がおさまってから次を撃つ。連射は、遠いほど短く、間を長く。反動は、人と同じ銃の反動を受けて、腕の分だけ戻す。
+- 0%にはしない。当たりの下限を別に決めることもしない（弾の散りで、たまに当たる）。
+- 乗り物の砲（席の照準器のある席）は、前の式のまま。
+
+ボットだけの視界・装備・弾の例外はない。
+
+**壊れた物の片付け**（`src/war/destruct.js` の `dropLoose`）
+
+- 壊れた物に付いていた物は、地面か、ほかの残った物につながっていなければ、いっしょに消える。電柱の金具、街灯の腕と灯り、看板、郵便受け、積んだ箱、壁の穴の上のひさし、教会の塔の屋根など。地面とつながっている物は消さない。
+- 家へ引き込む電線は、家の側の金具がなくなったら、そのはしが地面へ落ちる。
+- 倒れた木は、幹の長さの中で、地面との差が40cmまでの所だけに置く。置けない時は、横へ転がした向きで探す。
+- 始めの地図では、土のうの列・荷の積み場は低い側の地面まで下ろし、岩は沈め、橋脚はいちばん低い地面まで伸ばす。物の数と番号は変えない（保存とオンラインの互換のため）。
+
+**選ぶ円**（投げ物・道具・要請・呼ぶ・ほかのモードの命令の円）: 開いている間も、ゲームの画面に何も重ねない。円は細い明るい輪だけ。札は明るい地に濃い字。選んでいる物は、黄色い地・光る枠・大きい絵で示し、数が0や今は使えない物は、地の薄さと点線の枠で示す。選んでいても暗くしない。指の動きの受け方は変えない。
+
+**★26** 弾薬箱へ歩いていて、道の終わりまで来ても箱に届かない時（止まっている車や生け垣で、行ける道がない）は、そこで待たず、その箱を30秒あきらめて元の仕事へ戻る。
+
+**★27** 出撃画面の「安全に出られる所がない」の印は、付いたら1秒は消えない。印の付いた場所は、古くなる（3秒）前に調べ直す。人の画面だけの決まりで、ボットの出直しには使わない。
 
 ## 第5段階 地上車両の再出撃を再検証
 
@@ -7936,7 +7983,7 @@ export function collectNoise(S, ev) {
   S.heard = H;
 }
 
-@@@@ FILE src/engine/ai/common.js text 21604
+@@@@ FILE src/engine/ai/common.js text 21961
 // AIの共通の道具: 見る（明るさ・視野・見通し）、聞く、経路に沿って歩く（扉を開ける）、狙う（反応の遅れ・ぶれ・反動の抑え）
 import { occluded, CS, LH, levelOfY, groundAt, leafEnd } from '../world.js';
 import { reachOK } from '../interact.js';
@@ -8267,15 +8314,16 @@ export function trigger(S, a, inp, sk, onTarget) {
     if (!ai.burst) { ai.burst = Math.round(sk.burst[0] + (sk.burst[1] - sk.burst[0]) * hrand(a.id, S.t, 41)); ai.burstN = a.stats.sh; ai.burstGap = 0; }
     if (a.stats.sh - ai.burstN >= ai.burst) {
       ai.burstGap = (ai.burstGap || 0) + S.dt;
-      if (ai.burstGap > 0.18 + 0.25 * hrand(a.id, S.t, 42)) { ai.burst = 0; }
+      if (ai.burstGap > 0.18 + 0.25 * hrand(a.id, S.t, 42) + (sk.rest2 || 0) * (0.25 + 0.35 * hrand(a.id, ai.burstN, 43))) { ai.burst = 0; } // sk.rest2: 遠い相手（0〜1）は、狙い直す間を長く
       return;
     }
     inp.fire = true;
   } else {
     // 単発: 押して離す
     ai.semiT = (ai.semiT || 0) + S.dt;
-    const gap = W.cat === 'shotgun' ? 0.45 : W.cat === 'pistol' ? 0.22 : 0.18;
-    if (ai.semiT > gap) { inp.fire = true; ai.semiT = 0; }
+    //  sk.rest: 遠い相手（0〜1）は、反動がおさまって狙い直してから、次を撃つ
+    const gap = (W.cat === 'shotgun' ? 0.45 : W.cat === 'pistol' ? 0.22 : 0.18) + (sk.rest || 0) * (0.35 + 0.4 * hrand(a.id, a.stats.sh, 44));
+    if (ai.semiT > gap && !(sk.rest > 0.5 && a.ws.rp > 0.35 && ai.semiT < 1.6)) { inp.fire = true; ai.semiT = 0; }
   }
 }
 
@@ -11329,7 +11377,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.158';
+export const VERSION = '0.1.159';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -16951,7 +16999,7 @@ export function placeActors(S, w, def) {
   for (let i = 0; i < Math.min(2, civ.length); i++) { const [x, z] = civ[(i + S.m.resets) % civ.length]; spawnCivilian(S, w, x, z, 0, i ? 'adult' : 'staff'); }
 }
 
-@@@@ FILE src/engine/modes/war.js text 53926
+@@@@ FILE src/engine/modes/war.js text 54601
 // 大規模戦のモード。足りない人数はボット（src/war/ai.js）
 // - CONQUEST: 拠点を奪い合い、相手のチケットを 0 にする。人数で範囲が変わる（16・32・64 対）。チケットは出撃のたびに1減り、
 //   拠点を過半数持つ側が相手を（拠点の差×0.3）/秒 減らす
@@ -17201,7 +17249,7 @@ function botPlaces(S, a) {
 //  候補は毎回ちがう所を試すので、安全な所が少ない場所では、答えが調べるたびに変わる。前は 1 回の答えで切り替えていて、印と出撃のボタンが
 //  点いたり消えたりした（3 分に 89 回・短い時は 0.2 秒）。0.1.158: 続けて同じ答えになった時だけ切り替える（m.safeN[場所] = 続いた回数。安全が + ・ない が −）。
 //  実際の出撃は 1 秒の間に 10 回試すので、「ない」は 10 回、「安全」は 2 回続いた時。答えが変わりかけた場所を先に続けて調べる（1 秒ほどで決まる）
-const UNSAFE_T = 3, NG_N = 10, OK_N = 2;
+const UNSAFE_T = 3, NG_N = 10, OK_N = 2, NG_MIN = 1;
 const placeKey = (a, at) => at === 'rally' ? 'r' + a.team + ':' + a.squad : at.startsWith('sq:') ? at : at + a.team;
 export const unsafeAt = (S, a, at) => { const t = S.m.unsafe && S.m.unsafe[placeKey(a, at)]; return t != null && (S.t - t) * S.dt < UNSAFE_T; };
 function watchPlaces(S, w) {
@@ -17210,15 +17258,19 @@ function watchPlaces(S, w) {
   const r = rallyOf(S, a.team, a.squad); if (r && !rallyBusy(S, r)) L.push('rally');
   for (const b of S.actors) if (b.team === a.team && b.squad === a.squad && canSpawnOn(S, a, b)) L.push('sq:' + b.id);
   if (!L.length) { m.watchAt = null; return; }
-  const at = q && q.id === a.id && L.includes(q.at) ? q.at : L[Math.floor(n / who.length) % L.length], key = placeKey(a, at);
+  // 印の付いた場所は、3 秒で古くなる前に調べ直す（0.1.159。★27）: 場所が多いと番が回ってこず、印が一度消えて、0.6 秒でまた付くことがあった
+  const old = (s) => L.find(k => { const t = m.unsafe && m.unsafe[placeKey(a, k)], g = t != null ? (S.t - t) * S.dt : 0; return g > s && g < UNSAFE_T; });
+  const at = old(2) ?? (q && q.id === a.id && L.includes(q.at) ? q.at : old(1.2) ?? L[Math.floor(n / who.length) % L.length]), key = placeKey(a, at);
   m.watchAt = notePlace(S, key, !!placeOf(S, w, a, at, n)) ? { id: a.id, at } : null;
 }
 // 調べた答えを足す。返り値: 答えが変わりかけていて、まだ決まらない（続けて調べる）
 function notePlace(S, key, safe) {
   const m = S.m, U = m.unsafe || (m.unsafe = {}), N = m.safeN || (m.safeN = {}), ng = U[key] != null && (S.t - U[key]) * S.dt < UNSAFE_T, n0 = N[key] || 0;
   const n = N[key] = safe ? Math.max(0, n0) + 1 : Math.min(0, n0) - 1;
-  if (ng) { if (n >= OK_N) { delete U[key]; return false; } U[key] = S.t; return safe; }
-  if (n <= -NG_N) { U[key] = S.t; return false; }
+  // 付いた印は、1 秒は消さない（0.1.159。★27）: 付いてすぐに安全な所が 2 回続けて見つかると、0.6 秒で消えることがあった
+  const F = m.unsafeT0 || (m.unsafeT0 = {});
+  if (ng) { if (n >= OK_N && (S.t - (F[key] ?? -1e9)) * S.dt >= NG_MIN) { delete U[key]; delete F[key]; return false; } U[key] = S.t; return safe; }
+  if (n <= -NG_N) { U[key] = F[key] = S.t; return false; }
   return !safe;
 }
 // ドミネーション・TDM: 出撃の場所の候補から、敵が近くにいない所（ボットは分隊の目標に近い所、人は少しばらつく）
@@ -24446,7 +24498,7 @@ export function sculptHair(B, PAL, o = {}) {
   hairGrid(B, pos2, NJ2, NK2, col, (j) => 0.95 - 0.25 * j / (NJ2 - 1));
 }
 
-@@@@ FILE src/render/fallen.js text 11935
+@@@@ FILE src/render/fallen.js text 12073
 // 倒れる電柱と垂れる電線（12-04 16:06「電柱が壊れた時電線が宙に浮いて残り続けるのと電柱は一瞬で消失する…電柱なら折れて倒れる。電線は垂れ下がる」）
 //  世界の側（war/destruct.js の fellPole）は ww.fallen に倒れた柱を記録し、柱と腕木を消して、寝た柱の当たりを置く。ここはその見た目:
 //   ・折れた柱: 根もと 0.3m で折れ、根もとを軸に倒れる（棒が根もとを中心に倒れる動き: 角加速度 = 3g/(2L)・sinθ）。先が地面に着いて止まる
@@ -24573,7 +24625,7 @@ export class WarFallen {
       }
     }
     // 根もとと電線（世界の座標の形。倒れている途中は毎こま作る）
-    const key = list.length + ':' + (this.lite ? 1 : 0);
+    const key = list.length + ':' + (this.lite ? 1 : 0) + ':' + ((ww && ww._wireN) || 0); // _wireN: 落ちた電線の数（家が崩れて、家の側のはしだけが落ちた線もある）
     if (moving || key !== this.statKey) { this.statKey = moving ? '' : key; this._buildStatic(ww, list); }
   }
   // 柱のつなぎ点の今の位置（倒れている途中なら回した位置）
@@ -37680,7 +37732,7 @@ export function sprintZone(dx, dy, spr, armed) {
   return armed ? (dy < -(spr - SPRINT_ZONE.drop) && ang <= SPRINT_ZONE.keep) : (dy < -spr && ang <= SPRINT_ZONE.start);
 }
 
-@@@@ FILE src/ui/style.css text 117354
+@@@@ FILE src/ui/style.css text 118138
 /* STRONGPOINT — 見た目の決まり（色・枠・書体）。12-10 18:48「作風、グラフィックに合わせて…より硬派かつ洗練されたものに。もちろん利便性と視認性は保ちながら」:
    色は戦場の物から: 暗いスレート（つや消しの鋼・野戦の板）・骨の白（文字）・苔の灰（補足）・カーキ（押す所・選んだ物）・オリーブ（線）。
    味方は水色・敵は橙（12-10 20:51）。押す所のカーキは敵の橙と見分けやすい低い彩度。飾りは面取りした角（ロゴの文字と同じ）を大事な所だけに。
@@ -38337,21 +38389,24 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-under b { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; font: 800 11px var(--f-body); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); background: rgba(12,15,13,.55); padding: 1px 6px; border-radius: 4px; }
 .hud-under.arm b { color: #ffb36b; }
 .hud-radial { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 30; }
-.hud-radial.on { display: block; background: rgba(0,0,0,.38); }
-.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(12,15,13,.86) 0, rgba(12,15,13,.95) 100%); border: 1px solid var(--line2); }
-.hud-radial .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: max(12px, calc(12px * var(--rs, 1))); font-weight: 800; font-family: var(--f-body); }
-.hud-radial .mid small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: var(--sub); font-weight: 500; white-space: nowrap; }
-.hud-radial .ri { position: absolute; transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 5px; background: rgba(20,26,34,.96); border: 1px solid var(--line); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; font-family: var(--f-body); white-space: nowrap; text-align: center; }
-.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: var(--sub); font-weight: 500; }
-.hud-radial .ri.sel { background: var(--accent); color: #111; border-color: var(--accent2); } .hud-radial .ri.sel small { color: var(--on-accent2); }
-.hud-radial .ri.dis { opacity: .35; }
+/* 選ぶ円（0.1.159）: 開いている間も、ゲームの画面を暗くしない（前は全体に黒を 38%、円の中はほぼ黒を敷いていた）。札は明るい地に濃い字。選んでいる物は、明るい色と光る枠と大きい絵で示す */
+.hud-radial.on { display: block; }
+.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(255,255,255,.62); box-shadow: 0 0 0 1px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.1); }
+.hud-radial .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: max(12px, calc(12px * var(--rs, 1))); font-weight: 800; font-family: var(--f-body); text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 4px rgba(0,0,0,.9); }
+.hud-radial .mid small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #f0f2ea; font-weight: 600; white-space: nowrap; }
+.hud-radial .ri { position: absolute; transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 5px; background: rgba(250,251,246,.9); color: #171a14; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; font-family: var(--f-body); white-space: nowrap; text-align: center; }
+.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #454c3f; font-weight: 600; }
+.hud-radial .ri.sel { background: #ffe08a; color: #171307; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); z-index: 1; } .hud-radial .ri.sel small { color: #55430f; }
+/* 数が 0・今は使えない物: 地を薄く、枠を点線に（暗くはしない） */
+.hud-radial .ri.dis { background: rgba(250,251,246,.56); border: 1px dashed #5b6154; color: #33382e; } .hud-radial .ri.dis small { color: #8a330a; }
+.hud-radial .ri.dis.sel { background: #ffd0a4; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
 /* 投げ物・道具の札（0.1.158）: ふだんのボタンと同じ絵を、名前の上に。選んでいる物は、色と絵の大きさの両方で分かる */
 .hud-radial .ri.ic { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .hud-radial .ri.ic svg { order: -1; width: calc(23px * var(--rs, 1)); height: calc(23px * var(--rs, 1)); margin-bottom: calc(1px * var(--rs, 1)); }
-.hud-radial .ri.ic.sel svg { transform: scale(1.18); }
+.hud-radial .ri.ic.sel svg { transform: scale(1.22); }
 /* 選んでいる物の札（指と手のひらに隠れない所に出す。hud.js radial） */
-.hud-radial .pk { position: absolute; visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 6px; background: var(--accent); color: #111; border: 1px solid var(--accent2); font-family: var(--f-body); white-space: nowrap; line-height: 1.2; }
-.hud-radial .pk.sel { visibility: visible; } .hud-radial .pk.dis { background: rgba(30,35,38,.96); color: var(--sub); border-color: var(--line2); }
+.hud-radial .pk { position: absolute; visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 6px; background: #ffe08a; color: #171307; border: 1px solid #fff; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); font-family: var(--f-body); white-space: nowrap; line-height: 1.2; }
+.hud-radial .pk.sel { visibility: visible; } .hud-radial .pk.dis { background: #ffd0a4; color: #5c2205; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
 .hud-radial .pk svg { grid-row: 1 / span 2; width: calc(30px * var(--rs, 1)); height: calc(30px * var(--rs, 1)); }
 .hud-radial .pk b { font-size: max(14px, calc(15px * var(--rs, 1))); font-weight: 800; } .hud-radial .pk small { font-size: max(11px, calc(12px * var(--rs, 1))); font-weight: 700; opacity: .8; }
 .hud-radial .dz { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.45); pointer-events: none; }
@@ -38928,7 +38983,7 @@ export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
 }
 
-@@@@ FILE src/war/ai.js text 151051
+@@@@ FILE src/war/ai.js text 163111
 // 大規模戦のボット
 // 分隊: 目標の拠点へ、2人組ごとに少しずつ違う道で進む（ときどき横へ回り込む道）。仲間と 3m より近づかない。
 // 撃ち合い: 見えた敵へ、近くの遮蔽物の後ろへ移りながら撃つ。遮蔽物の後ろでは「のぞいて撃つ・隠れる」をくり返す
@@ -38960,6 +39015,7 @@ import { VEH, vehById, seatOf, toLocal, vehToWorld, kindOf, gunBlocked, clearTo,
 import { foeBase, zoneOf, keepOut } from './base.js';
 import { vehGround, stepPaths, canDepart } from './drive.js';
 import { driverThink, givePath, needGunner, FIGHTER } from './drivers.js';
+import { EYE, eyesOf, gazeOf, gazeK, lensOf, seatLens, glassOf, seeRate, blendK, luckOf, shareK, forget, doubt, tell, heardBy, TRACK, track, drift } from './eyes.js';
 
 export const SQUAD = 8; // 分隊の人数
 const SCAN_EVERY = 6;             // 見回す間隔（ステップ）
@@ -39009,7 +39065,7 @@ export function command(S, w) {
     const threatened = own.filter(f => near(f, 1 - t));
     const hold = own.slice().sort((p, q) => dMin(p, theirs) - dMin(q, theirs)).slice(0, 1);
     const frontC = atk.length ? atk[0] : hold.length ? hold[0] : ehq;
-    const losing = eOwn.length > own.length, seen = (f) => { let c = 0; if (m.intel) for (const p of m.intel[t].values()) if (S.t - p.t <= SEC(S, 8) && Math.hypot(p.x - f.x, p.z - f.z) < f.r * 2.2) c++; return c; };
+    const losing = eOwn.length > own.length, seen = (f) => { let c = 0; if (m.intel) for (const p0 of m.intel[t].values()) { const p = p0.at != null && S.t < p0.at ? p0.old : p0; if (p && S.t - p.t <= SEC(S, 8) && Math.hypot(p.x - f.x, p.z - f.z) < f.r * 2.2) c++; } return c; };
     const ease = (f) => dMin(f, mine) + 12 * seen(f), easy = losing && notOwn.length ? notOwn.map(f => [ease(f), f]).sort((p, q) => p[0] - q[0])[0][1] : null;
     const cycle = easy ? [easy] : (atk.length ? [atk[0], atk[1] || atk[0], atk[0], atk[1] || atk[0]] : []).concat(hold);
     // 回り込み: 敵の拠点のうち前線から遠い順（前線の攻める目標は除く）。後ろの守り: 自分の拠点のうち前線から遠い順（敵が来ていればそこ）
@@ -39265,17 +39321,20 @@ function leaderCalls(S, w, a, inp, ctx) {
   }
 }
 
-// 分隊で分け合う敵の場所（見えた・撃ってきた。8秒で古くなる）
-function tellSquad(S, a, b) {
-  const I = S.m.intel[a.team];
-  I.set(b.id, { x: b.x, z: b.z, y: b.y, t: S.t, sq: a.squad });
-}
-function nearestIntel(S, a, maxD = 140) {
-  const I = S.m.intel[a.team];
+// 分隊で分け合う敵の場所（見えた・撃ってきた。8秒で古くなる）。伝わるまでの間・おおよその場所・届く範囲は eyes.js
+const tellSquad = tell;
+// at: 測るまん中（倒れた味方など）。知っているかどうかは a で決める
+function nearestIntel(S, a, maxD = 140, at = a) {
+  const I = S.m.intel[a.team], ai = a.ai;
   let best = null, bd = maxD;
-  for (const [id, p] of I) {
-    if (S.t - p.t > SEC(S, 8)) { I.delete(id); continue; }
-    const d = Math.hypot(p.x - a.x, p.z - a.z);
+  // 自分で見た敵は、自分で見た所のまま覚えている（知らせのような、おおよそではない）
+  const mine = ai.tgtPos && ai.tgtId != null && S.t - (ai.seenT ?? -1e9) <= SEC(S, 8) ? { x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], t: ai.seenT, sq: a.squad } : null;
+  if (mine) { const d = Math.hypot(mine.x - at.x, mine.z - at.z); if (d < bd) { bd = d; best = mine; } }
+  for (const [id, p0] of I) {
+    if (S.t - p0.t > SEC(S, 8)) { I.delete(id); continue; }
+    if (mine && id === ai.tgtId) continue;
+    const p = heardBy(S, a, p0); if (!p || S.t - p.t > SEC(S, 8)) continue;
+    const d = Math.hypot(p.x - at.x, p.z - at.z);
     if (d < bd) { bd = d; best = p; }
   }
   return best;
@@ -39331,9 +39390,13 @@ function think(S, w, a, dt, ctx) {
       const ang = yawTo(b.x - a.x, b.z - a.z) + err, r0 = dd * (0.8 + 0.4 * hrand(a.id, S.t, 42));
       const gx = a.x + Math.sin(ang) * r0, gz = a.z + Math.cos(ang) * r0;
       ai.threat = { x: gx, z: gz, y: b.y, t: S.t }; ai.wantCover = true;
-      S.m.intel[a.team].set(b.id, { x: gx, z: gz, y: b.y, t: S.t, sq: a.squad });
+      tell(S, a, { id: b.id, x: gx, z: gz, y: b.y }, 0.5); // ずらした「あのあたり」を伝える
       if (!tgt) { ai.look = [gx, b.y + 1.3, gz]; ai.lookT = S.t; }
     }
+  }
+  // 弾がかすめた（当たっていない）: 来た方へ、おおよそ（±8〜16°）目を向ける。居場所は分からない（0.1.159）
+  else if (a.whizT != null && S.t - a.whizT < 3 && !tgt && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
+    const b = S.byId[a.whizBy], dd = b ? Math.hypot(b.x - a.x, b.z - a.z) : 0; if (b && b.team !== a.team && dd > TRACK.near) { const y = yawTo(b.x - a.x, b.z - a.z) + (hrand(a.id, S.t, 48) - 0.5) * (0.28 + Math.min(0.28, dd / 400)); ai.look = [a.x + Math.sin(y) * 60, b.y + 1.3, a.z + Math.cos(y) * 60]; ai.lookT = S.t; }
   }
   // 弾が尽きる（11-27 からボットの弾も減る）: 主の銃が空なら拳銃へ、戻ったら主の銃へ。少なくなったら近くの弾薬箱へ
   ammoSwitch(S, a, inp, tgt);
@@ -39382,6 +39445,12 @@ function think(S, w, a, dt, ctx) {
   if (wet) { /* 泳いでいる: 撃てないので、向かう先へ泳ぎ続ける */ }
   else if (tgt) { if (fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) || (onBox(S, a, tgt) && toAmmo(S, w, a, inp, ctx, sk, dt))) return inp; } // 遠すぎて撃たずに進む時は、目標の拠点より先に、向かっていた箱へ
   else if (ai.tgtPos && S.t - (ai.seenT ?? -1e9) < SEC(S, ai.clearing != null ? 22 : 9) && ai.tgtId != null) { if (lost(S, w, a, inp, ctx, sk, dt)) return inp; }
+  // 何かいる所を、倍率のある照準器でのぞいて確かめる（足を止める。最大 3 秒。見つけた・撃たれた・時間が過ぎたらやめる）
+  else if (ai.glass && S.t < ai.glass.until && !((a.supp || 0) > 0.3) && a.ws.st === 'ready' && a.ws.slot === 0 && a.ground !== false) {
+    const e = eyeAI(S, a), g = ai.glass, h = Math.hypot(g.x - e[0], g.z - e[2]), st = sk.turn * Math.PI / 180 * dt;
+    inp.yaw = turnToward(a.yaw, yawTo(g.x - e[0], g.z - e[2]) + (g.sweep ? g.sweep * Math.sin((S.t - g.t) * dt * 1.6) : 0), st); inp.pitch = a.pitch + Math.max(-st, Math.min(st, Math.atan2(g.y - e[1], h) - a.pitch));
+    inp.ads = true; inp.mx = inp.mz = 0; inp.stance = Math.max(1, a.stance | 0); return inp;
+  }
   else if (ai.look && S.t - ai.lookT < SEC(S, 1.5)) { const e = eyeAI(S, a); inp.yaw = turnToward(a.yaw, yawTo(ai.look[0] - e[0], ai.look[2] - e[2]), sk.turn * Math.PI / 180 * dt); inp.pitch = a.pitch * 0.9; ai.lookLock = true; }
 
   // ---- 味方の運転する車が近くに止まっていれば乗る（目標の拠点が遠い時）
@@ -39465,7 +39534,7 @@ function crewFree(v) {
 function crewFoe(S, v) {
   let b = null;
   for (const q of v.seats) { const c = q != null ? S.byId[q] : null; if (!c || !c.ai || c.ai.tgt == null || S.t - (c.ai.seenT ?? -1e9) > SEC(S, 1.5) || S.t - (c.ai.blkT ?? -1e9) < SEC(S, 1)) continue; const e = S.byId[c.ai.tgt]; if (!e || !e.alive || e.down) continue; const d = Math.hypot(e.x - v.x, e.z - v.z); if (!b || d < b.d) b = { d }; }
-  if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
+  if (!b && v.seats.some((q, i) => i > 0 && q != null && S.byId[q].pid != null)) for (const p of S.m.intel[v.team].values()) { if (S.t - p.t > SEC(S, 3) || (p.at != null && S.t < p.at)) continue; const d = Math.hypot(p.x - v.x, p.z - v.z); if (d < 150 && (!b || d < b.d)) b = { d }; }
   return b;
 }
 // 乗っている間: 降りる（車がひどく傷んだ・運転する人がいない・止まったまま・目標の拠点の近くで止まった・運転するボットが降ろした）。銃座と荷台は敵を撃つ。
@@ -39511,7 +39580,7 @@ function rideThink(S, w, a, inp, ctx, sk, dt) {
   let tgt = ai.tgt != null ? S.byId[ai.tgt] : null;
   if (tgt && (!tgt.alive || tgt.down || S.t - (ai.seenT ?? -1e9) >= SEC(S, 3))) { ai.tgt = null; tgt = null; }
   if (!tgt) { inp.yaw = a.yaw; inp.pitch = a.pitch * 0.95; return inp; }
-  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z), visible = S.t - ai.seenT < SCAN_EVERY * 2;
+  const visible = S.t - ai.seenT < SCAN_EVERY * 2, at = visible || !ai.tgtPos ? tgt : ghostOf(ai, tgt), d = Math.hypot(at.x - a.x, at.z - a.z);
   // 戦車の砲手: 乗り物の敵には徹甲、人には榴弾（近くの 1 人なら同軸の機関銃）。替えるのは 0.6 秒に 1 回
   if (VEH[v.type].tank && s.gun) {
     const want = tgt.veh ? 'ap' : d < 40 ? 'mg' : 'he';
@@ -39575,7 +39644,9 @@ function toAmmo(S, w, a, inp, ctx, sk, dt) {
     }
     ai.boxGo = box.id; ai.boxTo = S.t + SEC(S, 15 + bd / 2);
   }
-  const d = Math.hypot(box.x - a.x, box.z - a.z);
+  const d = Math.hypot(box.x - a.x, box.z - a.z), P = ai.path, e = P && P[P.length - 1];
+  // ★26 道の終わりまで来たのに、箱はまだ先（止まっている車や生け垣でふさがれ、行ける道がない）: そこで立って待たず、その箱はしばらくあきらめる（0.1.159）
+  if (e && d > 2.5 && ai.pathTo && Math.hypot(ai.pathTo[0] - box.x, ai.pathTo[1] - box.z) < 1 && !ai.repath && (ai.pi || 0) >= P.length - 1 && Math.hypot(e[0] - a.x, e[1] - a.z) < 0.4 && (a.spd || 0) < 0.5) { ai.boxNo = box.id; ai.boxNoT = S.t + SEC(S, 30); ai.boxGo = null; return false; }
   if (d > 1.6 || !canUse(w, a, box)) { moveToPoint(S, w, a, inp, [box.x, box.z, box.y], ctx, sk, dt, { sprint: d > 12, face: true }); return true; }
   // 着いた: かがんで使う
   inp.mx = 0; inp.mz = 0; inp.sprint = false; inp.stance = 1;
@@ -39671,12 +39742,15 @@ const glimpse = (S, a) => a.ai.seenT - (a.ai.see0 ?? -1e9) < SEC(S, 1);
 const brief = (S, a, b) => !a.swim && quiet(S, a, b) && (glimpse(S, a) || (!fighting(S, a) && tooFar(S, a, b)));
 const onBox = (S, a, b) => a.ai.boxGo != null && S.t <= a.ai.boxTo && a.ai.reviving == null && !a.swim && quiet(S, a, b);
 // ---- 撃ち合い（見えている敵）。true: この入力で決まり
-function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
+function fight(S, w, a, inp, tgt0, ctx, sk, dt, rEff, rMax) {
   const ai = a.ai;
-  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z);
   const visible = S.t - ai.seenT < SCAN_EVERY * 2;
+  // 見えていない間は、最後に見た所にいると思って動く（0.1.159）。前は 6 秒の間、見えない相手の本当の今の場所を知っていて、狙いも物陰もそれに合わせていた
+  if (visible || !ai.tgtPos || ai.tgtId !== tgt0.id) ai.tgtPos = [tgt0.x, tgt0.y, tgt0.z];
+  const tgt = visible ? tgt0 : ghostOf(ai, tgt0);
+  const d = Math.hypot(tgt.x - a.x, tgt.z - a.z);
   const ready = S.t >= (ai.reactAt || 0);
-  ai.tgtPos = [tgt.x, tgt.y, tgt.z]; ai.tgtId = tgt.id; ai.clearing = null;
+  ai.tgtId = tgt.id; ai.clearing = null;
   if (tooFar(S, a, tgt)) return false;
   const err = aimAtTgt(S, a, inp, visible ? tgt : null, sk, dt, visible);
   // 遮蔽物: 撃たれた・開けた所に立っている・前の遮蔽物が向きに合わない → 探す（2.5秒ごと）
@@ -39742,11 +39816,13 @@ function fight(S, w, a, inp, tgt, ctx, sk, dt, rEff, rMax) {
     if (empty || a.ws.st === 'reload' || back || hrand(a.id, Math.floor(S.t / 20), 41) < 0.06) { pushAct(inp, { a: 'melee' }); inp.fire = false; ai.stuckT = 0; return true; }
   }
   inp.ads = d > 12 && canShoot;
-  if (canShoot) trigger(S, a, inp, d > rEff ? { ...sk, burst: [2, 4] } : sk, err < (d > 60 ? 0.02 : 0.06));
+  if (canShoot) trigger(S, a, inp, d > TRACK.near ? { ...sk, burst: d > rEff ? [2, 4] : sk.burst, rest: Math.min(1, (d - TRACK.near) / 70), rest2: Math.max(0, Math.min(1, (d - 100) / 80)) } : sk, err < (d > 60 ? 0.02 : 0.06));
   ai.stuckT = 0;
   return true;
 }
 
+// 見えなくなった相手（最後に見た所に、立っていると思う）
+const ghostOf = (ai, b) => ({ id: b.id, x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], st: 0, lean: 0, yaw: b.yaw, veh: b.veh, team: b.team, spd: 0 });
 const hardVeh = (S, b) => { const v = vehById(S, b.veh.id), s = v && seatOf(S, b); return !!s && !s.open && (!!VEH[v.type].tank || !!VEH[v.type].apc); };
 // ---- 工兵の RPG（11-20）: 15〜150m の見えている敵が、しゃがむ・伏せる・身を出している（物陰）か、5m 以内に2人以上固まっている、
 //  または 3 割の運で、構えて撃つ（考えるのは 4 秒ごと、撃ったら 20〜35 秒は使わない）。味方が敵の 7m 以内にいれば撃たない。
@@ -39780,14 +39856,13 @@ function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
-  const err = aimAtTgt(S, a, inp, tgt, sk, dt, true);
+  // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）・走る車の先（弾の分は aimAtTgt が足している）
+  const tofR = d / 170, tofB = d / 800, up = Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
+  const side = tgt.veh ? Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d) : 0;
+  const err = aimAtTgt(S, a, inp, tgt, sk, dt, true, { up, side });
   if (a.ws.slot !== 3) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'long' }); } return true; }
   // 撃った（空になった）: 銃へ
   if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
-  // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）
-  const tofR = d / 170, tofB = d / 800;
-  inp.pitch += Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
-  if (tgt.veh) inp.yaw += Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d); // 走る車の先を狙う（弾の分は aimAtTgt が足している）
   inp.ads = true;
   if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) {
     // 構えている間に、前がふさがった: 撃たずに銃へ戻す
@@ -39836,7 +39911,8 @@ function lost(S, w, a, inp, ctx, sk, dt) {
   const inCover = ai.cov && covAt(ai.cov, a);
   if (inCover && since < 7) {
     const e = eyeAI(S, a);
-    inp.yaw = turnToward(a.yaw, yawTo(tx - e[0], tz - e[2]), sk.turn * 0.5 * Math.PI / 180 * dt);
+    // 出てきそうな範囲（時間で広がる）を、左右に見回す
+    inp.yaw = turnToward(a.yaw, yawTo(tx - e[0], tz - e[2]) + Math.sin(S.t / 50 + a.id) * Math.min(0.5, doubt(S, ai) / Math.max(4, d)), sk.turn * 0.5 * Math.PI / 180 * dt);
     inp.pitch = a.pitch * 0.9;
     const kind = covKind(ctx, ai.cov, tx, tz);
     inp.stance = kind === 1 ? 1 : 0;
@@ -39900,6 +39976,7 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       const lx = threat ? threat.x : ai.hold.lx, lz = threat ? threat.z : ai.hold.lz;
       inp.yaw = turnToward(a.yaw, yawTo(lx - a.x, lz - a.z) + (threat ? 0 : ai.watchOff), sk.turn * 0.4 * Math.PI / 180 * dt);
       inp.pitch = a.pitch * 0.9;
+      if (!threat && glassOf(a) >= 1.9 && a.ws.st === 'ready' && a.ws.slot === 0) { if (!ai.watchZ || S.t > ai.watchZ.until) { const on = !(ai.watchZ && ai.watchZ.on); ai.watchZ = { on, until: S.t + SEC(S, on ? 3 + 3 * hrand(a.id, S.t, 17) : 1.5 + 1.5 * hrand(a.id, S.t, 18)) }; } inp.ads = ai.watchZ.on; }
       inp.stance = ai.hold.win ? 0 : ind ? (hrand(a.id, Math.floor(S.t / SEC(S, 8)), 14) < 0.6 ? 1 : 0) : ai.hold.k >= 0 && coverAgainst(ctx.nav, ctx.cv, ai.hold.k, lx, lz) === 1 ? 1 : (hrand(a.id, Math.floor(S.t / SEC(S, 8)), 14) < 0.5 ? 1 : 0);
       // 窓: 窓の外を見る（敵の来る方が窓の向きから外れていたら、窓の向きのまま少し振る）
       if (ai.hold.win && !threat) { const n = ai.hold.win; inp.yaw = turnToward(a.yaw, yawTo(n[0], n[1]) + ai.watchOff * 0.8, sk.turn * 0.4 * Math.PI / 180 * dt); }
@@ -39941,7 +40018,21 @@ function objective(S, w, a, inp, ctx, sk, dt) {
       ai.bound = { x: a.x, z: a.z, until: S.t - 1 };
     }
   }
+  if (dg > 60 && !threat && scout(S, w, a, goalF)) return;
   moveToPoint(S, w, a, inp, to, ctx, sk, dt, { sprint: !!a.swim || (dg > 30 && !threat && !a.ai.tgt), face: !!a.swim || !a.ai.tgt });
+}
+// 倍率の高い照準器（3.5 倍から）を持つ人: 進む途中で、ときどき足を止めて、行く手の遠くをのぞいて探す（0.1.159。14〜26 秒ごとに 2.5〜4 秒。160m 先まで開けている向きだけ）
+function scout(S, w, a, f) {
+  const ai = a.ai; if (ai.spyT == null) ai.spyT = S.t + SEC(S, 4 + 14 * hrand(a.id, S.seed, 49));
+  if (S.t < ai.spyT || glassOf(a) < 3.5 || a.ws.slot !== 0 || a.ws.st !== 'ready' || a.swim || a.ground === false || (a.supp || 0) > 0.3) return false;
+  const e = eyeAI(S, a), y0 = yawTo(f.x - a.x, f.z - a.z);
+  for (let k = 0; k < 2; k++) {
+    const y = y0 + (hrand(a.id, S.t, 50 + k) - 0.5) * 0.9, x = a.x + Math.sin(y) * 160, z = a.z + Math.cos(y) * 160, h = heightAt(w, x, z) + 1.5;
+    if (!wLos(w, e[0], e[1], e[2], x, h, z)) continue;
+    ai.glass = { x, y: h, z, t: S.t, sweep: 0.14, until: S.t + SEC(S, 2.5 + 1.5 * hrand(a.id, S.t, 53)) }; ai.spyT = S.t + SEC(S, 14 + 12 * hrand(a.id, S.t, 54));
+    return true;
+  }
+  ai.spyT = S.t + SEC(S, 3); return false;
 }
 
 // クレイモア・対人地雷を、敵の来る方（lx, lz）へ向けて足もとの前に置く。置き終えたら（か、持っていなければ）false
@@ -40082,7 +40173,7 @@ function tryRevive(S, w, a, inp, ctx, sk, dt) {
   if (ai.smokePlan && smokeGo(S, w, a, inp, dt)) return true;
   //  衛生だけ・新しい知らせ（4 秒）・敵が 20〜100m（近すぎると煙より撃ち合い、遠いと煙が届かない）・半分ほど（人によって使わない）
   if (a.warCls === 'medic' && !ai.smokePlan && d > 3 && d < 35 && (S.t + a.id) % 10 === 0 && hrand(S.seed + a.id, b.id, 88) < 0.5) {
-    const th = nearestIntel(S, b, 100);
+    const th = nearestIntel(S, a, 100, b);
     if (th && S.t - th.t < SEC(S, 4) && Math.hypot(th.x - b.x, th.z - b.z) > 20 && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, b.x, b.y + 0.4, b.z) && smokeBetween(S, th.x, (th.y ?? b.y) + 1.5, th.z, b.x, b.y + 0.4, b.z) < 0.5) {
       const L = Math.hypot(th.x - b.x, th.z - b.z), sx = b.x + (th.x - b.x) / L * 5, sz = b.z + (th.z - b.z) / L * 5;
       if (Math.hypot(sx - a.x, sz - a.z) < 30 && smokeOK(S, a, sx, sz)) { ai.smokePlan = { x: sx, z: sz, until: S.t + SEC(S, 3), r: 'revive' }; if (smokeGo(S, w, a, inp, dt)) return true; }
@@ -40181,7 +40272,7 @@ function downThink(S, w, a, inp, ctx, sk, dt) {
   if (ai.dgo && (S.t > ai.dgo.until || Math.hypot(ai.dgo.x - a.x, ai.dgo.z - a.z) < 0.6)) ai.dgo = null;
   if (!ai.dgo && (S.t + a.id) % 20 === 0) {
     const tb = ai.tgt != null ? S.byId[ai.tgt] : null;
-    const th = tb && tb.alive && !tb.down ? tb : nearestIntel(S, a, 150);
+    const th = tb && tb.alive && !tb.down ? (ai.tgtPos ? { x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2] } : tb) : nearestIntel(S, a, 150); // 最後に見た所から逃げる
     let goal = null;
     if (th && wLos(w, th.x, (th.y ?? heightAt(w, th.x, th.z)) + 1.5, th.z, a.x, a.y + 0.35, a.z)) {
       if (ctx.covers > 0) { ctx.covers--; const c = findCover(S, w, a, ctx, th.x, th.z, { R: 6, pref: 0 }); if (c) goal = [c.x, c.z]; }
@@ -40638,6 +40729,8 @@ function scan(S, w, a, ctx, sk) {
   const ai = a.ai, foes = ctx.live[1 - a.team];
   const e = eyeAI(S, a);
   const maxD = rangeOf(a)[2] * 1.1;
+  // 目（eyes.js）: 人ごとの違い・目の向き・のぞいている照準器。戦車の砲手と車長・装甲車の砲は、席の倍率のある照準器で見ているので、今までの速さより遅くしない
+  const E = eyesOf(S, a), sighted = a.veh ? seatLens(S, a) : null, Ls = sighted || lensOf(a), gaze = ai.tgt != null || (ai.look && S.t - ai.lookT < SEC(S, 1.5)) || (a.ads || 0) > 0.7 || Ls.half ? 0 : gazeOf(S, a), busy = (a.spd || 0) > 3.5 ? 0.75 : 1; // 走りながらは、遠くを見つけにくい
   const cand = [];
   for (const b of foes) {
     const d = Math.hypot(b.x - a.x, b.z - a.z);
@@ -40647,18 +40740,20 @@ function scan(S, w, a, ctx, sk) {
     if (b.veh && !worth(S, a, b, d)) { if (ai.tgt === b.id) ai.tgt = null; continue; }
     cand.push([d, b]);
   }
+  // のぞいている時は、像の中の人を先に調べる
+  if (Ls.half) for (const c of cand) if (Math.abs(angDiff(yawTo(c[1].x - a.x, c[1].z - a.z), a.yaw)) < Ls.half) c[0] *= 0.1;
   cand.sort((p, q) => p[0] - q[0]);
   // 今の相手（c0）が見えている間は、近さが同じくらいの敵（今の相手までの 2/3 より近くはない）が見えても、狙う相手を替えない（12-27 05:02）。
   //  前は、いつも見えた中でいちばん近い敵へ替えていた: 身を乗り出す・向きを変えるだけで見える敵が入れ替わり、替えるたびに撃ち始めるまでの待ち（reactAt）が
   //  やり直しになって、撃たないまま止まることがあった。見えなくなって 0.3 秒までも、替えない。
   //  銃で撃てない相手（戦車・装甲車の中）と、足を止めて撃つには遠い相手（ちょうどよい距離の 2 倍より先）からは、撃てる敵へ替える。砲口がふさがっている間は、前のとおり近い順
-  const c0 = ai.tgt != null ? S.byId[ai.tgt] : null, dc = c0 ? Math.hypot(c0.x - a.x, c0.z - a.z) : 0, dF2 = rangeOf(a)[1] * 2;
+  const c0 = ai.tgt != null ? S.byId[ai.tgt] : null, p0 = c0 && ai.tgtPos && S.t - (ai.seenT ?? -1e9) >= SCAN_EVERY * 2 ? { x: ai.tgtPos[0], z: ai.tgtPos[2] } : c0, dc = p0 ? Math.hypot(p0.x - a.x, p0.z - a.z) : 0, dF2 = rangeOf(a)[1] * 2;
   const keep = !!c0 && c0.alive && !c0.down && S.t - (ai.blkT ?? -1e9) > SEC(S, 0.5), hard = (b) => !!b.veh && hardVeh(S, b);
   const better = (b, d) => d < dc * KEEP_D || (!a.veh && ((dc > dF2 && d <= dF2) || (hard(c0) && !hard(b))));
-  let found = null, alt = null, n = 0;
-  for (const [d, b] of cand) {
+  let found = null, alt = null, n = 0, odd = null;
+  for (const [, b] of cand) {
     if (n >= 4 || alt) { if (!keep) break; if (b !== c0) continue; }
-    const ang = Math.abs(angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw));
+    const d = Math.hypot(b.x - a.x, b.z - a.z), turn = angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw), ang = Math.abs(turn);
     // 聞こえる: 撃った音（90m まで）・走る足音（16m まで）
     const heard = (b.fireK || 0) > 0.2 && d < 90, steps = !heard && d < 16 && (b.spd || 0) > 3.2 && b.ground !== false;
     const fov = ai.tgt === b.id ? 2.0 : 1.05;
@@ -40668,7 +40763,7 @@ function scan(S, w, a, ctx, sk) {
     n++;
     const by = b.y + (b.st > 1.5 ? 0.35 : b.st > 0.5 ? 0.95 : 1.35);
     const mem = ai.seen || (ai.seen = {});
-    const r = mem[b.id] || (mem[b.id] = { det: 0, t: -1e9 });
+    const r = mem[b.id] || (mem[b.id] = { det: 0, n: 0, t: -1e9 });
     // 胸が隠れていても、頭が出ていれば（低い壁・窓の下・土のうの向こう）見える。体の一部だけなので見つけにくい（11-20）
     //  見通しの結果は 0.3 秒・どちらも 0.6m 動かない間は使い回す（11-26: 撃ち合いの間、同じ相手を何度も遠くまで調べて重かった）
     let part;
@@ -40682,7 +40777,9 @@ function scan(S, w, a, ctx, sk) {
     }
     // 見えないが聞こえた（壁・角の向こうの銃声や足音）: 人と同じく、音のしたおおよその向き（±8°・遠いほどずれる）へ振り向く（11-26）。
     //  狙う相手がいるとき・振り向いてすぐ（1.5 秒）はしない。振り向けば、見回しで見つけられる
-    if (!part && (heard || steps) && ai.tgt == null && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
+    //  50m より遠い銃声は、線が通っていても、視野の外なら同じ（back。0.1.159）。前は、背中の向こうの遠い敵も、音だけで正確に見つけた
+    const back = ang > fov && d > EYE.near && !edge;
+    if ((!part || back) && (heard || steps) && ai.tgt == null && S.t - (ai.lookT ?? -1e9) > SEC(S, 1.5)) {
       const err = (hrand(a.id, S.t, 43) - 0.5) * (0.28 + Math.min(0.3, d / 300)), ang2 = yawTo(b.x - a.x, b.z - a.z) + err;
       ai.look = [a.x + Math.sin(ang2) * d, b.y + 1.3, a.z + Math.cos(ang2) * d]; ai.lookT = S.t;
     }
@@ -40690,25 +40787,36 @@ function scan(S, w, a, ctx, sk) {
     // 煙（発煙弾）の向こうは見えない。薄いところは見つけにくい（11-19 18:16）
     const sm = smokeBetween(S, e[0], e[1], e[2], b.x, by, b.z);
     if (sm >= 0.6) continue;
+    forget(S, r, b); // 見えなかった間に忘れた分
     // 遠い・伏せ・しゃがみ・茂みの向こう・麦畑の伏せは見つけにくい（見ている時間をためる）
     // 遠くの相手を見つける速さ（12-04 12:51「高所で一方的に撃っているときに…遠い距離から多数の敵が一瞬で見つけて集中砲火するのはおかしい」）:
     //  遠いほど遅い（30m まで 1・100m 0.6・200m 0.3・その先 0.18）。撃っている相手の光と音で見つけやすいのは近い時だけ（60m で 2 倍 → 300m で 1 倍）。
     //  高い所（6m 以上上・60m より先）は見上げないので 0.7 倍。撃っていても 150m より先は茂み・葉の隠れが効く
     const fire = (b.fireK || 0) > 0.2, fireK = fire ? 1 + Math.max(0, Math.min(1, 1 - (d - 60) / 240)) : 1;
-    let k = (d < 30 ? 1 : d < 100 ? 0.6 : d < 200 ? 0.3 : 0.18) * (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 0.75 : 1) * ((b.spd || 0) > 1 ? 1.3 : 1) * fireK * (ang < 0.5 ? 1 : ang <= fov || heard ? 0.6 : 0.35) * part;
-    if (d > 60 && b.y - a.y > 6 && ai.tgt !== b.id) k *= 0.7;
-    //  もう 3 人以上が狙っている遠く（120m より先）の相手は、ほかの人は気づくのが半分の速さ（それぞれ自分の前を見ている）
-    if (d > 120 && ai.tgt !== b.id && ctx.focus && (ctx.focus[a.team].get(b.id) || 0) >= 3) k *= 0.5;
+    //  50m までは、この表のまま。50〜90m で、見かけの大きさ・倍率・目の向きの決まり（eyes.js の seeRate）へ移る（0.1.159）
+    let k = (d < 30 ? 1 : d < 100 ? 0.6 : d < 200 ? 0.3 : 0.18) * (b.st > 1.5 ? 0.45 : b.st > 0.5 ? 0.75 : 1) * ((b.spd || 0) > 1 ? 1.3 : 1) * fireK * (ang < 0.5 ? 1 : ang <= fov || heard ? 0.6 : 0.35) * part, kn = k;
+    const mix = Math.max(0, Math.min(1, (d - EYE.near) / (EYE.far - EYE.near)));
+    if (mix > 0) {
+      const [ki0, ka0] = seeRate(S, E, Ls, b, d, Math.abs(turn - gaze * gazeK(d)), part, fire), bl = back ? 0 : blendK(w, b) * busy * luckOf(S, a, b), ki = ki0 * bl, ka = ka0 * bl;
+      k = sighted ? Math.max(k, ki) : k * (1 - mix) + ki * mix; kn = Math.max(kn * (1 - mix) + ka * mix, k);
+      // 撃ち合っている間は、ほかの遠い相手（60m から）に気づきにくい（目の前の相手に集中している）
+      if (!sighted && d > 60 && ai.tgt != null && ai.tgt !== b.id && S.t - (ai.seenT ?? -1e9) < SEC(S, 1)) { const q = 1 - 0.5 * Math.min(1, (d - 60) / 30); k *= q; kn *= q; }
+    }
+    let hid = 1;
+    if (d > 60 && b.y - a.y > 6 && ai.tgt !== b.id) hid *= 0.7;
+    //  もう何人も狙っている遠くの相手は、ほかの人は気づくのが遅い（それぞれ自分の前を見ている。前は 120m より先・3 人から半分だけ）
+    if (d > 50 && ai.tgt !== b.id && ctx.focus) hid *= shareK(ctx.focus[a.team].get(b.id) || 0, d);
     if (d > 12 && (!fire || d > 150)) {
-      const ck = concealK(w, e, b, by); if (ck < 0.07) continue; k *= ck;
+      const ck = concealK(w, e, b, by); if (ck < 0.07) continue; hid *= ck;
       // 明るい外から、屋根の下（建物の中の影）にいる相手は見えにくい（撃てば光で分かる）
-      if (d > 8 && underRoof(w, b.x, b.y, b.z) && !underRoof(w, a.x, a.y, a.z)) k *= 0.55;
+      if (d > 8 && underRoof(w, b.x, b.y, b.z) && !underRoof(w, a.x, a.y, a.z)) hid *= 0.55;
     }
     // 撃たれて頭を下げている（制圧）と、見回しが鈍る
-    k *= 1 - 0.5 * Math.min(1, a.supp || 0);
-    k *= 1 - sm;
-    r.det = Math.min(1.5, r.det + k * SCAN_EVERY * S.dt * 2.4);
-    r.t = S.t;
+    hid *= (1 - 0.5 * Math.min(1, a.supp || 0)) * (1 - sm);
+    r.det = Math.min(1.5, r.det + k * hid * SCAN_EVERY * S.dt * EYE.rate); r.n = Math.min(1.5, (r.n || 0) + kn * hid * SCAN_EVERY * S.dt * EYE.rate);
+    r.t = S.t; r.x = b.x; r.z = b.z;
+    // 何かいる（敵とは、まだ分からない）: そちらを見る。倍率のある照準器を持っていれば、のぞいて確かめる（glance）
+    if (r.det < 1 && r.n >= 1 && !odd && S.t - (r.g ?? -1e9) > SEC(S, 8)) odd = [b, d, r];
     if (r.det >= 1) { if (b === c0 || !keep || better(b, d)) { found = b; break; } alt = b; }
   }
   if (alt && !found && S.t - (ai.seenT ?? -1e9) > SEC(S, KEEP_T)) found = alt;
@@ -40716,10 +40824,25 @@ function scan(S, w, a, ctx, sk) {
   if (found) {
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 0.5)) ai.see0 = S.t; // 敵が見え始めた時（だれでも。0.5 秒より長くとぎれたら、始めから）
     // 撃ち返すまで: 人ごとの反応に、遠いほど長い間（狙いを合わせる。200m で +0.5 秒）
-    if (ai.tgt !== found.id) { const dF = Math.hypot(found.x - a.x, found.z - a.z); ai.tgt = found.id; ai.reactAt = S.t + Math.round((sk.react[0] + (sk.react[1] - sk.react[0]) * hrand(a.id, S.t, 21) + Math.min(1.2, Math.max(0, dF - 60) / 280)) / S.dt); }
+    if (ai.tgt !== found.id) { const dF = Math.hypot(found.x - a.x, found.z - a.z), slow = 1 + (E.react - 1) * Math.max(0, Math.min(1, (dF - TRACK.near) / 30)); ai.tgt = found.id; ai.reactAt = S.t + Math.round(((sk.react[0] + (sk.react[1] - sk.react[0]) * hrand(a.id, S.t, 21)) * slow + Math.min(1.2, Math.max(0, dF - 60) / 280)) / S.dt); }
     ai.seenT = S.t; ai.tgtPos = [found.x, found.y, found.z]; ai.tgtId = found.id;
     tellSquad(S, a, found);
+  } else if (ai.tgt == null && !a.veh) {
+    if (odd) glance(S, a, odd[0], odd[1], odd[2]);
+    // そばの味方が撃っている: 撃っている方へ、おおよそ目をやる（敵の場所は分からない）
+    else if ((S.t + a.id * 11) % SEC(S, 1) < SCAN_EVERY && S.t - (ai.lookT ?? -1e9) > SEC(S, 3)) {
+      const m = ctx.live[a.team].find(q => q !== a && (q.fireK || 0) > 0.2 && Math.hypot(q.x - a.x, q.z - a.z) < 30);
+      if (m && hrand(a.id, S.t, 45) < 0.5) { const y = m.yaw + (hrand(a.id, S.t, 46) - 0.5) * 0.4; ai.look = [m.x + Math.sin(y) * 80, a.y + 1.3, m.z + Math.cos(y) * 80]; ai.lookT = S.t; }
+    }
   }
+}
+// 何かいる: おおよその向き（±2°）を見る。倍率のある照準器があれば、足を止めて 3 秒までのぞく（think の glass）
+function glance(S, a, b, d, r) {
+  const ai = a.ai; if (S.t - (ai.lookT ?? -1e9) <= SEC(S, 1.5)) return;
+  r.g = S.t; // 同じ相手を確かめ直すのは 8 秒たってから（分からない物を見つめて、止まり続けない）
+  const y = yawTo(b.x - a.x, b.z - a.z) + (hrand(a.id, S.t, 47) - 0.5) * 0.07;
+  ai.look = [a.x + Math.sin(y) * d, b.y + 1.2, a.z + Math.cos(y) * d]; ai.lookT = S.t;
+  if (glassOf(a) >= 1.9 && !((a.supp || 0) > 0.3) && !a.swim && S.t - (ai.glass ? ai.glass.until : -1e9) > SEC(S, 4)) ai.glass = { x: ai.look[0], y: ai.look[1], z: ai.look[2], until: S.t + SEC(S, 3) };
 }
 // 屋根の下（頭の上 4m までに天井・床がある）
 function underRoof(w, x, y, z) { return ceilAt(w, x, z, y + 0.5) < y + 4; }
@@ -40812,7 +40935,7 @@ function bushGrid(w) {
 }
 
 // 狙う（弾の落ちと、相手の動きの見越しを足す）。戻り値: 狙いのずれ（ラジアン）
-function aimAtTgt(S, a, inp, b0, sk, dt, visible) {
+function aimAtTgt(S, a, inp, b0, sk, dt, visible, o = {}) {
   const ai = a.ai, e = eyeAI(S, a);
   const b = b0 || { id: ai.tgt, x: ai.tgtPos[0], y: ai.tgtPos[1], z: ai.tgtPos[2], st: 0, vx: 0, vz: 0 };
   const head = Math.hypot(b.x - a.x, b.z - a.z) < 20 && hrand(a.id, Math.floor(S.t / 120), 22) < 0.35;
@@ -40820,22 +40943,40 @@ function aimAtTgt(S, a, inp, b0, sk, dt, visible) {
   const ty = Math.max(b.y + (b.st > 1.5 ? 0.3 : b.st > 0.5 ? (head ? 1.15 : 0.85) : (head ? 1.62 : 1.25)), b.wet > 0.05 ? b.y + b.wet + 0.3 : -1e9);
   const W = curW(a), v = (W && W.vel) || 800;
   const dx0 = b.x - e[0], dz0 = b.z - e[2], d = Math.hypot(dx0, dz0), tof = d / v;
-  const tx = b.x + (b.vx || 0) * tof, tz = b.z + (b.vz || 0) * tof;
-  const dx = tx - e[0], dy = ty - e[1], dz = tz - e[2], h = Math.hypot(dx, dz);
+  // 相手の場所・速さ・高さは、目で追って見積もる（eyes.js の track）。30m までは今までどおり、60m から先は見積もりだけ。
+  //  見越しは人ごと・2 秒ごとに ±24% ずれる。走る向きを変える・跳ぶと、追いつくまで外れる（前は遅れなしで、走っても跳んでも同じだけ当たった）
+  //  戦車の砲手と車長・装甲車の砲は、今までどおり（砲の照準が、相手の速さと距離から狙う先を決める）
+  const eyeZ = a.veh ? seatLens(S, a) : null, far = b0 && !eyeZ ? Math.max(0, Math.min(1, (d - TRACK.near) / (TRACK.far - TRACK.near))) : 0, q = b0 && b0.id != null ? track(S, a, b0, dt) : null, E = eyesOf(S, a);
+  const z = Math.max(1, a.mountW ? 4 : (a.ads || 0) > 0.7 ? glassOf(a) : 1), fine = Math.pow(z, -0.3); // 倍率の高い照準器で見ているほど、動きを読み違えにくい
+  const mixed = (x, y) => q ? x + (y - x) * far : x, lead = 1 + far * TRACK.lead * fine * 2 * (hrand(a.id, Math.floor(S.t / 120), 331) - 0.5) / E.far;
+  const px = mixed(b.x, q && q.x), pz = mixed(b.z, q && q.z), py = mixed(b.y, q && q.y) - b.y, vx = mixed(b.vx || 0, q && q.vx), vz = mixed(b.vz || 0, q && q.vz);
+  const tx = px + vx * tof * lead, tz = pz + vz * tof * lead;
+  const dx = tx - e[0], dy = ty + py - e[1], dz = tz - e[2], h = Math.hypot(dx, dz);
   let wantYaw = yawTo(dx, dz), wantPitch = Math.atan2(dy + 0.5 * G * tof * tof, h);
   // ぶれ: 目標が変わったら大きく、狙い続けると小さく。遠いと少し大きい（体が小さく見える）。動きながらは大きい
   if (ai.aimId !== b.id) { ai.aimId = b.id; ai.aimErr = sk.err * (0.7 + 0.6 * hrand(a.id, S.t, 31)) * Math.PI / 180; ai.aimT = 0; ai.aimDir = hrand(a.id, S.t, 32) * Math.PI * 2; }
   ai.aimT += dt;
+  // 急に向きを変えた・跳んだ: 狙い直し（ずれが大きくなり、また 1 秒ほどで合っていく。遠いほど効く）
+  if (far > 0) { const swerve = Math.hypot((b0.vx || 0) - q.vx, (b0.vz || 0) - q.vz) > 2.5, hop = b0.ground === false || Math.abs(b0.vy || 0) > 1.2, lim = hop ? 0.7 : 1.0; if ((swerve || hop) && ai.aimT > lim) ai.aimT += (lim - ai.aimT) * far; }
   const settle = Math.exp(-ai.aimT * 1.4);
-  const rk = h < 20 ? 1 : Math.max(0.35, 1 - (h - 20) / 200);
+  //  遠い相手への角度のずれは、照準器の倍率で決まる（0.1.159。前は、等倍でも 150m で 0.35 倍まで小さくなった）
+  const rk0 = h < 20 ? 1 : Math.max(0.35, 1 - (h - 20) / 200);
+  const rk = rk0 + ((z > 1.5 ? Math.max(0.7 / Math.sqrt(z), 1 - (h - 20) / 200) : Math.max(0.6, 1 - (h - 20) / 320)) / E.far - rk0) * far;
   const mv = Math.min(1, (a.spd || 0) / 4);
-  let err = ai.aimErr * (0.22 + 0.78 * settle) * rk * (1 + (a.supp || 0)) * (visible ? 1 : 2) * (1 + mv * 0.6);
+  // 横へ動く相手は、追いながら撃つので外しやすい（見かけの速さに比例）
+  const run = b0 ? far * fine * Math.min(0.03, Math.abs(vx * dz - vz * dx) / Math.max(1, h * h) * 0.09) : 0;
+  let err = (ai.aimErr * (0.22 + 0.78 * settle) * rk + run) * (1 + (a.supp || 0)) * (visible ? 1 : 2) * (1 + mv * 0.6);
+  if (far > 0) err *= 1 + far * (drift(S, a) - 1);
+  if (!b0 && h > TRACK.near) err += doubt(S, ai) / h; // 見えない間: 最後に見た所から、時間で広がる範囲のどこか
   const wob = ai.aimDir + ai.aimT * 0.9;
   wantYaw += Math.cos(wob) * err; wantPitch += Math.sin(wob) * err * 0.6;
   if (W) { wantPitch -= (a.ws.rp * Math.PI / 180) * sk.comp; wantYaw -= (a.ws.ry * Math.PI / 180) * sk.comp; }
-  const step = sk.turn * Math.PI / 180 * dt;
-  inp.yaw = turnToward(a.yaw, wantYaw, step);
-  inp.pitch = a.pitch + Math.max(-step, Math.min(step, wantPitch - a.pitch));
+  wantPitch += o.up || 0; wantYaw += o.side || 0;
+  // 振り向く速さ: 30m までは今までどおり一定。遠い相手には、合うほどゆっくり（追いながら、細かく合わせる）。前は、遠くても一定の速さで向き、ぴたりと止まった
+  const full = sk.turn * Math.PI / 180 * dt, flow = far > 0 ? Math.abs(vx * dz - vz * dx) / Math.max(1, h * h) : 0, pace = (x) => far > 0 ? full + (Math.min(full, (Math.max(0.03, Math.abs(x) * 8) + flow) * dt) - full) * far : full;
+  const sp = pace(wantPitch - a.pitch);
+  inp.yaw = turnToward(a.yaw, wantYaw, pace(angDiff(wantYaw, a.yaw)));
+  inp.pitch = a.pitch + Math.max(-sp, Math.min(sp, wantPitch - a.pitch));
   return Math.abs(angDiff(inp.yaw, wantYaw)) + Math.abs(inp.pitch - wantPitch);
 }
 
@@ -41289,7 +41430,7 @@ export function lockInput(S, a, inp) {
   return { ...inp, fire: false, ads: false, act };
 }
 
-@@@@ FILE src/war/buildings.js text 49621
+@@@@ FILE src/war/buildings.js text 49754
 // 大規模戦 の建物: 箱を組み立てて作る。
 // 建物は「ローカル座標（幅 bw × 奥 bd、玄関は手前 z=0 の側）」で作り、置く向き rot（0〜3 = 90°ずつ）で世界へ写す。
 // 壁の厚さ T、階の高さ FH、床の板 SL。開口: 扉（幅1.2・高さ2.2）、窓（幅1.2・腰1.0〜2.2）。窓はガラスなし（撃てる・見える）。
@@ -41642,7 +41783,7 @@ export function apartment(ww, o) {
   plinth(B, 0.3);
   // 入口のひさし・屋上の機械
   box(B, 4.6, 2.6, -1.4, 7.4, 2.78, 0, { kind: 'roof', col: TRIM_DARK, mat: M.CONCRETE });
-  box(B, 8.6, H + 0.25, 13, 10.4, H + 1.35, 15.4, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
+  box(B, 8.6, H, 13, 10.4, H + 1.35, 15.4, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
   return B;
 }
 
@@ -41698,8 +41839,8 @@ export function office(ww, o) {
   flatRoof(B, H - SL, 1.0, { hole: SH });
   roofHut(B, 6, 4, 9, 9 + T, H);
   plinth(B, 0.3);
-  box(B, 2, H + 0.25, 7, 4.2, H + 1.6, 9.6, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, bev: 0.06 });
-  box(B, 10, H + 0.25, 2, 11.2, H + 1.1, 3.4, { kind: 'roof', col: '#8d9396', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
+  box(B, 2, H, 7, 4.2, H + 1.6, 9.6, { kind: 'roof', col: '#9aa0a2', mat: M.METAL, layer: 10, bev: 0.06 });
+  box(B, 10, H, 2, 11.2, H + 1.1, 3.4, { kind: 'roof', col: '#8d9396', mat: M.METAL, layer: 10, detail: true, bev: 0.06 });
   return B;
 }
 
@@ -41788,9 +41929,9 @@ export function bunker(ww, o) {
   const bw = 8, bd = 6, H = 2.5;
   const B = begin(ww, { ...o, kind: 'bunker', floors: 1 }, bw, bd, M.CONCRETE, o.col || '#8f8e86');
   B.layer = 1;
-  const W = 0.6, slit = { w: 1.4, y0: 1.25, y1: 1.6 };
-  const wx = (z, ops) => wallLine(B, 0, bw, (a, b, ya, yb) => box(B, a, ya, z, b, yb, z + W), 0, H, ops);
-  const wz = (x, ops) => wallLine(B, W, bd - W, (a, b, ya, yb) => box(B, x, ya, a, x + W, yb, b), 0, H, ops);
+  const W = 0.6, WH = H + 0.15, slit = { w: 1.4, y0: 1.25, y1: 1.6 }; // WH: 壁の上の端＝屋根の板の下の面（前は 15cm のすき間があり、屋根が浮いていた。0.1.159）
+  const wx = (z, ops) => wallLine(B, 0, bw, (a, b, ya, yb) => box(B, a, ya, z, b, yb, z + W), 0, WH, ops);
+  const wz = (x, ops) => wallLine(B, W, bd - W, (a, b, ya, yb) => box(B, x, ya, a, x + W, yb, b), 0, WH, ops);
   wx(0, [{ at: 2, ...slit }, { at: 6, ...slit }]); wx(bd - W, [{ at: 6.4, w: 1.2, y0: 0, y1: 2.1 }]);
   wz(0, [{ at: 2.4, ...slit }]); wz(bw - W, [{ at: 2.4, ...slit }]);
   slab(B, -0.3, -0.3, bw + 0.3, bd + 0.3, H + 0.4, null, { col: '#86857e' });
@@ -41870,7 +42011,7 @@ export function chapel(ww, o) {
   slab(B, 2.85, -0.15, 7.15, 4.45, TH + SL, null, { col: '#77726a' });
   box(B, 2.8, TH + SL, -0.2, 7.2, TH + SL + 0.25, 4.5, { kind: 'roof', col: B.trimCol, mat: M.CONCRETE });
   const [sx, sz] = xf(B, 5, 2.15);
-  addCyl(ww, { x: sx, z: sz, r: 2.95, r1: 0.06, y0: B.y + TH + SL + 0.25, y1: B.y + TH + 5.4, mat: M.WOOD, kind: 'roof', col: B.roofCol, seg: 4, rot: Math.PI / 4, layer: 22, far: true });
+  addCyl(ww, { x: sx, z: sz, r: 2.95, r1: 0.06, y0: B.y + TH + SL + 0.25, y1: B.y + TH + 5.4, mat: M.WOOD, kind: 'roof', col: B.roofCol, seg: 4, rot: Math.PI / 4, layer: 22, far: true, bld: B.id });
   plinth(B);
   // 中: 長いすの列と祭壇
   for (let k = 0; k < 6; k++) { furn(B, 'pew', 0.7, 0, 7.2 + k * 1.9); furn(B, 'pew', 6.3, 0, 7.2 + k * 1.9); }
@@ -42143,7 +42284,7 @@ export function classLoadout(cls, gun, sec, att, gad, mel) {
   return { war: true, primary: prim, secondary: secW, long: C.long || 'none', gear, melee: mel && MELEE_W[mel] ? mel : 'knife', vest: 'light', plate: 'ceramic', helmet: C.noHelmet ? 'none' : 'helmet', head: 'none' };
 }
 
-@@@@ FILE src/war/destruct.js text 31629
+@@@@ FILE src/war/destruct.js text 37465
 // 大規模戦の壁と床を壊す。
 // 爆発の点のまわり（R）にある薄い壁（kind 'wall'・厚み 0.5m まで）と床（kind 'floor'）に、四角い穴を開ける。
 //   壁: 幅 1.5m・高さ 1.6m（爆発の高さが中心）。床: 1.4m 四方。穴は箱を最大4つに分けて作る（元の箱は alive=false で残す）。
@@ -42179,6 +42320,49 @@ function copyProps(b) {
 }
 const chunkOf = (ww, x, z) => { const NX = Math.ceil(ww.sx / CH), NZ = Math.ceil(ww.sz / CH); return Math.min(NZ - 1, Math.max(0, Math.floor(z / CH))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x / CH))); };
 
+// ---- 支えを失った物（0.1.159）: 壊れた物に付いていただけの小さな物（街灯の腕と灯り・看板・ひさし・電線の金具・積んだ上の箱）は、いっしょに壊れる。
+//  前は、付いていた先だけが消えて、空中に残った（倒れた電柱の金具・崩れた教会のとがった屋根・倒された街灯の灯り）。
+//  壊れた物（areas: [x0,y0,z0,x1,y1,z1]）に触れていた物から、触れ合う物をたどり、地面・建物の壁と床・坂の板・立っている柱に着くか、40 個より多いかたまりなら残す
+const TOUCH = 0.12, LOOSE_MAX = 40, FRAME = new Set(['wall', 'floor', 'container', 'pier']);
+const hits = (a, b, m = TOUCH) => a.x0 <= b.x1 + m && b.x0 <= a.x1 + m && a.z0 <= b.z1 + m && b.z0 <= a.z1 + m && a.y0 <= b.y1 + m && b.y0 <= a.y1 + m;
+const aabb = (d) => { let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; for (const p of d.pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); } return { x0, y0, z0, x1, y1, z1 }; };
+const grounded = (ww, e) => { let h = -1e9; for (const x of [e.x0, (e.x0 + e.x1) / 2, e.x1]) for (const z of [e.z0, (e.z0 + e.z1) / 2, e.z1]) h = Math.max(h, heightAt(ww, x, z)); return e.y0 <= h + TOUCH; };
+const nextTo = (ww, e) => nearBoxes(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.3).filter(b => b.alive && b !== e && hits(b, e));
+const onCyl = (ww, e) => cylsNear(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.4).some(c => hits({ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }, e));
+const onRamp = (ww, e) => (ww.ramps || []).some(r => !r.dead && e.x0 <= r.x1 + TOUCH && e.x1 >= r.x0 - TOUCH && e.z0 <= r.z1 + TOUCH && e.z1 >= r.z0 - TOUCH && e.y0 <= Math.max(r.y0, r.y1) + TOUCH && e.y1 >= Math.min(r.y0, r.y1) - 0.5);
+function dropLoose(ww, areas, ks) {
+  const m = mods(ww), seen = new Set(), lost = [], hid = [];
+  for (const g of areas) for (const b0 of nearBoxes(ww, (g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / 2 + 0.5)) {
+    if (!b0.alive || seen.has(b0) || !hits(b0, g)) continue;
+    const comp = [b0], q = [b0]; seen.add(b0); let held = false;
+    while (q.length && !held) {
+      const e = q.pop();
+      if (FRAME.has(e.kind) || grounded(ww, e) || onRamp(ww, e) || onCyl(ww, e)) { held = true; break; }
+      for (const n of nextTo(ww, e)) if (!comp.includes(n)) { comp.push(n); seen.add(n); q.push(n); }
+      if (comp.length > LOOSE_MAX) held = true;
+    }
+    if (!held) for (const b of comp) { b.alive = false; m.dead.push(b); lost.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
+  }
+  // 消えた物だけに付いていた、描くだけの面
+  const all = [...areas, ...lost];
+  for (const d of ww.decos || []) {
+    if (d.hide || !d.pts) continue;
+    const p0 = d.pts[0]; if (!all.some(g => p0[0] > g.x0 - 3 && p0[0] < g.x1 + 3 && p0[2] > g.z0 - 3 && p0[2] < g.z1 + 3)) continue;
+    const r = aabb(d); if (!all.some(g => hits(r, g, 0.06)) || grounded(ww, r) || nextTo(ww, r).length || onRamp(ww, r) || onCyl(ww, r)) continue;
+    d.hide = true; m.decos.push(d); hid.push(d); ks.add(chunkOf(ww, p0[0], p0[2]));
+  }
+  fixItems(ww, lost, [], hid);
+  // 家の側の金具が消えた引き込み線: そのはしを、真下の地面へ落とす
+  for (const wi of ww.wires || []) if (wi.hook != null && !wi.cut && !ww.boxes[wi.hook].alive) { wi.cut = true; wireDown(ww, wi); const b = wi.b0; wi.b = [b[0], heightAt(ww, b[0], b[2]) + 0.06, b[2]]; wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]); ks.add(chunkOf(ww, (wi.a0[0] + b[0]) / 2, (wi.a0[2] + b[2]) / 2)); }
+  return lost;
+}
+// 電線を、張ってある物から、落ちた物（render/fallen.js が描く）へ移す
+function wireDown(ww, wi) {
+  const C = ww._chunkItems;
+  if (!wi.down) { wi.a0 = wi.a; wi.b0 = wi.b; wi.sag0 = wi.sag; mods(ww).wires.push(wi); }
+  wi.down = true; ww._wireN = (ww._wireN || 0) + 1;
+  if (C) for (const L of C.it) { const i = L.wires.indexOf(wi); if (i >= 0) { L.wires.splice(i, 1); break; } }
+}
 // 箱 b から、範囲 [hx0,hx1]×[hy0,hy1]×[hz0,hz1] を抜いた残りの箱を作る（抜く向きの軸 ax: 'x'|'y'|'z' は箱を貫く）
 function cut(ww, b, hx0, hy0, hz0, hx1, hy1, hz1, ax) {
   mods(ww); // 足す前の箱の数を覚える
@@ -42212,8 +42396,8 @@ export function restoreWorld(ww) {
   for (const r of m.ramps || []) r.dead = false;
   for (const bd of m.blds || []) { bd.down = false; bd.sdmg = 0; }
   for (const c of m.cyls || []) c.alive = true;
-  for (const wi of m.wires || []) { wi.a = wi.a0; wi.b = wi.b0; wi.sag = wi.sag0; wi.down = false; }
-  ww.fallen = [];
+  for (const wi of m.wires || []) { wi.a = wi.a0; wi.b = wi.b0; wi.sag = wi.sag0; wi.down = false; delete wi.cut; }
+  ww.fallen = []; ww._wireN = 0;
   for (const c of m.cars || []) { c.hp = c.hp0; c.st = 0; c.t = 0; for (const i of c.ids) { const b = ww.boxes[i]; if (b && b.col0) { b.col = b.col0; b.cols = b.cols0 || b.cols; b.col0 = null; } } }
   ww._treeGrid = null;
   if (ww.boxes.length > m.base) { ww.boxes.length = m.base; for (const c of ww.cellBox) for (let i = c.length - 1; i >= 0; i--) if (c[i] >= m.base) c.splice(i, 1); }
@@ -42256,7 +42440,8 @@ export function applyWorld(ww, o) {
     for (const i of o.ramps) { ww.ramps[i].dead = true; m.ramps.push(ww.ramps[i]); }
     for (const [i, d, down] of o.blds) { const b = ww.blds[i]; b.sdmg = d; b.down = !!down; m.blds.push(b); }
     for (const id of o.cyls) { ww.cyls[id].alive = false; m.cyls.push(ww.cyls[id]); }
-    for (const [i, a, b, sag] of o.wires) { const q = ww.wires[i]; q.a0 = q.a; q.b0 = q.b; q.sag0 = q.sag; q.a = a; q.b = b; q.sag = sag; q.down = true; m.wires.push(q); }
+    for (const [i, a, b, sag] of o.wires) { const q = ww.wires[i]; q.a0 = q.a; q.b0 = q.b; q.sag0 = q.sag; q.a = a; q.b = b; q.sag = sag; q.down = true; if (q.hook != null && !ww.boxes[q.hook].alive) q.cut = true; m.wires.push(q); }
+    ww._wireN = o.wires.length;
     ww.fallen = unpack(o.fallen);
   }
   for (const [id, n] of o.ham) ww.boxes[id].ham = n;
@@ -42309,6 +42494,7 @@ export function carve(ww, x, y, z, R = 1.2, o = {}) {
     if (holes.some(h => d.pts.every(p => inside(p[0], p[1], p[2], h)))) { d.hide = true; mods(ww).decos.push(d); hid.push(d); changed.add(chunkOf(ww, p0[0], p0[2])); }
   }
   fixItems(ww, gone, made, hid);
+  dropLoose(ww, holes.map(h => ({ x0: h[0], y0: h[1], z0: h[2], x1: h[3], y1: h[4], z1: h[5] })), changed);
   return [...changed];
 }
 // ---- 建物が崩れる（11-26）。
@@ -42337,6 +42523,9 @@ export function collapseBld(ww, bd) {
   for (const b of ww.boxes) if (b.alive && b.bld === id) { b.alive = false; m.dead.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
   for (const r of ww.ramps) if (r.bld === id && !r.dead) { r.dead = true; m.ramps.push(r); }
   for (const d of ww.decos || []) if (d.bld === id && !d.hide) { d.hide = true; m.decos.push(d); }
+  for (const c of ww.cyls) if (c.bld === id && c.alive) { c.alive = false; m.cyls.push(c); } // とがった屋根（教会）
+  // 壁に付いていた物（電線の金具など）
+  dropLoose(ww, [{ x0: bd.rect[0] - 0.3, x1: bd.rect[2] + 0.3, z0: bd.rect[1] - 0.3, z1: bd.rect[3] + 0.3, y0: bd.y, y1: bldTop(bd) + 6 }], ks);
   // がれき: 床の広さに合わせて 4〜12 の山（高さ 0.4〜1.2m。位置は建物の番号で決まる＝オンラインの全員で同じ）
   const [x0, z0, x1, z1] = bd.rect, W = x1 - x0, D = z1 - z0;
   let s = (id * 2654435761) >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -42357,7 +42546,8 @@ export function knockBox(ww, b) {
   if (!b || !b.alive) return [];
   b.alive = false; mods(ww).dead.push(b);
   fixItems(ww, [b], [], []);
-  return [chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)];
+  const ks = new Set([chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)]); dropLoose(ww, [b], ks);
+  return [...ks];
 }
 export function knockDown(S, ww, b, ev, x, y, z) {
   const ks = knockBox(ww, b); if (!ks.length) return false;
@@ -42374,8 +42564,12 @@ export function knockCyl(ww, c, dx = 0, dz = 1) {
   ww._treeGrid = null; // ボットの見通し（葉のかさ）を作り直す
   const tree = !c.col && (ww.trees || []).some(t => t.cyl === c.id);
   if (tree) {
-    const len = Math.min(9, (c.y1 - c.y0) * 0.75), th = Math.max(0.24, c.r * 1.7), alongX = Math.abs(dx) >= Math.abs(dz), sg = alongX ? Math.sign(dx || 1) : Math.sign(dz || 1);
-    const y0 = c.y0 + 0.2, a0 = (alongX ? c.x : c.z) + sg * 0.4, a1 = a0 + sg * len;
+    const full = Math.min(9, (c.y1 - c.y0) * 0.75), th = Math.max(0.24, c.r * 1.7); let alongX = Math.abs(dx) >= Math.abs(dz), sg = alongX ? Math.sign(dx || 1) : Math.sign(dz || 1);
+    //  斜面（0.1.159）: 横に寝た幹は傾けられないので、地面の高さの差が 0.4m までの所だけに置く。倒れる向きで 3m に足りなければ、いちばん長く置ける向き（斜面の横）へ転がる。
+    //   前は、根もとの高さのまま 9m 伸ばしていて、下り坂では先が 1〜3m 浮き、上り坂では埋まった
+    const fit = (ax, s) => { let lo = 1e9, hi = -1e9, n = 0, r = [0.8, c.y0 + 0.2]; for (let k = 0.4; k <= 0.4 + full + 1e-6; k += 0.4) { const h = heightAt(ww, c.x + (ax ? s * k : 0), c.z + (ax ? 0 : s * k)); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > 0.4) break; n = k; r = [Math.max(0.8, n - 0.4), (lo + hi) / 2]; } return r; };
+    let [len, base] = fit(alongX, sg); if (len < 3 && len < full - 0.5) for (const [ax, s] of [[!alongX, 1], [!alongX, -1], [alongX, -sg]]) { const q = fit(ax, s); if (q[0] > len + 0.3) { [len, base] = q; alongX = ax; sg = s; } }
+    const y0 = base, a0 = (alongX ? c.x : c.z) + sg * 0.4, a1 = a0 + sg * len;
     const box = alongX ? { x0: a0, x1: a1, z0: c.z - th / 2, z1: c.z + th / 2 } : { z0: a0, z1: a1, x0: c.x - th / 2, x1: c.x + th / 2 };
     mods(ww);
     const nb = addBox(ww, { ...box, y0, y1: y0 + th, mat: M.WOOD, kind: 'log', col: '#5a4330', opaque: false });
@@ -42398,6 +42592,7 @@ export function fellPole(ww, c, dx = 0, dz = 1) {
   const parts = ((ww.poleParts && ww.poleParts[c.id]) || []).map(id => ww.boxes[id]).filter(b => b && b.alive);
   for (const b of parts) { b.alive = false; m.dead.push(b); ks.add(chunkOf(ww, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2)); }
   fixItems(ww, parts, [], []);
+  dropLoose(ww, [{ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }], ks); // 柱に付いていた、ほかの物（引き込み線の金具など）
   const y = c.pole.y, H = c.y1 - y, tx = c.x + ux * H, tz = c.z + uz * H, top = heightAt(ww, tx, tz);
   // 倒れた柱の当たり（細い。描かない）: 根もとから先まで、地面の高さの低い方から 0.3m
   const th = 0.28, gy = Math.min(y, top), a0 = along ? c.x : c.z;
@@ -42410,11 +42605,10 @@ export function fellPole(ww, c, dx = 0, dz = 1) {
   const down = (p) => { const rx = p[0] - c.x, ry = p[1] - y, rz = p[2] - c.z, la = rx * ux + rz * uz; const nx = c.x + (rx - la * ux) + ux * ry, nz = c.z + (rz - la * uz) + uz * ry; return [nx, heightAt(ww, nx, nz) + 0.06 + Math.max(0, -la) * 0.2, nz]; };
   for (const wi of ww.wires || []) {
     if (wi.pa !== c.id && wi.pb !== c.id) continue;
-    if (!wi.down) { wi.a0 = wi.a; wi.b0 = wi.b; wi.sag0 = wi.sag; m.wires.push(wi); }
+    wireDown(ww, wi);
     if (wi.pa === c.id) wi.a = down(wi.a0);
     if (wi.pb === c.id) wi.b = down(wi.b0);
-    wi.down = true; wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]);
-    if (C) { for (const L of C.it) { const i = L.wires.indexOf(wi); if (i >= 0) { L.wires.splice(i, 1); break; } } }
+    wi.sag = 0.036 * Math.hypot(wi.b[0] - wi.a[0], wi.b[2] - wi.a[2]);
     ks.add(chunkOf(ww, (wi.a0[0] + wi.b0[0]) / 2, (wi.a0[2] + wi.b0[2]) / 2));
   }
   return [...ks];
@@ -43380,6 +43574,131 @@ export function givePath(S, q, P) {
   D.q = null; if (P) { D.path = P; D.i = 0; if (q.part) D.part = true; } else if (D.ret) { D.ret = null; D.g = null; } else D.none = true;
 }
 
+@@@@ FILE src/war/eyes.js text 11239
+// ボットの目（0.1.159。遠くの敵への気づき方）: 線が通る → 何かいると気づく → 敵と分かる → 狙う → 撃つ、を別々に進める
+//  前は、照準器の倍率ものぞいているかも見ず、距離だけの表で見つけていた。一度見つけた相手は忘れず、隠れて何分たっても、また見えた瞬間に気づいた。
+//  見つけた敵の正確な場所が、その瞬間にチーム全員へ伝わった。相手の走る速さと跳びを、遅れなしで正確に追った。
+//  ・見かけの大きさ（ミリラジアン）= 見えている体の大きさ（高さ×幅の平方根）÷ 距離 × 倍率。小さすぎる相手は「何かいる」までで、敵とは分からない
+//  ・のぞいている間は、像の中だけがよく見える。ふだんは目の向き（体の向きから左右へ振れる）に近いほど早い
+//  ・人ごとに、目の早さ・反応・遠くの得意・見越しのくせが違う（試合の種と人の番号で決まる）
+//  ・見つけ方は 50m まで、狙いと反応は 30m まで、今までの決まりのまま。50〜90m（狙いは 30〜60m）で新しい決まりへなめらかに移る
+import { curWeapon } from '../engine/actor.js';
+import { zoomOf } from '../engine/data/weapons.js';
+import { hrand } from '../engine/rng.js';
+import { VEH, seatOf, vehById } from './vehicles.js';
+import { heightAt } from './world.js';
+
+export const EYE = {
+  near: 50, far: 90,     // 見つけ方: 今までの決まり / 新しい決まり（m）。間は混ぜる
+  rate: 2.4,             // まっすぐ前・近くの立っている人を見つける速さ（1 秒あたり）
+  id0: 4.3, id1: 31,     // 敵と分かる大きさの下限 / いちばん早く分かる大きさ（ミリラジアン。立つ人の 217m / 30m）
+  see0: 2,               // 何かいると気づく大きさの下限（立つ人の 467m）
+  fire0: 2,              // 撃っている相手（炎と弾の筋）が敵と分かる大きさの下限
+  hold: 8,               // 見えなくなって、これだけの秒は忘れない
+  forget: 0.05,          // そのあと忘れていく速さ（1 秒あたり。はっきり見ていた相手も、合わせて 40 秒ほどで、初めて見る相手と同じになる）
+};
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// 人ごとの違い（同じ試合の同じ人は、倒れて出直しても同じ）
+export function eyesOf(S, a) {
+  const ai = a.ai; if (ai.eyes) return ai.eyes;
+  const s = (S.seed | 0) + a.id * 7;
+  return ai.eyes = { see: 0.6 * Math.pow(2.2, hrand(s, 1, 301)), react: 0.85 + 0.4 * hrand(s, 2, 302), far: 0.8 + 0.4 * hrand(s, 3, 303), turn: 1.6 + 2.2 * hrand(s, 4, 304) };
+}
+// 目の向き（体の向きからのずれ、ラジアン）: 1.6〜3.8 秒ごとに左右 35° までの別の所を見る。走っている間は前の方だけ
+//  大きく見える相手（50m まで）は、目のまん中でなくても気づくので、効き始めるのは 50m から、全部効くのは 80m から（gazeK）
+export const gazeK = (d) => clamp((d - 50) / 30, 0, 1);
+export function gazeOf(S, a) {
+  const E = eyesOf(S, a), T = Math.max(1, Math.round(E.turn / S.dt)), n = Math.floor((S.t + a.id * 53) / T);
+  return (hrand(a.id, n, 311) - 0.5) * 1.22 * (a.sprint ? 0.5 : 1);
+}
+// のぞいている照準器: z 倍率・half 像の半分の広さ（ラジアン。等倍の照準は 0 = 像の枠がない）・edge 視野の端の見えやすさ（構えた銃と照準の枠がふさぐ）
+const NAKED = { z: 1, half: 0, edge: 1 };
+export function lensOf(a) {
+  if (!((a.ads || 0) > 0.7) || a.ws.slot > 1) return NAKED;
+  const z = zoomOf(curWeapon(a));
+  return z >= 1.9 ? { z, half: 0.48 / z, edge: 1 } : { z, half: 0, edge: 0.7 };
+}
+// 車の席の照準器（人がその席でのぞける倍率と同じ: 戦車の砲手 4 倍・車長 3 倍・装甲車の砲 3 倍）。屋根の上の銃座と荷台は、自分の目と銃の照準だけ
+export function seatLens(S, a) {
+  const s = a.veh ? seatOf(S, a) : null, v = s && vehById(S, a.veh.id); if (!v) return null;
+  const z = s.cmdr ? 3 : s.gun && !s.open && (VEH[v.type].tank || s.drive || s.tps) ? (VEH[v.type].tank ? 4 : 3) : 0;
+  return z ? { z, half: 0.48 / z, edge: 1 } : null;
+}
+// 持っている銃の照準器の倍率（のぞいていなくても）
+export const glassOf = (a) => a.ws.slot <= 1 ? zoomOf(curWeapon(a)) : 1;
+// 見えている大きさ（m。高さ×幅の平方根）: 立ち 1.75×0.5・しゃがみ 1.15×0.55・伏せ 0.45×0.55・頭だけ 0.28×0.2。part: 1 胸まで見える・それより小さければ頭だけ。車に乗っている人は、車の大きさ
+export const bigOf = (S, b, part) => { const v = b.veh && vehById(S, b.veh.id), D = v && VEH[v.type]; return D ? Math.sqrt(D.W * D.H) * (part < 1 ? 0.6 : 1) : part < 1 ? 0.24 : b.st > 1.5 ? 0.5 : b.st > 0.5 ? 0.8 : 0.935; };
+
+// 見つける速さ。[敵と分かる速さ, 何かいると気づく速さ]（1 秒あたり rate が最大）。d: 距離・off: 目の向きからの角度・fire: 撃っている
+export function seeRate(S, E, L, b, d, off, part, fire) {
+  const tube = L.half > 0, inLens = off < (tube ? L.half : 0.26), s = bigOf(S, b, part) / Math.max(1, d) * 1000 * (inLens ? L.z : 1) * E.far;
+  const spd = b.spd || 0, run = clamp((spd - 1) / 4, 0, 1), W = EYE.id1 - EYE.id0;
+  let id = clamp((s - EYE.id0) / W, 0, 1) * (spd > 1 ? 1.12 + 0.18 * run : 1);
+  let any = clamp((s - EYE.see0) / W, 0, 1) * (spd > 1 ? 1.5 + 0.9 * run : 1);
+  if (fire) { const f = 1 + clamp(1 - (d - 60) / 240, 0, 1); id = Math.max(id, clamp((s - EYE.fire0) / W, 0, 1)) * f; any = Math.max(any, 0.12) * (1 + f); }
+  // 像の外は、もう片方の目の端でしか見ていない。のぞいていない時は、目のまん中（15°）から端（60° で 0.4、100° で 0.1）へ、だんだん見えにくい
+  const e = tube ? (inLens ? 1 : 0.12) : off < 0.26 ? 1 : Math.max(0.1, off < 1.05 ? 1 - 0.76 * (off - 0.26) : 0.4 - 0.43 * (off - 1.05)) * L.edge;
+  return [id * e * E.see, any * e * E.see];
+}
+// 景色へのとけこみ（迷彩）: 草・土の上で、動かず、撃っていない人は見つけにくい。舗装と床の上・動いている人は、そのまま見える
+export function blendK(w, b) {
+  if ((b.spd || 0) > 1 || (b.fireK || 0) > 0.2 || b.veh || b.y > heightAt(w, b.x, b.z) + 0.12 || (w.roadDist && w.roadDist(b.x, b.z) < 4)) return 1;
+  return b.st > 0.5 ? 0.75 : 0.88;
+}
+// その時の運（0.65〜1.35）: 同じ人が同じ相手を見ても、目に入る時と入らない時がある（8 秒ごと・相手ごとに変わる）
+export const luckOf = (S, a, b) => 0.65 + 0.7 * hrand(a.id * 131 + b.id, Math.floor((S.t + a.id * 37) * S.dt / 8), 312);
+// もう何人の味方が狙っているか: ほかの人は自分の前を見ているので、気づくのが遅い（60m から先。3 人で半分、6 人で 3 割）
+export const shareK = (n, d) => 1 - (n < 3 ? 0 : Math.min(0.7, 0.5 + 0.067 * (n - 3))) * clamp((d - 50) / 20, 0, 1);
+// 見えなかった間に忘れる・思っていたのと違う所に出た: 見つけた度合い r.det・r.n を減らす
+export function forget(S, r, b) {
+  if (!(r.t > -1e8)) return;
+  const gap = (S.t - r.t) * S.dt; if (gap < 0.25) return;
+  const k = Math.max(0, gap - EYE.hold) * EYE.forget;
+  r.det = Math.max(0, r.det - k); r.n = Math.max(0, (r.n || 0) - k);
+  if (r.x != null && Math.hypot(b.x - r.x, b.z - r.z) > 10 + 3 * gap) { r.det = Math.min(r.det, 0.4); r.n = Math.min(r.n, 0.4); }
+}
+
+// 見失った敵の居場所の不確かさ（m）: 最後に見た所から、1 秒に 1.5m ずつ広がる（12m まで）
+export const doubt = (S, ai) => Math.min(12, 1.5 * Math.max(0, S.t - (ai.seenT ?? S.t)) * S.dt);
+
+// ---- 味方への知らせ（S.m.intel[チーム]: 敵の番号 → { x, z, y, t, sq }）
+//  見つけた人が声と無線で「あっちの、あのくらい先」と伝える: 伝わるまで 0.7〜1.6 秒。伝わるのは、伝えた人から見たおおよその向きと、目で測った距離だけ
+//  （30m までは向き ±4°・距離 ±10%、100m から先は向き ±12°・距離 ±30%）。同じ分隊には届き、ほかの分隊には伝えた人から 35m まで。
+//  at（伝わる時）と from（伝えた人の場所）のない物（印を付けた・要請した）は、画面に出るのと同じに、すぐ全員が知る
+export const TELL = { every: 1.2, late: [0.7, 1.6], turn: [0.07, 0.21], range: [0.1, 0.3], ear: 35 };
+export function tell(S, a, b, wide = 1) {
+  const I = S.m.intel[a.team], q = I.get(b.id), sec = (s) => Math.round(s / S.dt);
+  if (q && (S.t - q.t < sec(TELL.every) || (q.at != null && S.t < q.at))) return; // 前の知らせが伝わるまでは、言い直さない
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), k = clamp((d - 30) / 70, 0, 1) * wide, mid = (q2) => q2[0] + (q2[1] - q2[0]) * k;
+  const y = Math.atan2(dx, dz) + (hrand(a.id, S.t, 321) - 0.5) * 2 * mid(TELL.turn) * wide, r = d * (1 + (hrand(b.id, S.t, 322) - 0.5) * 2 * mid(TELL.range) * wide);
+  const old = q ? (q.at == null || S.t >= q.at ? { ...q, old: undefined } : q.old) : undefined;
+  I.set(b.id, { x: a.x + Math.sin(y) * r, z: a.z + Math.cos(y) * r, y: b.y, t: S.t, sq: a.squad, at: S.t + sec(TELL.late[0] + (TELL.late[1] - TELL.late[0]) * hrand(a.id, S.t, 323)), from: [a.x, a.z], by: a.id, old });
+}
+// a が知っている知らせ（まだ伝わっていない・聞こえない所なら、前の知らせか null）
+export function heardBy(S, a, p) {
+  for (let q = p; q; q = q.old) {
+    if (q.at != null && S.t < q.at) continue;
+    if (q.from && q.sq !== a.squad && Math.hypot(q.from[0] - a.x, q.from[1] - a.z) > TELL.ear) continue;
+    return q;
+  }
+  return null;
+}
+
+// ---- 相手の動きを追う（狙い）: 場所・速さ・高さの見積もりは遅れて付いていく。走る向きを変える・跳ぶと、しばらく外れる
+export const TRACK = { pos: 0.12, vel: 0.35, up: 0.22, lead: 0.24, near: 30, far: 60 };
+// 狙いの揺れの大きさ: 今までは、相手のまわりを同じ半径で回り続けた（遠いと、まん中を一度も通らない）。人の狙いは、合ったり外れたりする。0.7 秒ごとの値をなめらかにつなぐ
+export function drift(S, a) { const u = S.t / 42 + a.id * 0.37, n = Math.floor(u), k = u - n, h = (i) => hrand(a.id, i, 341), q = h(n) + (h(n + 1) - h(n)) * k * k * (3 - 2 * k); return 0.3 + 1.5 * q; }
+export function track(S, a, b, dt) {
+  const ai = a.ai, vx = b.vx || 0, vz = b.vz || 0; let q = ai.trk;
+  if (!q || q.id !== b.id || S.t - q.t > 30) q = ai.trk = { id: b.id, t: S.t, x: b.x, y: b.y, z: b.z, vx: vx * 0.6, vz: vz * 0.6 };
+  const h = Math.min(0.2, Math.max(dt, (S.t - q.t) * S.dt)), kv = 1 - Math.exp(-h / TRACK.vel), kp = 1 - Math.exp(-h / TRACK.pos), ky = 1 - Math.exp(-h / TRACK.up);
+  q.t = S.t;
+  q.vx += (vx - q.vx) * kv; q.vz += (vz - q.vz) * kv;
+  q.x += q.vx * h; q.z += q.vz * h; q.x += (b.x - q.x) * kp; q.z += (b.z - q.z) * kp; q.y += (b.y - q.y) * ky;
+  return q;
+}
+
 @@@@ FILE src/war/garage.js text 4865
 // 乗り物の枠（第4段階 作業6.10。調べた物と数字の理由は STAGE4-RESEARCH-6.10.md）
 //  ・大きさ（人数）と側ごとに、種類と台数の枠を持つ（S.m.gar[側]）。選ばれていない乗り物は、どこにもない
@@ -43903,7 +44222,7 @@ export function buildRange(seed = 3) {
   return finishWorld(ww);
 }
 
-@@@@ FILE src/war/maps/riverbend.js text 88469
+@@@@ FILE src/war/maps/riverbend.js text 90961
 // リバーベンド（独自のマップ）: 南北に曲がって流れる川（12-10 から水が流れる。北の山から南の山へ）と、その東の町・西の工場・農場・電波塔の丘・東の村・石切り場・十字路。
 // 世界 1400m 四方（まわり 100m は山。遊べるのは内側）。人数で範囲が3つ（小 500m・中 800m・大 1200m）。
 // 2: 拠点のまわりを建物と遮蔽物で埋め、拠点の間にも遮蔽物を散らす。
@@ -44795,7 +45114,7 @@ export function buildRiverbend(seed = 7) {
       addBox(ww, { x0: a, z0: z1, x1: b, z1: z1 + 0.3, y0: y - 0.2, y1: y + 1.0, mat: M.CONCRETE, kind: 'rail', col: '#9b9a94' });
     }
     // 橋脚（川床から板の下まで）
-    for (const t of [0.33, 0.66]) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; addBox(ww, { x0: x - 0.6, z0: z0 + 1, x1: x + 0.6, z1: z1 - 1, y0: gy(x, zc) - 0.5, y1: y - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
+    for (const t of [0.33, 0.66]) { const x = xa + (xb - xa) * t, y = ya + (yb - ya) * t; addBox(ww, { x0: x - 0.6, z0: z0 + 1, x1: x + 0.6, z1: z1 - 1, y0: Math.min(...[-0.6, 0, 0.6].flatMap(k => [z0 + 1, zc, z1 - 1].map(z => gy(x + k, z)))) - 0.5, y1: y - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
     // 橋台（盛り土の端を止めるコンクリートの壁。板の端の下）
     if (BR.abA) addBox(ww, { x0: xa, z0: z0 - 0.3, x1: xa + 4, z1: z1 + 0.3, y0: BR.W - 0.6, y1: ya - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' });
     if (BR.abB) addBox(ww, { x0: xb - 4, z0: z0 - 0.3, x1: xb, z1: z1 + 0.3, y0: BR.W - 0.6, y1: yb - 0.6, mat: M.CONCRETE, kind: 'pier', col: '#8c8b85' }); }
@@ -44921,18 +45240,34 @@ export function buildRiverbend(seed = 7) {
       let clear = true; for (let k = 1; k < 8; k++) { const t = k / 8; if (inOther(bd, q.x + (cx - q.x) * t, q.z + (cz - q.z) * t)) { clear = false; break; } }
       if (!clear) continue;
       const py = q.pts[1][1] - 2.3, hy = bd.y + Math.min(bd.floors || 1, 2) * 2.9 - 0.45;
-      const a = [q.x + dx * 0.18, py, q.z + dz * 0.18], b = [cx - dx * 0.14, hy, cz - dz * 0.14];
+      const a = [q.x + dx * 0.18, py, q.z + dz * 0.18]; let b = [cx - dx * 0.14, hy, cz - dz * 0.14];
+      // 家の範囲の端に壁がない所（引っ込んだ入口・壁の低い側）: いちばん近い壁の、電柱の側の面へ付ける（前は、壁のない宙に金具が浮いた。0.1.159）
+      { let w0 = null; for (const wb of ww.boxes) { if (wb.bld !== bd.id || (wb.kind !== 'wall' && wb.kind !== 'pillar') || wb.y1 < hy + 0.06 || wb.y0 > hy - 0.1) continue; const wx = Math.max(wb.x0, Math.min(wb.x1, b[0])), wz = Math.max(wb.z0, Math.min(wb.z1, b[2])), d = Math.hypot(wx - b[0], wz - b[2]); if (!w0 || d < w0.d) w0 = { d, wx, wz }; }
+        if (w0 && w0.d > 0.2) { const ex = q.x - w0.wx, ez = q.z - w0.wz, el = Math.hypot(ex, ez) || 1; b = [w0.wx + ex / el * 0.08, hy, w0.wz + ez / el * 0.08]; } }
       const mc = { mat: M.METAL, kind: 'pole', col: '#4a4d4f', layer: 10, walk: false, detail: true };
-      addBox(ww, { x0: a[0] - 0.05, z0: a[2] - 0.05, x1: a[0] + 0.05, z1: a[2] + 0.05, y0: py - 0.25, y1: py + 0.08, ...mc });
-      addBox(ww, { x0: b[0] - 0.06, z0: b[2] - 0.06, x1: b[0] + 0.06, z1: b[2] + 0.06, y0: hy - 0.1, y1: hy + 0.06, ...mc });
-      (ww.wires || (ww.wires = [])).push({ a, b, sag: 0.02 * bdist, pa: q.pts.pole ?? -1, pb: -1, drop: 1 });
+      // 柱の側の金具は、腕木と同じ「柱の部品」: 電柱が倒れたら、いっしょに消える（前は一覧になく、倒れた後も 6.6m の高さに浮いて残った。0.1.159）。家の側の金具（hook）が消えたら、電線のはしも落ちる
+      const on = addBox(ww, { x0: a[0] - 0.05, z0: a[2] - 0.05, x1: a[0] + 0.05, z1: a[2] + 0.05, y0: py - 0.25, y1: py + 0.08, ...mc }); if (q.pts.pole != null && ww.poleParts[q.pts.pole]) ww.poleParts[q.pts.pole].push(on.id);
+      const hk = addBox(ww, { x0: b[0] - 0.06, z0: b[2] - 0.06, x1: b[0] + 0.06, z1: b[2] + 0.06, y0: hy - 0.1, y1: hy + 0.06, ...mc });
+      (ww.wires || (ww.wires = [])).push({ a, b, sag: 0.02 * bdist, pa: q.pts.pole ?? -1, pb: -1, drop: 1, hook: hk.id });
     } }
   // 舗装（広場は石畳・工場の構内はコンクリート）と歩道（町の通り）
   ww.paved = PAVED;
+  seat(ww);
   ww.walks = [[[704, 700], [902, 700]], [[748, 612], [748, 846]], [[840, 608], [840, 846]], [[748, 652], [884, 652]], [[700, 772], [884, 772]], [[790, 772], [790, 846]], [[790, 604], [790, 700]]];
   return finishWorld(ww);
 }
 
+// 斜面に置いた物の据え付け（0.1.159）: 土のうの列・荷の積み場の台は、低い側が浮かないように、底を地面の下まで伸ばす（上の高さは変えない）。岩は、浮いた分だけ沈める。
+//  地面に着いている箱だけ（屋根の上の土のうなどは、そのまま）。箱の数と番号は変えない（保存とオンラインの箱の番号が同じ）
+function seat(ww) {
+  for (const b of ww.boxes) {
+    const bag = b.kind === 'sandbag' || (b.kind === 'floor' && b.y1 - b.y0 < 1.5); if (!b.alive || (!bag && b.kind !== 'rock')) continue;
+    let lo = 1e9, hi = -1e9; const nx = Math.max(1, Math.ceil((b.x1 - b.x0) / 0.5)), nz = Math.max(1, Math.ceil((b.z1 - b.z0) / 0.5)), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const u = i / nx * 2 - 1, v = j / nz * 2 - 1; if (!bag && u * u + v * v > 0.85) continue; const h = heightAt(ww, cx + u * (b.x1 - b.x0) / 2, cz + v * (b.z1 - b.z0) / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    if (b.y0 > hi + 0.12 || b.y0 <= lo + 0.1) continue;
+    if (bag) b.y0 = lo - 0.1; else { const dy = Math.min(b.y0 - lo - 0.05, (b.y1 - b.y0) * 0.5); b.y0 -= dy; b.y1 -= dy; }
+  }
+}
 function rock(ww, x, z, s, rnd) {
   const y = heightAt(ww, x, z) - 0.3 * s;
   const col = ['#8a8780', '#7c7a74', '#95918a'][Math.floor(rnd() * 3)];
@@ -45375,7 +45710,7 @@ export function fbm(x, z, wl, oct = 4, s = 0) {
   return sum / norm;
 }
 
-@@@@ FILE src/war/props.js text 43489
+@@@@ FILE src/war/props.js text 43541
 // 大規模戦 の小物（遮蔽物）: 車・トラック・焼けた車・防護柵・ヘスコ・対戦車の障害物・木箱・パレット・ドラム缶・柵・石垣・生け垣・
 // 干し草・丸太・電柱・街灯・ごみ箱・バス停・がれき・サイロ・給水塔・屋台・植え込み・噴水・テント。形は独自（低ポリ・角を落とした箱）。
 // 箱は軸にそう（rot 0: 長い方が x、1: 長い方が z）。遮蔽物になる物は遠くでも描く（far）。車輪・枠などの細かい物は近くだけ（detail）
@@ -45808,7 +46143,7 @@ export function latticeTower(ww, cx, cz, h = 30, o = {}) {
   addBox(ww, { x0: cx + w + 0.1, z0: cz - 0.25, x1: cx + w + 0.14, z1: cz - 0.21, y0: y, y1: y + h, ...D, col: '#8a8d90', detail: true });
   addBox(ww, { x0: cx + w + 0.1, z0: cz + 0.21, x1: cx + w + 0.14, z1: cz + 0.25, y0: y, y1: y + h, ...D, col: '#8a8d90', detail: true });
   // 板のアンテナ（上の 3 面）・皿のアンテナ（2 つ）
-  for (const [sx, sz] of [[0, -1], [1, 0], [0, 1]]) addBox(ww, { x0: cx + sx * (w + 0.25) - (sz ? 0.25 : 0.06), z0: cz + sz * (w + 0.25) - (sx ? 0.25 : 0.06), x1: cx + sx * (w + 0.25) + (sz ? 0.25 : 0.06), z1: cz + sz * (w + 0.25) + (sx ? 0.25 : 0.06), y0: y + h - 2.6, y1: y + h - 0.4, ...D, col: '#e1e1dc', detail: true });
+  for (const [sx, sz] of [[0, -1], [1, 0], [0, 1]]) addBox(ww, { x0: cx + sx * (w + 0.25) - (sz ? 0.25 : 0.06), z0: cz + sz * (w + 0.25) - (sx ? 0.25 : 0.06), x1: cx + sx * (w + 0.25) + (sz ? 0.25 : 0.06), z1: cz + sz * (w + 0.25) + (sx ? 0.25 : 0.06), y0: y + h - 2.6, y1: y + h - 0.1, ...D, col: '#e1e1dc', detail: true }); // 上の端は、上の台の下の面に付ける
   for (const [sx, hy] of [[-1, h - 7], [1, h - 11]]) addBox(ww, { x0: cx + sx * (w + 0.1) - (sx < 0 ? 0.25 : 0), z0: cz - 0.45, x1: cx + sx * (w + 0.1) + (sx > 0 ? 0.25 : 0), z1: cz + 0.45, y0: y + hy - 0.45, y1: y + hy + 0.45, ...D, col: '#d8d8d2', detail: true });
 }
 // 機器の小屋（コンクリートの箱・鉄の扉・空調の室外機・ケーブルの橋）。rot 1 で長い方が z
@@ -45856,7 +46191,7 @@ export function fuelTank(ww, cx, cz, rot = 0, o = {}) {
 export function trough(ww, cx, cz, rot = 0) { const y = ground(ww, cx, cz, 1.3, 0.4); part(ww, cx, cz, rot, y, -1.3, 0, -0.4, 1.3, 0.6, 0.4, { mat: M.METAL, kind: 'cover', col: '#8a9096', layer: 19, far: true }); }
 export function dungHeap(ww, cx, cz) { const y = ground(ww, cx, cz, 2.5, 2); addBox(ww, { x0: cx - 2.5, z0: cz - 2, x1: cx + 2.5, z1: cz + 2, y0: y - 0.3, y1: y + 0.8, mat: M.FABRIC, kind: 'cover', col: '#4f3f2c', layer: 12, far: true, bev: 0.4 }); addBox(ww, { x0: cx - 1.6, z0: cz - 1.2, x1: cx + 1.4, z1: cz + 1.3, y0: y + 0.8, y1: y + 1.4, mat: M.FABRIC, kind: 'cover', col: '#57452f', layer: 12, far: true, bev: 0.35 }); }
 
-@@@@ FILE src/war/render.js text 76148
+@@@@ FILE src/war/render.js text 76230
 // 大規模戦 の世界の形（描く物）。64m の塊ごとに:
 //   遠い形（いつも持つ）: 地形 8m ごと＋すそ（つなぎ目のすき間を隠す）・簡単な木・箱（建物・塀・岩）
 //   近い形（近づいたときだけ作る）: 地形 2m ごと・道の帯（アスファルトと中央線）・細かい木・箱・階段
@@ -46539,12 +46874,12 @@ function containerMesh(B, b, col, r, onGround) {
 //  縦の継ぎ目は段ごとにずらす。full: 画質「中」以上（5〜6 段）・画質「低」は 3 段
 function sandbagMesh(B, b, r, col, full = true) {
   const alongX = b.x1 - b.x0 >= b.z1 - b.z0, L = alongX ? b.x1 - b.x0 : b.z1 - b.z0, th = alongX ? b.z1 - b.z0 : b.x1 - b.x0;
-  const H = b.y1 - b.y0, layers = full ? Math.max(3, Math.round(H / 0.19)) : 3, lh = H / layers;
+  const H = b.y1 - b.y0, layers = Math.max(3, Math.round(H / (full ? 0.19 : 0.36))), lh = H / layers; // 斜面で底を伸ばした列も、袋の厚さは同じ
   B.room = 1;
   for (let k = 0; k < layers; k++) {
     // 小口の段（壁を横切る袋）は壁の厚さが袋の長さほどある時だけ（細い列は長手だけ）
     const header = full && k % 2 === 1 && th > 0.45, bl = header ? 0.34 : 0.6;
-    const off = header ? 0.17 * ((k >> 1) % 2) : (k % 4 === 2 ? bl / 2 : 0), y0 = b.y0 + k * lh, y1 = y0 + lh, ins = k * (full ? 0.022 : 0.04);
+    const off = header ? 0.17 * ((k >> 1) % 2) : (k % 4 === 2 ? bl / 2 : 0), y0 = b.y0 + k * lh, y1 = y0 + lh, ins = Math.min(0.11, k * (full ? 0.022 : 0.04));
     for (let s = -off; s < L - 1e-3; s += bl) {
       const a = Math.max(0, s) + 0.012, e = Math.min(L, s + bl) - 0.012;
       if (e - a < 0.1) continue;
@@ -48698,7 +49033,7 @@ export function vehAmmo(S, a, ev) {
   return true;
 }
 
-@@@@ FILE src/war/world.js text 31478
+@@@@ FILE src/war/world.js text 31609
 // 大規模戦 の世界: 地形（hs m ごとの高さの格子）＋箱（壁・床・屋根・塀・岩など。材質と耐久つき）＋坂の板（階段）＋円柱（木・柱）。
 // G m の格子（引き出し）で引く。弾・視線（raycast）・足もと（groundAt）・天井（ceilAt）・体の押し出し（pushOut）はみなここ。
 // 0.5m のマスの建物（engine/world.js）とは別物。engine/world.js の関数は w.war のときここへ回す。
@@ -48764,6 +49099,7 @@ export function addRamp(ww, r) {
 export function addCyl(ww, c) {
   const cyl = { id: ww.cyls.length, x: c.x, z: c.z, r: c.r, y0: c.y0, y1: c.y1, mat: c.mat ?? M.WOOD, kind: c.kind || 'tree', alive: true, opaque: c.opaque !== false };
   if (c.col) { cyl.col = c.col; cyl.seg = c.seg || 8; cyl.layer = c.layer; cyl.far = !!c.far; cyl.r1 = c.r1 ?? c.r; if (c.rot) cyl.rot = c.rot; }
+  if (c.bld != null) cyl.bld = c.bld; // 建物の一部（とがった屋根）: 建物が崩れたら、いっしょに消える
   ww.cyls.push(cyl);
   return cyl;
 }
@@ -49236,7 +49572,7 @@ export function touch(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 74560
+@@@@ FILE tests/README.md text 76274
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -49640,6 +49976,21 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 - `menu`・`edit` タイトルと設定のボタン、HUDの編集（項目の選択と移動、欄のボタン）
 
 数えるのは「押した回数＝ゲームが受け取った回数」と「したこと＋できない合図＝押した回数」。結果の数は `test-results/stage4/press/press.json`。自動の指なので、iPhoneの実機で受け取れたかは別に確かめる。
+
+### 第4段階 作業21
+
+`node tests/stage4.mjs 21` は画面なし（約3〜7分）。ボットの遠くの敵への気づき方・撃ち方を、同じ場所・同じ武器の一対一と、試合で見る。
+
+- 30mまでの速さと当たりが前の版と同じこと、遠いほど・倍率が低いほど・横にいるほど・伏せているほど遅いこと、見えている時間が短いと分からないこと、人ごとの違い
+- 8人が同時に見た時に、撃っている人数。60秒隠れた相手への気づき直し。見失った後の銃の向き。知らせの届く時間・範囲・ずれ。背中の向こうの銃声
+- 当たる割合（止まる・歩く・走る・走って跳ぶ）、あらかじめのぞいていた偵察、単発の銃の間、装甲車の砲
+- 64人の試合3つ（4分ずつ、東西の入れ替えも）で、遠くから同時に撃たれる人数と、見えない敵の居場所を知っている割合
+
+`node tests/stage4.mjs 21u` は本物の指（約2分）。投げ物・道具・要請・呼ぶの円を開く前と開いた後の画面を、点ごとに比べる。3つの画面の大きさ、空と地面の2つの背景。
+
+`node tests/stage4.mjs 22` は画面なし（約30秒）。64人・128人のマップで、物どうしの触れ合い（12cmまで）を地面からたどり、つながっていない物を数える。始めの形、電柱33本、建物328棟、壁の穴489か所、車がなぎ倒す900個、木477本、保存と復元。
+
+新旧の比べ（一対一の表と、64人・128人×種5つ×東西入れ替え×5分）の数は `STAGE4-BUILD.md` の28章。比べる道具はリポジトリに入れていない。
 
 
 @@@@ FILE tests/aim-40.mjs text 9482
@@ -56531,7 +56882,7 @@ const file = path.join(here, 'test-results/stage4-state.json');
 fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out, null, 1));
 
-@@@@ FILE tests/stage4.mjs text 2334
+@@@@ FILE tests/stage4.mjs text 2420
 // 第4段階の独立試験（標準の115項目・単体381件には数えない）。作業ごとに、決めた仕様の境目を調べる。
 //   node tests/stage4.mjs 1.5        作業番号を指定（いくつでも）
 //   node tests/stage4.mjs all        全部
@@ -56541,7 +56892,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
-const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs', '18': './stage4/field18.mjs', '18u': './stage4/field18-ui.mjs', '19': './stage4/field19.mjs', '19u': './stage4/field19-ui.mjs', '20': './stage4/press.mjs', '20u': './stage4/press-ui.mjs' };
+const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs', '18': './stage4/field18.mjs', '18u': './stage4/field18-ui.mjs', '19': './stage4/field19.mjs', '19u': './stage4/field19-ui.mjs', '20': './stage4/press.mjs', '20u': './stage4/press-ui.mjs', '21': './stage4/far.mjs', '21u': './stage4/wheel-ui.mjs', '22': './stage4/float.mjs' };
 if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const want = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = !want.length || want.includes('all') ? Object.keys(PARTS) : want;
   let ng = 0;
@@ -57713,6 +58064,131 @@ export default async function () {
   return done();
 }
 
+@@@@ FILE tests/stage4/far.mjs text 27880
+// 作業21（0.1.159）: 遠くの敵への気づき方・記憶・知らせ・狙い
+//   node tests/stage4.mjs 21
+// 期待値は、本人の指示（01-01 14:18）から: 「線が通る・気づく・敵と分かる・狙う・撃つ」を分ける／距離・大きさ・姿勢・倍率・ADS・視野・露出時間が効く／等倍では遠い相手をすぐ撃たない／
+//  あらかじめのぞいていた人は遠くでも分かる／人ごとにばらつく／知らせは時間・範囲・おおよその向きだけ／見失った敵は最後に見た所／60 秒隠れたら忘れる／走る・向きを変える・跳ぶと当たりにくいが 0% にはしない／
+//  30m より近い速さと、条件がそろった偵察の危険さは保つ（実装の定数は読まない）。「前」の数字は、0.1.158 を同じ場面で測った値
+import { suite } from './lib.mjs';
+import { createGame, step } from '../../src/engine/engine.js';
+import { makeInventory, curWeapon } from '../../src/engine/actor.js';
+import { zoomOf } from '../../src/engine/data/weapons.js';
+import { classLoadout } from '../../src/war/classes.js';
+import { heightAt, los } from '../../src/war/world.js';
+import { makeVehicle, vehFits, VEH } from '../../src/war/vehicles.js';
+import { tell, heardBy } from '../../src/war/eyes.js';
+
+const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, low: false, act: null }, o);
+const GUNS = { 等倍: ['m4a1', 'assault', 'holo'], '4倍': ['hk417', 'recon', 'prism4'], 狙撃: ['at308', 'recon', 'sniper'] };
+const MV = { 止: {}, 歩: { mz: 1 }, 走: { mz: 1, sprint: true }, 曲: { mz: 1, sprint: true, turn: 1.1 }, 跳: { mz: 1, sprint: true, jump: true }, しゃがみ: { stance: 1 }, 伏せ: { stance: 2 } };
+const qn = (a, p = 0.5) => { const q = a.map(v => v ?? 999).sort((x, y) => x - y); return q[Math.min(q.length - 1, Math.floor(q.length * p))]; }, f1 = (v) => v == null || v >= 999 ? '—' : v.toFixed(1), pc = (v) => (v * 100).toFixed(1) + '%', da = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+// 人 1 人（相手の役）と、敵のボット 12 人（強さ 3 段階が混ざる）。ほかの人はいない
+function stage() {
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 5, bots: true, roster: [{ pid: 'p1', name: 'P', team: 0 }] }), { S, w } = G; step(G, {});
+  const me = S.actors.find(a => a.pid != null), foes = S.actors.filter(a => a.team === 1 && a.ai && a.inv.w[0]).slice(0, 12), pals = S.actors.filter(a => a.team === 1 && a.ai && !foes.includes(a)), R = S.m.rect, mid = [(R[0] + R[2]) / 2, (R[1] + R[3]) / 2];
+  for (const a of S.actors) if (a !== me) { a.alive = false; a.dead = true; } S.m.respawn.length = 0;
+  const top = (x, z) => heightAt(w, x, z), wet = (x, z) => w.waterAt(x, z) != null, leaf = (x, z) => (w.bushes || []).some(b => Math.hypot(b.x - x, b.z - z) < b.r + 2) || (w.fields || []).some(f => f.kind === 'wheat' && x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1);
+  const see = (x, z, x1, z1) => los(w, x, top(x, z) + 1.62, z, x1, top(x1, z1) + 0.35, z1) && los(w, x, top(x, z) + 1, z, x1, top(x1, z1) + 1.35, z1);
+  // 見通しのよい線（相手は横へ 9m ずつ動ける）。width: 見る側も横へ 8 人並ぶ
+  const lanes = (L, n, width = 0) => { const A = []; for (let z = R[1] + 40; z < R[3] - 40; z += 23) for (let x = R[0] + 40; x < R[2] - 40; x += 29) for (const [ux, uz] of [[1, 0], [0, 1], [0.707, 0.707], [0.707, -0.707], [-1, 0], [0, -1]]) { const x1 = x + ux * L, z1 = z + uz * L; if (x1 < R[0] + 30 || z1 < R[1] + 30 || x1 > R[2] - 30 || z1 > R[3] - 30 || wet(x, z) || leaf(x1, z1) || leaf(x, z)) continue;
+    let ok = [-9, -4.5, 0, 4.5, 9].every(k => { const tx = x1 - uz * k, tz = z1 + ux * k; return !wet(tx, tz) && see(x, z, tx, tz) && Math.abs(top(tx, tz) - top(x1, z1)) <= 2.5; }); if (ok && width) for (let i = 0; i < 8 && ok; i++) { const k = (i - 3.5) * width, px = x - uz * k, pz = z + ux * k; ok = !wet(px, pz) && see(px, pz, x1, z1); }
+    if (ok) A.push({ x, z, x1, z1, ux, uz, h: Math.hypot((x + x1) / 2 - mid[0], (z + z1) / 2 - mid[1]) }); } A.sort((p, q) => p.h - q.h); const B = []; for (const q of A) { if (B.length >= n) break; if (!B.some(p => Math.hypot(p.x - q.x, p.z - q.z) < 12 && p.ux === q.ux && p.uz === q.uz)) B.push(q); } return B; };
+  const put = (a, x, z) => { a.x = x; a.z = z; a.y = top(x, z); a.vx = a.vz = a.vy = 0; a.air = false; a.ground = true; };
+  const fresh = (a, sight = '等倍') => { const [gun, cls, si] = GUNS[sight]; Object.assign(a, { alive: true, dead: false, down: false, hp: 100, maxHp: 100, bleed: 0, warCls: cls, warLo: classLoadout(cls, gun), spawnProt: 0, hqProt: 0, lastHit: null, supp: 0, ads: 0, adsOn: false, act: null, st: 0, stance: 0, whizT: null }); a.inv = makeInventory(a.warLo); a.inv.w[0].att.sight = si; Object.assign(a.ws, { slot: 0, st: 'ready', rp: 0, ry: 0 });
+    Object.assign(a.ai, { seen: null, tgt: null, tgtPos: null, tgtId: null, reactAt: 0, seenT: -1e9, see0: -1e9, look: null, lookT: -1e9, glass: null, watchZ: null, aimId: null, trk: null, cov: null, peek: null, threat: null, burst: 0, rpgUntil: 0, rpgT: S.t + 1e6, flank: null, clearing: null, hold: null, spyT: S.t + 1e6 }); for (const q of S.m.intel || []) q.clear(); };
+  const human = (stance = 0) => Object.assign(me, { alive: true, dead: false, deployed: true, down: false, maxHp: 1e6, hp: 1e6, spawnProt: 0, hqProt: 0, st: stance, stance, lastHit: null, act: null, spd: 0 });
+  // q 場所・F 見る人たち・o: sight・mv・off 体の向きのずれ・lens のぞいている（その向き）・sec・show(i) 見えている間か・keep 前の記憶のまま
+  const trial = (q, F, o) => {
+    const mv = MV[o.mv || '止'], face = Math.atan2(q.x1 - q.x, q.z1 - q.z), D = F.map(() => ({ any: null, id: null, shot: null, n: 0, hits: 0, iv: [] })); let dir = 1, hurt = 0, kill = null, away = 0; for (const f of foes) { f.alive = false; f.dead = true; } F.forEach(f => { if (!o.keep) fresh(f, o.sight); else Object.assign(f, { alive: true, dead: false }); });
+    const s0 = F.map(f => f.stats.sh || 0), P = F.map((f, i) => { const k = (i - (F.length - 1) / 2) * (o.width || 0); return [q.x - q.uz * k, q.z + q.ux * k]; }); human(mv.stance); F.forEach((f, i) => { put(f, ...P[i]); f.yaw = face + (o.off || 0); f.pitch = 0; }); put(me, q.x1 + (mv.mz ? q.uz * 8 : 0), q.z1 - (mv.mz ? q.ux * 8 : 0)); S.bullets.length = 0;
+    for (let i = 0; i < 60 * (o.sec || 20); i++) {
+      F.forEach((f, k) => { const y0 = f.yaw, p0 = f.pitch, A = f.ai; put(f, ...P[k]); f.yaw = y0; f.pitch = p0; if (A.tgt == null && !(A.glass && S.t < A.glass.until) && !(A.look && S.t - A.lookT < 90)) f.yaw = face + (o.off || 0); if (o.lens != null && A.tgt == null) { f.ads = 1; f.adsOn = true; f.yaw = face + o.lens + 0.02 * Math.sin(S.t / 40 + k); f.pitch = Math.atan2(top(q.x1, q.z1) + 1.2 - f.y - 1.6, Math.hypot(q.x1 - q.x, q.z1 - q.z)); } });
+      const show = !o.show || o.show(i); let yaw = 0; if (!show) { /* 隠れる: 始めの 0.25 秒は、その場で煙に隠れ、それから隠れ場所へ（煙は消す） */ if (++away === 1) S.clouds.push({ x: me.x - q.ux * 5, y: me.y + 1.6, z: me.z - q.uz * 5, r: 6, max: 6, t: 30, type: 'smoke', test: true }); if (away > 15) { S.clouds = S.clouds.filter(c => !c.test); put(me, ...(o.hide || [q.x - q.ux * 60, q.z - q.uz * 60])); } else put(me, me.x, me.z); } else if (mv.mz) { const s = (me.x - q.x1) * -q.uz + (me.z - q.z1) * q.ux, every = mv.turn ? Math.round(60 * mv.turn) : 1e9; if (s > 9) dir = -1; if (s < -9) dir = 1; if (mv.turn && i % every === every - 1 && Math.abs(s) < 8) dir = -dir; yaw = Math.atan2(-q.uz * dir, q.ux * dir); } else put(me, q.x1, q.z1);
+      const ev = step(G, { [me.id]: idle(me, { yaw, mz: show ? mv.mz || 0 : 0, sprint: !!mv.sprint, stance: mv.stance || 0, act: mv.jump && i % 55 === 0 ? [{ a: 'jump' }] : null }) }), t = (i + 1) / 60; S.m.respawn.length = 0;
+      F.forEach((f, k) => { const r = D[k], m = f.ai.seen && f.ai.seen[me.id], n = (f.stats.sh || 0) - s0[k]; Object.assign(f, { hp: 100, down: false, alive: true }); if (f.inv.w[0].mag < 3) f.inv.w[0].mag = 20; if (r.any == null && m && ((m.n || 0) >= 1 || m.det >= 1)) r.any = t; if (r.id == null && f.ai.tgt === me.id) { r.id = t; r.ang = Math.abs(da(Math.atan2(me.x - f.x, me.z - f.z), f.yaw)); } if (n > r.n) { r.n = n; r.iv.push(t); if (r.shot == null) r.shot = t; } });
+      for (const e of ev) if (e.e === 'hit' && e.id === me.id) { const k = F.findIndex(f => f.id === e.by); if (k >= 0) D[k].hits++; } hurt += 1e6 - me.hp; if (kill == null && hurt >= 100) kill = t; Object.assign(me, { hp: 1e6, bleed: 0, down: false, alive: true, dead: false, act: null }); if (me.inj) for (const k in me.inj) me.inj[k] = 0; if (o.each) o.each(i, F, me, q);
+    } return { D, kill }; };
+  // 見る人の所から見えない（頭も足も、物や地形の陰）所: 相手のまわり 20〜90m・見える向きが 0.35 ラジアンより違う
+  const hideAt = (q) => { for (let r = 20; r <= 90; r += 5) for (let k = 0; k < 24; k++) { const x = q.x1 + Math.sin(k * 0.2618) * r, z = q.z1 + Math.cos(k * 0.2618) * r; if (x < R[0] + 20 || z < R[1] + 20 || x > R[2] - 20 || z > R[3] - 20 || wet(x, z) || Math.hypot(x - q.x, z - q.z) < 30 || Math.abs(da(Math.atan2(x - q.x, z - q.z), Math.atan2(q.x1 - q.x, q.z1 - q.z))) < 0.35) continue; if ([0.2, 0.5, 1, 1.35, 1.7].every(h => !los(w, q.x, top(q.x, q.z) + 1.62, q.z, x, top(x, z) + h, z) && !los(w, q.x, top(q.x, q.z) + 0.4, q.z, x, top(x, z) + h, z))) return [x, z]; } return null; };
+  const run = (L, o, n = 36) => { const Q = lanes(L, 40), A = []; for (let i = 0; i < n && Q.length; i++) A.push(trial(Q[i % Q.length], [foes[(i + Math.floor(i / Q.length) * 5) % 12]], { ...o, off: o.off ? (i % 2 ? 1 : -1) * o.off : 0 })); const d = A.map(r => r.D[0]), sh = d.reduce((s, r) => s + r.n, 0), h = d.reduce((s, r) => s + r.hits, 0), sec = o.sec || 20, on = d.reduce((s, r) => s + (r.shot == null ? 0 : sec - r.shot), 0); return { d, A, sh, h, rate: sh ? h / sh : 0, hps: on ? h / on : 0, on, any: qn(d.map(r => r.any)), id: qn(d.map(r => r.id)), shot: qn(d.map(r => r.shot)), got: d.filter(r => r.id != null).length, by: (t, k = 'id') => d.filter(r => r[k] != null && r[k] <= t).length / d.length, kills: A.filter(r => r.kill != null).length, n: d.length }; };
+  return { G, S, w, me, foes, pals, lanes, trial, run, put, fresh, human, top, hideAt, R };
+}
+
+export default async function () {
+  const { check, attempt: at0, done } = suite('21', '遠くの敵への気づき方・記憶・知らせ・狙い'), only = process.env.FAR_ONLY, attempt = (name, f) => only && !name.includes(only) ? null : at0(name, f), X = stage(), { G, S, w, me, foes, pals, lanes, trial, run, put, fresh, human, top, hideAt } = X;
+
+  await attempt('近い所は前のまま', () => {
+    // 前（0.1.158）: 10m 0.5・1.0 秒、20m 0.5・1.0、30m 0.6・1.1（敵と分かる・撃つ。まん中の値）、1 秒の当たり 0.93・0.80・0.42
+    const A = [10, 20, 30].map(L => run(L, { sec: 12 })), old = [[0.5, 1.0, 0.93], [0.5, 1.0, 0.8], [0.6, 1.1, 0.42]], M = run(20, { sec: 12, mv: '走' });
+    check('30m までは、気づくまで・撃つまでの速さが前と同じ（差 0.1 秒まで）。当たりも前の 8 割から 12 割', A.every((r, i) => Math.abs(r.id - old[i][0]) <= 0.11 && Math.abs(r.shot - old[i][1]) <= 0.11 && r.hps > old[i][2] * 0.8 && r.hps < old[i][2] * 1.25), A.map((r, i) => `${[10, 20, 30][i]}m ${f1(r.id)}秒・${f1(r.shot)}秒・1秒の当たり ${r.hps.toFixed(2)}`).join('、') + `・20m で走る相手 ${f1(M.id)}秒・${f1(M.shot)}秒`);
+  });
+  const R = {}; await attempt('等倍と距離', () => {
+    for (const L of [60, 100, 150, 200]) R[L] = run(L, { sight: '等倍' });
+    check('等倍: 遠いほど、敵と分かるまでが長い。100m で 2 秒より早く撃つ人は 1 割まで、150m で 3 秒より早く撃つ人はいない、200m で立っているだけの相手は 20 秒見ても撃たない（前は 100m の半分が 1.9 秒まで、150m は 5 秒、200m は半分が撃った）', R[60].id < R[100].id && R[100].id < R[150].id && R[100].by(2, 'shot') <= 0.1 && R[150].by(3, 'shot') === 0 && R[200].by(20, 'shot') <= 0.06, [60, 100, 150, 200].map(L => `${L}m 何かいる ${f1(R[L].any)}・敵と分かる ${f1(R[L].id)}・撃つ ${f1(R[L].shot)}秒`).join('、'));
+    const all = [100, 150].flatMap(L => R[L].d).filter(r => r.id != null), gap = R[150].d.filter(r => r.id != null && r.id - r.any >= 1).length / Math.max(1, R[150].d.filter(r => r.id != null).length);
+    check('「何かいる」「敵と分かる」「撃つ」は、この順に別々に進む。150m の等倍では、何かいると気づいてから敵と分かるまで、9 割の人が 1 秒より長くかかる', all.length > 40 && all.every(r => r.any <= r.id && (r.shot == null || r.shot > r.id)) && gap >= 0.9, `${all.length}回とも順番どおり・150m で 1 秒より長い ${pc(gap)}`);
+  });
+  await attempt('倍率とのぞき', () => {
+    const H = run(150, { sight: '4倍' }), Z = run(150, { sight: '4倍', lens: 0 }), Z2 = run(200, { sight: '4倍', lens: 0 }), Z3 = run(300, { sight: '狙撃', lens: 0 }), out = run(150, { sight: '4倍', lens: 0.3, sec: 8 });
+    check('150m の同じ相手: あらかじめ 4 倍でのぞいていた人（まん中 2 秒まで）、4 倍を持っているがのぞいていなかった人、等倍の人の順に、敵と分かるのが遅い（前はどれも同じ 1.4 秒）', Z.id < 2 && Z.id < H.id * 0.5 && H.id < R[150].id, `のぞいていた ${f1(Z.id)}秒・持っていただけ ${f1(H.id)}秒・等倍 ${f1(R[150].id)}秒`);
+    check('あらかじめのぞいていた人は、遠くでも分かる: 4 倍の 200m・狙撃スコープの 300m で、8 秒までに 4 割より多くが敵と分かる（等倍の 200m は 0）', Z2.by(8) > 0.4 && Z3.by(8) > 0.4 && R[200].by(8) === 0, `4倍 200m ${pc(Z2.by(8))}・狙撃 300m ${pc(Z3.by(8))}・等倍 200m ${pc(R[200].by(8))}`);
+    check('のぞいている間は、像の外（17° 横）の相手には、ほとんど気づかない: 2 秒までに敵と分かる人は、像の中の 1/4 まで', out.by(2) <= Z.by(2) / 4 && Z.by(2) > 0.5, `像の中 ${pc(Z.by(2))}・像の外 ${pc(out.by(2))}`);
+  });
+  await attempt('姿勢・向き・見えている時間', () => {
+    const C = run(100, { mv: 'しゃがみ' }), P = run(100, { mv: '伏せ' }), W = run(100, { off: 0.95 }), E = [0.5, 1, 4].map(t => run(100, { sec: t, show: () => true })), E4 = run(100, { sec: 5, sight: '4倍', lens: 0 });
+    check('100m の等倍: 立っている・しゃがんでいる・伏せている順に、敵と分かるのが遅い', R[100].id < C.id && C.id < P.id, `立ち ${f1(R[100].id)}・しゃがみ ${f1(C.id)}・伏せ ${f1(P.id)}秒`);
+    check('100m の等倍: 体の正面にいる相手より、54° 横にいる相手の方が、3 割より長くかかる', W.id > R[100].id * 1.3, `正面 ${f1(R[100].id)}・横 ${f1(W.id)}秒`);
+    check('見えている時間が短いと、敵と分からない: 100m の等倍で、0.5 秒・1 秒だけ見えた相手は 0〜5%、4 秒見えた相手は半分より多く。あらかじめ 4 倍でのぞいていれば、1 秒でも半分より多く', E[0].by(0.5) === 0 && E[1].by(1) <= 0.05 && E[2].by(4) > 0.5 && E4.by(1) > 0.5, `等倍 0.5秒 ${pc(E[0].by(0.5))}・1秒 ${pc(E[1].by(1))}・4秒 ${pc(E[2].by(4))}、4倍 1秒 ${pc(E4.by(1))}`);
+  });
+  await attempt('ばらつきと、同時に撃つ人数', () => {
+    const d = R[100].d.map(r => r.id), sp = (qn(d, 0.9) - qn(d, 0.1)) / qn(d); const Q = lanes(100, 16, 4), A = Q.map((q, i) => trial(q, foes.slice(i % 5, i % 5 + 8), { mv: '走', width: 4, sec: 8 })), at = (t) => A.reduce((s, r) => s + r.D.filter(x => x.shot != null && x.shot <= t).length, 0) / A.length;
+    check('同じ 100m でも、人によって気づくまでが違う（遅い 1 割と早い 1 割の差が、まん中の値の 6 割より大きい）', sp > 0.6, `早い1割 ${f1(qn(d, 0.1))}・まん中 ${f1(qn(d))}・遅い1割 ${f1(qn(d, 0.9))}秒`);
+    check('8 人が同時に、100m 先を走る相手を見た時: 3 秒までに撃つのは、平均 4.5 人まで（前は 7.8 人）。5 秒たっても、全員は撃っていない', Q.length >= 10 && at(3) <= 4.5 && at(5) <= 7, `${Q.length}か所・撃っている人数 2秒 ${at(2).toFixed(1)}・3秒 ${at(3).toFixed(1)}・5秒 ${at(5).toFixed(1)}`);
+  });
+  await attempt('忘れる・最後に見た所', () => {
+    const Q = lanes(100, 24), first = [], again = [], soon = [];
+    for (const [i, q] of Q.entries()) { const hide = hideAt(q); if (!hide) continue; const f = [foes[i % 12]], a = trial(q, f, { sec: 14 }).D[0]; if (a.id == null) continue; first.push(a.id); const gone = (s) => { f[0].ai.tgt = null; trial(q, f, { sec: s, keep: true, hide, show: () => false }); f[0].ai.tgt = null; f[0].ai.reactAt = 0; f[0].ai.look = null; f[0].ai.threat = null; }; gone(4); soon.push(trial(q, f, { sec: 8, keep: true }).D[0].id); gone(60); again.push(trial(q, f, { sec: 14, keep: true }).D[0].id); }
+    check('一度見た相手が 60 秒隠れて、また出た時: 初めて見た時の 7 割より短くは気づかない（前は 0.1 秒）。4 秒だけ隠れた相手は、初めての半分より早く気づく', first.length >= 18 && qn(again) >= qn(first) * 0.7 && qn(soon) < qn(first) * 0.5, `${first.length}か所・初めて ${f1(qn(first))}秒・60秒後 ${f1(qn(again))}秒・4秒後 ${f1(qn(soon))}秒`);
+    // 見えなくなってから横へ 25m 動いた相手: ボットの銃の向きは、今の本当の所ではなく、最後に見た所の方
+    let now = 0, last = 0, n = 0, lost = 0; for (const [i, q] of lanes(70, 40).entries()) { const f = foes[i % 12], hide = hideAt(q); if (!hide) continue; lost++; fresh(f); let gone = null, P0 = null; trial(q, [f], { sec: 9, hide, show: (k) => { if (gone == null && f.ai.tgt === me.id && (f.stats.sh || 0) > 0 && k > 90) { gone = k; P0 = [q.x1, q.z1]; } return gone == null; }, each: (k) => { if (gone == null || k < gone + 60 || k > gone + 200 || f.ai.tgt == null) return; const a = Math.abs(da(Math.atan2(P0[0] - f.x, P0[1] - f.z), f.yaw)), b = Math.abs(da(Math.atan2(me.x - f.x, me.z - f.z), f.yaw)); n++; if (a < 0.2) last++; if (b < 0.2) now++; } }); }
+    check('撃ち合っていた相手が見えなくなって、別の所へ移った: 1〜3 秒後、銃は最後に見た所（±11°）を向いていて、今の本当の所は向いていない', n > 300 && last / n > 0.9 && now / n < 0.05, `${lost}か所・${n}こま・最後に見た所 ${pc(last / n)}・本当の所 ${pc(now / n)}`);
+  });
+  await attempt('知らせ', () => {
+    const q = lanes(100, 1)[0], a = foes[0], [same, far, near] = pals.slice(0, 3), at = (b, d, sq) => { put(b, q.x - q.ux * d, q.z - q.uz * d); b.squad = sq; b.alive = true; }; let err = [], dir = [], t1 = [], lost = 0, early = 0;
+    for (let k = 0; k < 40; k++) { S.t += 600; for (const I of S.m.intel) I.clear(); put(a, q.x, q.z); a.squad = 1; at(same, 90, 1); at(far, 60, 2); at(near, 20, 3); const b = { id: me.id, x: q.x1, z: q.z1, y: top(q.x1, q.z1) }, t0 = S.t; tell(S, a, b); const get = (c) => { const p = S.m.intel[a.team].get(me.id); return p ? heardBy(S, c, p) : null; }; if (get(same) || get(near)) early++; let t = null; for (let i = 0; i < 180; i++) { S.t++; if (get(far)) lost++; if (t == null && get(same) && get(near)) t = (S.t - t0) / 60; } t1.push(t ?? 99); const p = get(same); if (p) { err.push(Math.hypot(p.x - b.x, p.z - b.z)); dir.push(Math.abs(da(Math.atan2(p.x - a.x, p.z - a.z), Math.atan2(b.x - a.x, b.z - a.z)))); } }
+    for (const b of [same, far, near]) { b.alive = false; b.dead = true; }
+    check('100m 先の敵の知らせ: その瞬間には伝わらず、0.5〜2 秒で同じ分隊（離れていても）と、そばの味方へ届く。60m 離れたほかの分隊には届かない。伝わるのは、おおよその向き（±15° まで）と距離で、ちょうどの場所ではない', early === 0 && lost === 0 && t1.every(t => t >= 0.5 && t <= 2) && err.filter(e => e > 3).length >= 32 && dir.every(v => v < 0.27), `届くまで ${f1(Math.min(...t1))}〜${f1(Math.max(...t1))}秒・場所のずれ まん中 ${f1(qn(err))}m・向きのずれ 最大 ${(Math.max(...dir) * 57.3).toFixed(0)}°・早すぎた ${early}・届きすぎた ${lost}`);
+    // 背中の向こうの銃声（線は通っている）: まず振り向き、目に入ってから敵と分かる
+    let ids = 0, turned = 0, n = 0; for (const [i, l] of lanes(75, 16).entries()) { const f = foes[i % 12], r = trial(l, [f], { sec: 4, off: Math.PI * 0.9, each: (k, F, m) => { m.fireK = k > 10 && k % 20 < 4 ? 1 : 0; if (k === 130) { n++; if (Math.abs(da(Math.atan2(m.x - f.x, m.z - f.z), f.yaw)) < 1.05) turned++; } } }).D[0]; if (r.id != null && r.ang > 1.25) ids++; }
+    check('背中の向こう 75m の銃声: 2 秒までに、8 割より多くが、そちらへ振り向く。視野に入る前に、敵と分かることはない（前は、向いていなくても音だけで正確に見つけた）', n >= 14 && turned / n > 0.8 && ids === 0, `${n}回・振り向いた ${turned}・見る前に分かった ${ids}`);
+  });
+  await attempt('狙い', () => {
+    const A = Object.fromEntries(['止', '歩', '走', '曲', '跳'].map(k => [k, k === '止' ? run(100, { mv: k }, 72) : run(100, { mv: k }, 72)])), t = (k) => `${k} ${pc(A[k].rate)}（${A[k].h}/${A[k].sh}）`;
+    check('100m の等倍の当たる割合: 止まっている → 歩く → 走る → 走って跳ぶ の順に下がり、走ると止まりの 7 割まで、跳ぶと 4 割まで。走りながら向きを変えても、走るだけより上がらない。どれも 0% ではない（前は 7.3・6.8・8.5・8.2% で、動いても下がらなかった）', A.歩.rate < A.止.rate && A.走.rate < A.止.rate * 0.7 && A.曲.rate < A.走.rate * 1.1 && A.跳.rate < A.止.rate * 0.4 && Object.values(A).every(r => r.h > 0), ['止', '歩', '走', '曲', '跳'].map(t).join('・'));
+    check('100m で、1 人のボットに 20 秒撃たれて倒れる割合: 走って跳んでいれば 3 割まで（前は 7 割）', A.跳.kills / A.跳.n <= 0.3, `止まり ${A.止.kills}/${A.止.n}・走る ${A.走.kills}/${A.走.n}・跳ぶ ${A.跳.kills}/${A.跳.n}`);
+    const S2 = [100, 200, 300].map(L => run(L, { sight: '狙撃', lens: 0 }, 108)), M = [100, 200, 300].map(L => run(L, { sight: '狙撃', lens: 0, mv: '走' }, 36 * L / 100)), J = [100, 200].map(L => run(L, { sight: '狙撃', lens: 0, mv: '跳' }, 72)), old = [0.0655, 0.0566, 0.0274], all3 = S2.reduce((n, r) => n + r.h, 0) / S2.reduce((n, r, i) => n + r.on * old[i], 0); // 前: 同じ場面を 180 回ずつ
+    check('条件のそろった偵察（狙撃スコープであらかじめのぞいている・相手は止まっている）は危険なまま: 1 秒の当たりが、100・200・300m を合わせて前の 8 割より多く、どの距離でも前の半分より多い。走る・跳ぶ相手にも 0 ではない', all3 > 0.8 && S2.every((r, i) => r.hps > old[i] * 0.5) && M.every(r => r.h > 0) && J.every(r => r.h > 0), `合わせて前の ${pc(all3)}・` + [100, 200, 300].map((L, i) => `${L}m 止まり ${S2[i].hps.toFixed(3)}（前 ${old[i].toFixed(3)}）・走る ${M[i].hps.toFixed(3)}`).join('、') + `・跳ぶ ${J.map(r => r.h + '/' + r.sh).join('・')}`);
+    const Z = run(100, { sight: '4倍', lens: 0 }), iv = (r) => qn(r.d.flatMap(x => x.iv.slice(1).map((v, i) => v - x.iv[i])).filter(v => v < 3)), N = run(20, { sight: '4倍', sec: 12 });
+    check('単発の銃: 100m では、反動がおさまって狙い直してから次を撃つ（撃つ間のまん中の値が 0.45 秒より長い。前は 0.2 秒）。20m では前のまま速く撃つ', iv(Z) > 0.45 && iv(N) < 0.3, `100m ${iv(Z).toFixed(2)}秒・20m ${iv(N).toFixed(2)}秒`);
+  });
+  await attempt('車の砲', () => {
+    const Q = lanes(150, 30).filter(q => vehFits(S, w, 'lav25', q.x, q.z, 0)).slice(0, 12), T = Object.keys(VEH).filter(k => VEH[k].apc), L = []; for (const [i, q] of Q.entries()) { const type = T[i % T.length], f = foes[i % 12]; for (const a of foes) { a.alive = false; a.dead = true; a.veh = null; } S.veh.length = 0; fresh(f); human(); const face = Math.atan2(q.ux, q.uz), v = makeVehicle(S, type, 1, q.x, q.z, face, w); Object.assign(v, { prot: 0, noB: 1e12 }); v.seats[0] = f.id; f.veh = { id: v.id, seat: 0 }; f.yaw = face; let id = null; for (let k = 0; k < 360 && id == null; k++) { Object.assign(v, { x: q.x, z: q.z, spd: 0, vx: 0, vz: 0, hp: v.hp0 }); put(me, q.x1, q.z1); me.hp = 1e6; step(G, { [me.id]: idle(me) }); S.m.respawn.length = 0; if (f.ai.tgt === me.id) id = k / 60; } f.veh = null; L.push(id); } S.veh.length = 0;
+    check('装甲車の砲（照準をのぞける席）は、150m の歩兵に、まん中の値で 1.5 秒までに気づく（席の照準の倍率で見ている。前 0.8 秒ほどから遅くしない）', L.length >= 8 && qn(L) <= 1.5, `${L.length}回・${L.map(f1).join('・')}秒`);
+  });
+  await attempt('試合の中', () => {
+    const rows = []; for (const [sd, swap] of [[5, false], [5, true], [11, false]]) { const mk = () => createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed: sd, roster: [] }); if (swap) mk().w.areas.medium.hq.reverse(); const g = mk(), Z = g.S, fired = new Map(), sim = [0, 0, 0]; let naked = 0, shots = 0, down = 0, mem = 0, memT = 0;
+      for (let i = 0; i < 60 * 240 && !Z.m.over; i++) { for (const e of step(g, {})) { if (e.e === 'down') { down++; fired.delete(e.id); } if (e.e !== 'shot') continue; const a = Z.byId[e.id], b = a && a.ai && !a.veh && a.ai.tgt != null ? Z.byId[a.ai.tgt] : null; if (!b) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); shots++; if (d > 200 && zoomOf(curWeapon(a)) < 1.9 && !b.veh) naked++; if (d > 100) (fired.get(b.id) || fired.set(b.id, new Map()).get(b.id)).set(a.id, Z.t); }
+        if (i % 6 === 0) { for (const M of fired.values()) { for (const [by, t] of M) if (Z.t - t > 60) M.delete(by); const n = M.size; if (n) { sim[0]++; if (n >= 2) sim[1]++; if (n >= 4) sim[2]++; } } for (const a of Z.actors) { const A = a.ai; if (!A || !a.alive || a.down || a.veh || A.tgt == null || !A.tgtPos || Z.t - (A.seenT ?? -1e9) < 30) continue; const b = Z.byId[A.tgt]; if (b && b.alive && (b.spd || 0) > 1) { mem++; if (Math.hypot(A.tgtPos[0] - b.x, A.tgtPos[2] - b.z) < 0.5) memT++; } } } }
+      if (swap) mk().w.areas.medium.hq.reverse(); rows.push({ sd, swap, naked, shots, down, sim, mem, memT }); }
+    const s = (k) => rows.reduce((n, r) => n + r[k], 0), s2 = (k) => rows.reduce((n, r) => n + r.sim[k], 0);
+    check('64 人の試合 3 つ（4 分ずつ・東西の入れ替えも）: 等倍で 200m より先の歩兵を撃つ弾は 1% まで。100m より遠くから、4 人以上に同時に撃たれている場面は、遠くから撃たれている場面の 1 割まで', s('naked') / s('shots') <= 0.01 && s2(2) / Math.max(1, s2(0)) <= 0.1 && s('down') > 30, `弾 ${s('shots')}・等倍で 200m より先 ${s('naked')}（${pc(s('naked') / s('shots'))}）・遠くから撃たれている ${s2(0)}回のうち 2 人以上 ${pc(s2(1) / Math.max(1, s2(0)))}・4 人以上 ${pc(s2(2) / Math.max(1, s2(0)))}・倒れた ${s('down')}`);
+    check('同じ試合: 見えなくなって動いている敵の、今の本当の所（0.5m まで）を知っているのは、25% まで（前は 32〜50%。最後に見た所にたまたまいる分は残る）', s('mem') > 300 && s('memT') / s('mem') <= 0.25, `${s('mem')}回のうち ${pc(s('memT') / s('mem'))}`);
+  });
+  return done();
+}
+
 @@@@ FILE tests/stage4/field18-ui.mjs text 5128
 // 作業18。射撃場の描画に、通常戦の車両を置いて全席を確認する。
 import {suite} from './lib.mjs';
@@ -58131,6 +58607,80 @@ export default async function () {
     }
     check('初回と同じ首側境界の射線でも死亡通知は各1回',boundary.length===8&&boundary.every(v=>v.dead&&v.kills===1),boundary);
     check('横から頭の中心へ8方向、死亡後の二重通知なし',kills===8&&!doubles,{kills,oldReject,doubles});
+  });
+  return done();
+}
+
+@@@@ FILE tests/stage4/float.mjs text 12465
+// 作業21（0.1.159）: 空中に浮く物・地面に埋まる物がない。始めの形と、壊した後の両方
+//   node tests/stage4.mjs 22
+// 期待値は、本人の指示（01-01 14:45）から: 浮いている物がない・見た目と当たり判定と弾の通り方が同じ所・同じ原因の物をマップ全体で・斜面で不自然に浮く物もない（実装の一覧は読まず、物どうしの触れ合いだけを見る）
+import { suite } from './lib.mjs';
+import { createGame } from '../../src/engine/engine.js';
+import { heightAt, raycast } from '../../src/war/world.js';
+import { dumpWar, loadWar } from '../../src/war/state.js';
+import { breakNeed } from '../../src/war/vehicles.js';
+import * as D from '../../src/war/destruct.js';
+
+const T = 0.12, C = 4, key = (i, j) => i * 4096 + j;
+const some = (L, n) => L.length <= n ? L : L.filter((_, i) => i % Math.ceil(L.length / n) === 0);
+// 物の表: 箱・円柱・坂の板・描くだけの面（看板・手すりなど）・電線のはし
+function things(w, near) {
+  const E = [], add = (t, b, x0, y0, z0, x1, y1, z1) => { if (!near || (x1 > near[0] && x0 < near[2] && z1 > near[1] && z0 < near[3])) E.push({ t, b, x0, y0, z0, x1, y1, z1 }); };
+  for (const b of w.boxes) if (b.alive) add('箱', b, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1);
+  for (const c of w.cyls) if (c.alive) add('円柱', c, c.x - c.r, c.y0, c.z - c.r, c.x + c.r, c.y1, c.z + c.r);
+  for (const r of w.ramps) if (!r.dead) add('坂', r, r.x0, Math.min(r.y0, r.y1) - 0.4, r.z0, r.x1, Math.max(r.y0, r.y1) + 0.05, r.z1);
+  for (const d of w.decos || []) if (!d.hide && d.pts) { const X = d.pts.map(p => p[0]), Y = d.pts.map(p => p[1]), Z = d.pts.map(p => p[2]); add('面', d, Math.min(...X), Math.min(...Y), Math.min(...Z), Math.max(...X), Math.max(...Y), Math.max(...Z)); }
+  for (const wi of w.wires || []) for (const p of [wi.a, wi.b]) add('電線', wi, p[0], p[1], p[2], p[0], p[1], p[2]);
+  return E;
+}
+// 地面から、触れ合う物（12cm まで）をたどって、届かない物。near: [x0, z0, x1, z1] のまわりだけ（ふちから 40cm までの物と、外へはみ出る物は、支えが外にあることがあるので、つながっているとみなす）
+function loose(w, near = null) {
+  const E = things(w, near), ok = new Uint8Array(E.length), Q = [], grid = new Map(), cells = (e, f) => { for (let i = Math.floor((e.x0 - 0.3) / C); i <= Math.floor((e.x1 + 0.3) / C); i++) for (let j = Math.floor((e.z0 - 0.3) / C); j <= Math.floor((e.z1 + 0.3) / C); j++) f(key(i, j)); };
+  E.forEach((e, n) => cells(e, k => { const L = grid.get(k); if (L) L.push(n); else grid.set(k, [n]); }));
+  E.forEach((e, n) => { let h = -1e9; const nx = Math.max(1, Math.min(12, Math.ceil(e.x1 - e.x0))), nz = Math.max(1, Math.min(12, Math.ceil(e.z1 - e.z0))); for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) h = Math.max(h, heightAt(w, e.x0 + (e.x1 - e.x0) * i / nx, e.z0 + (e.z1 - e.z0) * j / nz)); const edge = near && (e.x0 < near[0] + 0.4 || e.x1 > near[2] - 0.4 || e.z0 < near[1] + 0.4 || e.z1 > near[3] - 0.4); if (edge || e.y0 <= h + (e.t === '電線' ? 0.3 : T)) { ok[n] = 1; Q.push(n); } });
+  while (Q.length) { const a = E[Q.pop()]; if (a.t === '電線') continue; cells(a, k => { for (const n of grid.get(k) || []) { if (ok[n]) continue; const b = E[n], m = b.t === '電線' ? 0.3 : T; if (b.x0 > a.x1 + m || b.x1 < a.x0 - m || b.y0 > a.y1 + m || b.y1 < a.y0 - m || b.z0 > a.z1 + m || b.z1 < a.z0 - m) continue; ok[n] = 1; Q.push(n); } }); }
+  return E.filter((e, n) => !ok[n]);
+}
+const say = (w, e) => `${e.t} ${e.b.kind || ''} (${((e.x0 + e.x1) / 2).toFixed(1)}, ${((e.z0 + e.z1) / 2).toFixed(1)}) 地面から ${(e.y0 - heightAt(w, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2)).toFixed(1)}m`;
+const around = (b, m) => b.r != null ? [b.x - b.r - m, b.z - b.r - m, b.x + b.r + m, b.z + b.r + m] : [b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m];
+
+export default async function () {
+  const { check, attempt, done } = suite('22', '空中に浮く物・地面に埋まる物がない'), game = (size) => createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size, seed: 5, roster: [] }), { w } = game('large');
+  await attempt('始めの形', () => {
+    const A = ['medium', 'large'].map(s => { const q = game(s).w; return { n: things(q).length, L: loose(q).map(e => say(q, e)) }; });
+    check('64 人・128 人のマップ全体: 地面とつながっていない物はない（前は 46 個: 屋上の機械 32・掩蔽壕の屋根と土のう 8・鉄塔の板 2・引き込み線の金具と電線のはし 4）', A.every(a => a.n > 40000 && !a.L.length), A.map(a => `${a.n}個を調べて ${a.L.length}個 ${a.L.slice(0, 4).join(' / ')}`).join('、'));
+    check('箱・円柱・坂の板の数は、前の版（0.1.158）と同じ（番号がずれると、保存とオンラインが合わなくなる）', w.boxes.length === 33560 && w.cyls.length === 4483 && w.ramps.length === 718, `箱 ${w.boxes.length}・円柱 ${w.cyls.length}・坂 ${w.ramps.length}`);
+    // 斜面: 土のうの列・荷の積み場の台の下が空いていない。岩は 0.3m まで
+    const bad = []; let n = 0; for (const b of w.boxes) { if (!b.alive || b.hide || !['sandbag', 'floor', 'rock'].includes(b.kind)) continue; const nx = Math.max(1, Math.ceil((b.x1 - b.x0) / 0.5)), nz = Math.max(1, Math.ceil((b.z1 - b.z0) / 0.5)); let lo = 1e9, hi = -1e9; for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const u = i / nx * 2 - 1, v = j / nz * 2 - 1; if (b.kind === 'rock' && u * u + v * v > 0.7) continue; const h = heightAt(w, (b.x0 + b.x1) / 2 + u * (b.x1 - b.x0) / 2, (b.z0 + b.z1) / 2 + v * (b.z1 - b.z0) / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (b.y0 > hi + T) continue; n++; const g = b.y0 - lo, r = (b.y1 - b.y0) / 1.1; if (g > (b.kind === 'rock' ? Math.max(0.3, r * 0.6) : T)) bad.push(`${b.kind} (${((b.x0 + b.x1) / 2).toFixed(0)}, ${((b.z0 + b.z1) / 2).toFixed(0)}) ${g.toFixed(2)}m`); }
+    check('斜面に置いた土のうの列・荷の積み場の台は、低い側も地面に着いている（前は 1m より浮く物があり、いちばん大きくて 2.2m）', n > 300 && !bad.length, `${n}個・浮く物 ${bad.length} ${bad.slice(0, 5).join(' / ')}`);
+  });
+  await attempt('電柱', () => {
+    const P = w.cyls.filter(c => c.pole), bad = []; let gone = 0; for (const c of P) for (const [dx, dz] of [[1, 0], [0, -1]]) { D.fellPole(w, c, dx, dz); const L = loose(w, around(c, 8)); gone += w._mods.dead.length; if (L.length) bad.push(`電柱${c.id} → ${L.slice(0, 2).map(e => say(w, e)).join(' / ')}`); D.restoreWorld(w); }
+    check(`電柱 ${P.length} 本を、2 つの向きへ 1 本ずつ倒す: 空中に残る物はない（前は 7 本で、引き込み線の金具 15 個が 6.6m の高さに残った）`, P.length >= 30 && !bad.length, `いっしょに消えた部品 ${gone}・残った ${bad.length} ${bad.slice(0, 2).join('、')}`);
+    // 実機で見つかった所: D 地点の南西、川沿いの道の電柱（691.3, 781.1）。金具は地面から 6.6〜7.0m
+    const c = P.find(q => Math.hypot(q.x - 691.3, q.z - 781.1) < 0.5), g = c && heightAt(w, c.x, c.z), ray = () => { let hit = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, dx = Math.sin(a), dz = Math.cos(a), R = raycast(w, c.x - dx * 4, g + 6.8, c.z - dz * 4, dx, 0, dz, 8); if (R.length) hit++; } return hit; }, h0 = c ? ray() : 0; if (c) D.fellPole(w, c, 1, 0); const h1 = c ? ray() : -1; D.restoreWorld(w);
+    check('見つかった所（691.3, 781.1。地面から 6.8m の高さ）: 立っている時は弾が当たり、倒れた後は 24 の向きのどれからも、弾が素通りする', !!c && h0 === 24 && h1 === 0, `立っている時 ${h0}/24・倒れた後 ${h1}/24`);
+  });
+  await attempt('建物', () => {
+    const bad = []; let n = 0; for (const b of w.blds) { D.collapseBld(w, b); n++; const L = loose(w, [b.rect[0] - 9, b.rect[1] - 9, b.rect[2] + 9, b.rect[3] + 9]); if (L.length) bad.push(`${b.kind}${b.id} → ${L.slice(0, 2).map(e => say(w, e)).join(' / ')}`); D.restoreWorld(w); }
+    check(`建物 ${n} 棟を 1 つずつ崩す: 空中に残る物はない（前は 15 棟: 教会のとがった屋根 2・引き込み線の金具と電線のはし 13）`, n > 300 && !bad.length, `残った ${bad.length} ${bad.slice(0, 3).join('、')}`);
+    const W = some(w.boxes.filter(b => b.alive && b.kind === 'wall' && b.bld >= 0 && !b.hide), 500), B2 = []; for (const b of W) { D.carve(w, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2, 1.2, { force: true }); const L = loose(w, around(b, 7)); if (L.length) B2.push(L.slice(0, 2).map(e => say(w, e)).join(' / ')); D.restoreWorld(w); }
+    check(`建物の壁 ${W.length} か所に、爆発の穴を開ける: 付いていたひさし・飾りも、空中に残らない（前は 16 か所）`, W.length > 400 && !B2.length, `残った ${B2.length} ${B2.slice(0, 3).join('、')}`);
+  });
+  await attempt('車がなぎ倒す物', () => {
+    const parts = new Set(Object.values(w.poleParts || {}).flat()), K = {}; for (const b of w.boxes) if (b.alive && b.bld < 0 && !b.hide && !parts.has(b.id) && ['fence', 'hedge', 'crate', 'cover', 'barrier', 'sandbag', 'pole', 'rail', 'vine', 'pillar', 'pump'].includes(b.kind) && Number.isFinite(breakNeed(b)) && b.y0 < heightAt(w, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) + 2.5) (K[b.kind] || (K[b.kind] = [])).push(b);
+    const bad = [], over = []; let n = 0, more = 0; for (const [k, L] of Object.entries(K)) for (const b of some(L, k === 'pole' ? 500 : 120)) { D.knockBox(w, b); n++; const R = around(b, 8), L2 = loose(w, R); if (L2.length) bad.push(`${k}${b.id} → ${say(w, L2[0])}`);
+      // 消しすぎ: いっしょに消えた箱を戻してみて、地面とつながっている物があれば、消してはいけない
+      const gone = w._mods.dead.filter(q => q !== b); more += gone.length; if (gone.length) { for (const q of gone) q.alive = true; const S = new Set(loose(w, R).map(e => e.b)); for (const q of gone) { if (!S.has(q)) over.push(`${k}${b.id} → ${q.kind}${q.id}`); q.alive = false; } } D.restoreWorld(w); }
+    check(`車がなぎ倒す物（${Object.keys(K).length} 種類・${n} 個。街灯・郵便受け・看板・積んだ箱など）を 1 つ消す: 付いていた物が空中に残らない。地面とつながっている物は消さない`, n > 700 && more > 20 && !bad.length && !over.length, `いっしょに消えた ${more}・残った ${bad.length} ${bad.slice(0, 3).join('、')}・消しすぎ ${over.length} ${over.slice(0, 3).join('、')}`);
+    const X = some(w.cyls.filter(c => c.alive && !c.pole && !c.col), 500), up = [], dn = []; let m = 0, lo = 99; for (const [i, c] of X.entries()) { const [dx, dz] = [[1, 0], [-1, 0], [0, 1], [0, -1]][i % 4], n0 = w.boxes.length; D.knockCyl(w, c, dx, dz); const b = w.boxes[n0]; if (b) { m++; lo = Math.min(lo, Math.max(b.x1 - b.x0, b.z1 - b.z0)); for (let k = 0; k <= 10; k++) { const g = b.y0 - heightAt(w, b.x0 + (b.x1 - b.x0) * k / 10, b.z0 + (b.z1 - b.z0) * k / 10); if (g > 0.45) up.push(g); if (g < -0.6) dn.push(g); } } D.restoreWorld(w); }
+    check(`木 ${m} 本を、4 つの向きへ倒す: 倒れた丸太は、斜面でも、どの所も地面から 0.45m より浮かず、0.6m より埋まらない（前は、下り坂で 1〜3m 浮いた）`, m > 400 && !up.length && !dn.length, `浮いた ${up.length}・埋まった ${dn.length}・いちばん短い丸太 ${lo.toFixed(1)}m`);
+  });
+  await attempt('保存', () => {
+    const G = game('medium'), ww = G.w, c = ww.cyls.find(q => q.pole && (ww.wires || []).some(v => v.hook != null && v.pa === q.id)), h = ww.blds.find(b => (ww.wires || []).some(v => v.hook != null && v.pa !== c.id && Math.abs(v.b[0] - (b.rect[0] + b.rect[2]) / 2) < (b.rect[2] - b.rect[0]) / 2 + 1 && Math.abs(v.b[2] - (b.rect[1] + b.rect[3]) / 2) < (b.rect[3] - b.rect[1]) / 2 + 1));
+    D.fellPole(ww, c, 1, 0); D.collapseBld(ww, h); const sig = (q) => JSON.stringify([q.boxes.map(b => b.alive ? 1 : 0).join(''), (q.wires || []).map(v => [v.a, v.b, !!v.down]), q.cyls.filter(k => !k.alive).map(k => k.id)]), a = sig(ww), o = JSON.parse(JSON.stringify(dumpWar(G))), b = sig(loadWar(o).w);
+    check('電柱を倒し、家を崩した後に、試合を保存して戻す: 消えた部品と電線のはしも、同じに戻る', a === b, a === b ? '' : '違う');
   });
   return done();
 }
@@ -59240,7 +59790,7 @@ export default async function () {
   return done();
 }
 
-@@@@ FILE tests/stage4/phone.mjs text 29253
+@@@@ FILE tests/stage4/phone.mjs text 29706
 // 作業9: 実機で出た3点のうち、画面を使わずに確かめられる所。本陣から撃つと、当たりの判定より前に保護が終わる・弾倉は1発ずつ移る。
 //   node tests/stage4.mjs 9
 // 期待値は STAGE4-RESEARCH-9.md の「決めた形」から（実装の定数は読まない）
@@ -59319,7 +59869,8 @@ export default async function () {
     const G = X.G; T.forEach((a, i) => { a.pid = null; a.ai = { type: 'war', skill: 'bot2' }; put(a, ...spot.P[i], Math.atan2(spot.f[0] - spot.P[i][0], spot.f[1] - spot.P[i][1])); Object.assign(a, { spawnProt: PROT, hqProt: 1 }); }); let first = null, bad = 0, n = 0, late = 0, hurt = 0;
     for (let i = 0; i < 60 * 20; i++) { put(foe, ...spot.f); Object.assign(foe, { hp: 100, alive: true, down: false, dead: false, spawnProt: 0, oob: 0 }); const P = T.map(a => a.hqProt), H = T.map(a => a.hp); for (const [k, a] of T.entries()) if (P[k]) pvpDamage(S, a, 3, foe, 'chest', 0, 1, [], 'bullet'); T.forEach((a, k) => { if (P[k] && a.hp < H[k]) hurt++; }); const L = step(G, { [foe.id]: idle(foe) }); for (const q of L) if (q.e === 'shot') { const a = S.byId[q.id], k = T.indexOf(a); if (k < 0) continue; const c = S.m.hq[0], inB = Math.hypot(a.x - c[0], a.z - c[1]) < R.medium; if (inB && P[k]) { n++; first ??= i / 60; if (a.hqProt || a.spawnProt > 0) bad++; } else if (inB) late++; } }
     check('ボットも本陣の中から撃つ。撃つまでは傷つかず、撃ったこまで自分の保護が終わる', n >= 2 && bad === 0 && hurt === 0 && late > 0, `守られたまま撃ち始めた ${n}人（始めは ${first == null ? '－' : first.toFixed(1)}秒）・撃っても終わらなかった ${bad}・撃つ前に傷ついた ${hurt}・終わった後の射撃 ${late}発`);
-    const ev = new Set(); { const g = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed: 11, roster: [] }); for (let i = 0; i < 60 * 60; i++) for (const q of step(g, {})) ev.add(q.e); } check('「撃てない」を知らせる出来事は、もう出ない', !ev.has('locked') && ev.has('shot'), [...ev].length + '種類の出来事');
+    // 始めの射撃を待つ時間は 90 秒（2027-01-01 18:48 の承認。前は 60 秒）。0.1.159 から、等倍で 220m 先は撃たないので、この種の始めの射撃は 59.1 秒から 78.4 秒になった。「撃てない」が出ないことの見方は変えていない
+    const ev = new Set(); let shotAt = null; { const g = createGame({ map: 'riverbend', mode: 'war', wmode: 'conquest', size: 'medium', seed: 11, roster: [] }); for (let i = 0; i < 60 * 90; i++) for (const q of step(g, {})) { ev.add(q.e); if (q.e === 'shot') shotAt ??= i / 60; } } check('「撃てない」を知らせる出来事は、もう出ない', !ev.has('locked') && ev.has('shot'), `${[...ev].length}種類の出来事・始めの射撃 ${shotAt == null ? 'なし' : shotAt.toFixed(1) + '秒'}（90秒まで見る）`);
   });
 
   // ---- 2. 弾倉をまとめる
@@ -61337,7 +61888,7 @@ export default async function () {
   return done();
 }
 
-@@@@ FILE tests/stage4/sync.mjs text 26832
+@@@@ FILE tests/stage4/sync.mjs text 27356
 // 作業6.5（T82 の中盤）: 端末の中だけで、主（ホスト）と相手（ゲスト）を動かす同期の試作。ゲーム本体には入れていない。
 //  人工の回線（通常: 往復 50ms・ばらつき 10ms・欠け 0.5%／不安定: 往復 200ms・ばらつき 80ms・欠け 5%・1.5 秒の途切れ）で、
 //  1 人あたりの通信量、ほかの人の表示のずれ、操作から反映まで、自分の動きの直し、主の処理時間を 64 人と 128 人で測る。
@@ -61382,7 +61933,8 @@ function stage(S, w, p, sec, did, ev) {
   at('box1', 7.5, () => { drain(); box('ammobig'); }); at('box2', 16.5, () => { drain(); const b = S.ammo[S.ammo.length - 1]; if (!b || Math.hypot(b.x - p.x, b.z - p.z) > 1.8) box('ammobig'); });
   at('mag', 25.7, () => { const g = p.inv.w[0]; while (g.mags.length < 4) g.mags.push(30); g.mag = 12; }); at('part', 34.6, () => { const g = p.inv.w[0]; g.mags = [30, 11, 9, 14]; g.mag = 20; });
   at('kit', 39.5, () => { box('aidkit'); p.hp = 35; p.bleed = 1; });
-  at('down', 47.5, () => { const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); if (!mate.alive || mate.down) did.mateBad = 1; if (mate.veh) mate.veh = null; mate.x = p.x + fx * 0.6; mate.z = p.z + fz * 0.6; mate.y = p.y; mate.act = null; pvpDamage(S, mate, 300, foe, 'chest', 0, 1, ev, 'bullet'); did.mate = mate.id; });
+  // 倒す前に、その味方を車から降ろし、出撃した直後の守りを外し、止める（2027-01-01 18:48 の承認。準備だけ。押す数・順番・ずれの基準は変えていない）。0.1.159 の 128 人では、ちょうど走り出した車に守られて乗っていて、倒れなかった
+  at('down', 47.5, () => { const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); if (!mate.alive || mate.down) did.mateBad = 1; if (mate.veh) { const v = S.veh.find(q => q.id === mate.veh.id); if (v && v.seats[mate.veh.seat] === mate.id) v.seats[mate.veh.seat] = null; mate.veh = null; } Object.assign(mate, { spawnProt: 0, hqProt: 0, vx: 0, vy: 0, vz: 0 }); mate.x = p.x + fx * 0.6; mate.z = p.z + fz * 0.6; mate.y = p.y; mate.act = null; pvpDamage(S, mate, 300, foe, 'chest', 0, 1, ev, 'bullet'); did.mate = mate.id; });
   at('sqp', 54, () => { const k = leadKey(p); (S.m.sqp || (S.m.sqp = {}))[k] = 1000; if (!isLead(S, p)) { const L = S.m.lead[k]; L.id = p.id; L.gen++; } });
   // 相手が押すのと同じ頃に、役職をほかの人へ移す（相手はまだ知らない）
   at('steal', 58.99, () => { const L = S.m.lead[leadKey(p)]; L.id = mate.id; L.gen++; }); at('back', 61, () => { const L = S.m.lead[leadKey(p)]; L.id = p.id; L.gen++; });
@@ -62417,6 +62969,96 @@ export default async function () {
     const away = go.filter(v => v > 0.3).length; check('同じ試合: 4 秒より長く立ち止まっていたボットは、歩き出す時、道の次の点の方へ歩く（1 秒後に、その点から遠くなっている人は 1 割まで）', go.length >= 60 && away <= go.length * 0.1, `歩き出し ${go.length}回・1 秒後に遠くなっていた ${away}回（${(100 * away / go.length).toFixed(0)}%）・近づいた長さのまん中 ${f1(-med(go))}m`);
     check('同じ試合: 人とボットが置いた箱（車の上と、投下された物資を除く）は、みな置いた所の地面の高さにある（差 3cm まで）', laid.length >= 10 && laid.every(v => v <= 0.03), `${laid.length} 個・差の最大 ${f2(Math.max(...laid))}m`);
   });
+  return done();
+}
+
+@@@@ FILE tests/stage4/wheel-ui.mjs text 15668
+// 作業21（0.1.159）の画面の試験: ボタンを長押し・ドラッグして選ぶ円（投げ物・道具・要請・呼ぶ）を開いても、ゲームの画面も選択肢も暗くならない
+//   node tests/stage4.mjs 21u
+// 期待値は、本人の指示（01-01 14:23）から: 開いている間も背景を暗転させない・選んでいる選択肢も暗くしない・選択中は、明るい枠・拡大・色で分かる・名前と固有の絵の両方・指で隠れない・
+//  選ぶ、やめる、ドラッグ中の反応は変えない。色の値は読まず、開く前と開いた後の画面の明るさを、点ごとに比べる
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { suite } from './lib.mjs';
+import { launch, openPage, waitTitle, touchControls, INIT, ROOT } from '../lib/browser.mjs';
+
+const dir = path.join(ROOT, 'test-results/stage4/wheel');
+const SIZES = [['iphone17pro-横', 874, 402, { l: 62, r: 62, b: 20 }, 90], ['iphone17pro-縦', 402, 874, { t: 62, b: 34 }, 0], ['小さい-横', 568, 320, {}, 90]];
+// 円: [名前, ボタン, 指を動かす向き, 絵が付くか]
+const WHEELS = [['投げ物', 'nade', [0, -1], true], ['投げ物（数が 0 の物）', 'nade', [-1, 0], true], ['道具', 'gad', [0, -1], true], ['要請', 'comm', [0, 1], false], ['呼ぶ', 'call', [0, -1], false]];
+const f0 = (v) => v.toFixed(0), f1 = (v) => v.toFixed(1);
+
+// 開く前と開いた後の画面を、点ごとに比べる。戻り値: 円と札とボタンの外・円の中（札の間）・札ごとの明るさ
+const COMPARE = async ([a64, b64, L]) => {
+  const px = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); return { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; };
+  const A = await px(a64), B = await px(b64), lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2], out = { n: 0, dark: 0, a: 0, b: 0 }, mid = { n: 0, dark: 0, a: 0, b: 0 };
+  const hit = (R, x, y, m = 0) => R.some(r => x >= r[0] - m && x <= r[2] + m && y >= r[1] - m && y <= r[3] + m), { c, r } = L.ring;
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const d = Math.hypot(x - c[0], y - c[1]); if (Math.abs(d - r) < 5 || hit(L.chips, x, y, 16) || hit(L.skip, x, y, 4)) continue;
+    const i = (y * A.w + x) * 4, p = lum(A.d, i), q = lum(B.d, i), o = d < r ? mid : out; o.n++; o.a += p; o.b += q; if (q < p - 8) o.dark++;
+  }
+  // 札の明るさは、地の色（まん中の値。字と絵の濃い線は含めない）
+  const chip = (R) => { const p = [], q = []; for (let y = Math.max(0, Math.ceil(R[1]) + 2); y < Math.min(A.h, R[3] - 2); y++) for (let x = Math.max(0, Math.ceil(R[0]) + 2); x < Math.min(A.w, R[2] - 2); x++) { const i = (y * A.w + x) * 4; p.push(lum(A.d, i)); q.push(lum(B.d, i)); } const med = (L) => L.sort((x, y) => x - y)[L.length >> 1]; return { a: med(p), b: med(q) }; };
+  const end = (o) => ({ n: o.n, dark: o.n ? o.dark / o.n * 100 : 0, a: o.a / (o.n || 1), b: o.b / (o.n || 1) });
+  return { out: end(out), mid: end(mid), chips: L.chips.map(chip) };
+};
+// ゲームの絵の中の向き → 画面の中の向き（縦に持つと、絵は 90° 回っている）
+const TURN = ([x, y]) => { const t = window.__app.stage, o = t.toStage(0, 0), a = t.toStage(1, 0), b = t.toStage(0, 1); return [x * (a[0] - o[0]) + y * (a[1] - o[1]), x * (b[0] - o[0]) + y * (b[1] - o[1])]; };
+// 画面の明るさ（平均）
+const LIGHT = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return n / 4096; };
+// 開いた円の形: 円・札・指の所
+const READ = () => {
+  const g = window.__app.game, e = document.querySelector('#hud .hud-radial'), R = (q) => { const r = q.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, rc = e.querySelector('.rc'); if (!rc) return null; const r = R(rc), cs = getComputedStyle(e), ri = [...e.querySelectorAll('.ri')], pk = [...e.querySelectorAll('.pk.sel')], look = (q) => { const s = getComputedStyle(q), v = q.querySelector('svg'); return { bg: s.backgroundColor, glow: s.boxShadow, op: +s.opacity, icon: v ? v.getBoundingClientRect().width : 0, pic: v ? v.innerHTML : '', name: (q.firstChild && q.firstChild.textContent || '').trim(), b: (q.querySelector('b') || { textContent: '' }).textContent.trim(), sel: q.classList.contains('sel'), dis: q.classList.contains('dis') }; };
+  return { full: cs.backgroundColor, ring: { c: [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], r: (r[2] - r[0]) / 2 }, chips: [...ri, ...pk].map(R), ri: ri.map(look), pk: pk.map(look), pkR: pk.map(R), skip: [...[...e.querySelectorAll('.mid, .dz')].map(R), ...[...document.querySelectorAll('#hud [data-btn], #hud .hud-mm, #hud canvas')].map(R).filter(q => q[2] - q[0] < innerWidth * 0.8)], sel: g.app.input.radial ? g.app.input.radial.sel : null };
+};
+
+export default async function run() {
+  const { check, attempt, done } = suite('21u', '選ぶ円を開いても、画面と選択肢が暗くならない（画面）');
+  fs.mkdirSync(dir, { recursive: true });
+  const env = await launch(['--disable-gpu-compositing']), rows = [];
+  try {
+    for (const [name, w, h, ins, orient] of SIZES) await attempt(name, async () => {
+      const { page, logs, ctx } = await openPage(env, 'dist/claude/preview.html', { w, h, touch: true, mobile: true, init: INIT }); await waitTitle(page, 240000);
+      await page.evaluate(([ins, o]) => { window.__testInsets = ins; window.__testOrient = o; window.__app._seed = () => 7; window.__app.startWar({ wmode: 'conquest', size: 'medium', team: 0 }); }, [ins, orient]);
+      await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 240000 }); await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 120000 }); const { tapAt, center, touch } = await touchControls(page); await tapAt(await center('#hud .dps-go'), 70);
+      await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 180000 });
+      // 持ち物をそろえる（煙 2・閃光 0・対戦車地雷など）。ボットは止める
+      await page.evaluate(() => { const g = window.__app.game, p = g.p; window.__app.stage.layout(); window.__app.hud.layout(); const keep = p.inv.gear.filter(q => q.id === 'bandage'); p.inv.gear = [...keep, { id: 'frag', n: 2 }, { id: 'impact', n: 1 }, { id: 'smoke', n: 2 }, { id: 'flash', n: 0 }, { id: 'ammobig', n: 1 }, { id: 'atmine', n: 2 }]; p.inv.long = 'rpg'; p.inv.rpg = { in: 1, n: 2 }; g.gadSel = g.nadeSel = null; g._fixSlots(); g._hud(0); for (const a of g.S.actors) if (a !== p) { a.ai = null; } });
+      await delay(1200); await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.02, null, { timeout: 60000 }); const render = await page.evaluate(() => { const g = window.__app.game; window.__r0 = g._render; return typeof g._render === 'function'; }); if (!render) throw new Error('描く所がない');
+      for (const pitch of [0.5, -0.5]) for (const [label, btn, dirV, pics] of WHEELS) {
+        if (pitch < 0 && btn !== 'nade' && btn !== 'gad') continue;
+        // 空と地面の、2 つの明るさの背景で。絵は 1 枚で止める（前と後の違いが、円だけになるように）
+        let a = null; for (let t = 0; t < 6; t++) { await page.evaluate((v) => { const g = window.__app.game; g._render = window.__r0; g.pitch = v; }, pitch); await delay(700); await page.evaluate(() => { window.__app.game._render = () => {}; }); await delay(250); a = (await page.screenshot()).toString('base64'); if (await page.evaluate(LIGHT, a) > 50) break; } // 出撃の暗転が残っていれば、撮り直す
+        const c = await center(`#hud [data-btn="${btn}"]`); if (!c) throw new Error('ボタンがない ' + btn);
+        const u = await page.evaluate(TURN, dirV);
+        const held0 = await page.evaluate(() => { const g = window.__app.game; return [g.nadeSel, g.gadSel, g.p.ws.slot, g.p.ws.gear].join(); }), to = { x: c.x + u[0] * 56, y: c.y + u[1] * 56 };
+        await touch('touchStart', [{ x: c.x, y: c.y, id: 31 }]); await delay(60); for (let k = 1; k <= 4; k++) { await touch('touchMove', [{ x: c.x + (to.x - c.x) * k / 4, y: c.y + (to.y - c.y) * k / 4, id: 31 }]); await delay(40); } await delay(450);
+        const L = await page.evaluate(READ); if (!L) { await touch('touchEnd', []); throw new Error('円が開かない ' + label); }
+        const buf = await page.screenshot(), o = await page.evaluate(COMPARE, [a, buf.toString('base64'), L]); fs.writeFileSync(path.join(dir, `${name}-${label}-${pitch > 0 ? '空' : '地面'}.png`), buf);
+        // やめる（ボタンへ戻して離す）: 何も変わらない
+        await touch('touchMove', [{ x: c.x, y: c.y, id: 31 }]); await delay(60); await touch('touchEnd', []); await delay(150);
+        const held1 = await page.evaluate(() => { const g = window.__app.game; return [g.nadeSel, g.gadSel, g.p.ws.slot, g.p.ws.gear].join() + (g.app.input.radial ? ' 開いたまま' : ''); });
+        rows.push({ at: `${name}・${label}・${pitch > 0 ? '空' : '地面'}`, L, o, pics, same: held0 === held1, held: `${held0} → ${held1}`, finger: to, size: [w, h] });
+      }
+      // 選ぶ: 円の上（1 つ目）へずらして離すと、その物を持つ
+      await page.evaluate(() => { const g = window.__app.game; g._render = window.__r0; g.pitch = 0; }); const picks = [];
+      for (const btn of ['nade', 'gad']) { const c = await center(`#hud [data-btn="${btn}"]`); await touch('touchStart', [{ x: c.x, y: c.y, id: 32 }]); await delay(60); const u = await page.evaluate(TURN, [0, -1]); for (let k = 1; k <= 4; k++) { await touch('touchMove', [{ x: c.x + u[0] * 14 * k, y: c.y + u[1] * 14 * k, id: 32 }]); await delay(40); } await delay(200); const want = await page.evaluate(() => { const r = window.__app.input.radial; return r && r.sel >= 0 ? r.items[r.sel].icon : null; }); await touch('touchEnd', []); await delay(200); await page.waitForFunction((id) => { const p = window.__app.game.p; return id === 'rpg' ? p.ws.slot === 3 || p.ws.next === 3 : p.ws.gear === id || p.ws.next === id; }, want, { timeout: 6000 }).catch(() => {}); const got = await page.evaluate(() => { const g = window.__app.game, p = g.p; return p.ws.slot === 3 ? 'rpg' : p.ws.gear; }); picks.push({ btn, want, got }); await page.evaluate(() => { const p = window.__app.game.p; Object.assign(p.ws, { slot: 0, next: -1, st: 'ready', t: 0, gear: null }); }); await delay(200); }
+      check(`${name}: 投げ物と道具の円で、上へずらして離すと、その物を手に持つ（今までどおり）`, picks[0].want === 'frag' && picks[1].want === 'ammobig' && picks.every(q => q.want === q.got), picks.map(q => `${q.btn}: 選んだ ${q.want}・持った ${q.got}`).join('、'));
+      const err = logs.filter(l => l.startsWith('pageerror')); if (err.length) check(`${name}: 画面の誤りがない`, false, err.slice(0, 2).join(' ')); await ctx.close();
+    });
+    const worst = (f) => rows.reduce((m, r) => !m || f(r) > f(m) ? r : m, null), n = rows.length, outs = worst(r => r.o.out.dark), mids = worst(r => r.o.mid.dark);
+    check(`円を開いている間、ゲームの画面（円・札・ボタンの外）が暗くならない: ${n} 通り（3 つの画面の大きさ・空と地面）のどれでも、暗くなった点は 1% まで（前の版は、全体に黒を 38% 重ねていた）`, n >= 21 && outs.o.out.dark <= 1 && rows.every(r => r.o.out.n > 20000 && r.o.out.a > 50), n ? `いちばん多くて ${f1(outs.o.out.dark)}%（${outs.at}。明るさ ${f0(outs.o.out.a)} → ${f0(outs.o.out.b)}）・画面の明るさ ${f0(Math.min(...rows.map(r => r.o.out.a)))}〜${f0(Math.max(...rows.map(r => r.o.out.a)))}` : '測れない');
+    check('円の中（札の間）も暗くならない: 暗くなった点は 6% まで（題の字の影と、細い輪の分）', n >= 21 && mids.o.mid.dark <= 6, n ? `いちばん多くて ${f1(mids.o.mid.dark)}%（${mids.at}。明るさ ${f0(mids.o.mid.a)} → ${f0(mids.o.mid.b)}）` : '測れない');
+    const chips = rows.flatMap(r => r.L.ri.map((q, i) => ({ at: `${r.at} ${q.name}`, ...q, ...r.o.chips[i] }))), low = chips.reduce((m, q) => !m || q.b - q.a < m.b - m.a ? q : m, null), sel = chips.filter(q => q.sel), lowS = sel.reduce((m, q) => !m || q.b < m.b ? q : m, null);
+    check('選択肢の札は、どれも（数が 0 の物も）、うしろの画面より暗くならない', chips.length >= 80 && chips.every(q => q.b >= q.a - 3 && q.op >= 0.99), low ? `${chips.length}枚・いちばん差が小さい札 ${low.at}: うしろ ${f0(low.a)} → 札 ${f0(low.b)}` : '');
+    check('選んでいる札は明るい（明るさ 255 のうち 150 より上）。大きい札（指に隠れない所の名前）も同じ', sel.length === n && sel.every(q => q.b > 150) && rows.every(r => r.o.chips.slice(r.L.ri.length).every(q => q.b > 150)), lowS ? `${sel.length}枚・いちばん暗い ${f0(lowS.b)}（${lowS.at}）` : '');
+    const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number), far = (p, q) => Math.hypot(...rgb(p).map((v, i) => v - rgb(q)[i])), diff = rows.flatMap(r => { const s = r.L.ri.find(q => q.sel); return r.L.ri.filter(q => !q.sel && q.dis === (s && s.dis)).map(q => ({ at: r.at, col: s ? far(s.bg, q.bg) : 0, glow: !!s && s.glow !== q.glow && s.glow !== 'none', big: !r.pics || (s && s.icon > q.icon * 1.1) })); });
+    check('選んでいることが、暗さではなく、色・光る枠・絵の大きさの違いで分かる', diff.length >= 30 && diff.every(q => q.col >= 50 && q.glow && q.big), diff.length ? `${diff.length}組・色の違い いちばん小さくて ${f0(Math.min(...diff.map(q => q.col)))}・枠が同じ ${diff.filter(q => !q.glow).length}・絵が同じ大きさ ${diff.filter(q => !q.big).length}` : '');
+    const P = rows.filter(r => r.pics), names = P.every(r => r.L.ri.every(q => q.name && q.pic && q.icon >= 15) && new Set(r.L.ri.map(q => q.pic)).size === r.L.ri.length), gap = (r) => { const [x0, y0, x1, y1] = r.L.pkR[0] || [0, 0, 0, 0], { x, y } = r.finger; return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); }, near = P.reduce((m, r) => !m || gap(r) < gap(m) ? r : m, null);
+    check('投げ物と道具: どの札にも名前と、その物だけの絵がある。選んでいる物の大きい札は、指（半径 22 点）に隠れず、画面の中にある', P.length >= 18 && names && P.every(r => r.L.pkR.length === 1 && r.L.pk[0].pic && r.L.pk[0].b && gap(r) >= 22 && r.L.pkR[0][0] >= 0 && r.L.pkR[0][1] >= 0 && r.L.pkR[0][2] <= r.size[0] && r.L.pkR[0][3] <= r.size[1]), near ? `${P.length}通り・指からいちばん近い ${f0(gap(near))}点（${near.at}）` : '');
+    check('ボタンへ戻して離すと、何も選ばずに閉じる（今までどおり）', n >= 21 && rows.every(r => r.same), rows.filter(r => !r.same).slice(0, 3).map(r => `${r.at} ${r.held}`).join(' / ') || `${n}回`);
+  } finally { await env.close(); }
   return done();
 }
 
