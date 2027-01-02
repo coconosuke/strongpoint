@@ -13,12 +13,12 @@ const NECK = { up: 0.1, fwd: 0.085, twist: 65 * D };
 
 // yaw: 左右に向けられる角度（片側）・pitch: 見下ろす・見上げる（指の上下）・gaze: 前を見ている時の目線の下がり・
 // lean: 大きく横を向いた時に上体が寄る量（m）・box: 揺れと寄りで目が動いてよい箱（中心 eye からの x・y・z。m）・
-// body: 自分の体の形（bend 背の倒れ・py 腰の高さ・leg 足を前へ）・ctl: 操縦装置（wheel 輪・tbar 横の棒・lever 2 本のてこ・bar バギーの棒）
+// body: 自分の体の形（bend 背の倒れ・py 腰の高さ・leg 足を前へ・back 体を後ろへ・reach 腕の届く長さ）・ctl: 操縦装置（wheel 輪・tbar 横の棒・lever 2 本のてこ・bar バギーの棒）
 const WHEEL = (c, hand = 30) => ({ k: 'wheel', c, hand, r: 0.19, w: [0, 0.862, 0.507], tube: 0.0185 });
 export const DRV = {
   humvee: { eye: [0.5, 1.645, 0.08], yaw: 118 * D, pitch: [-0.75, 0.42], gaze: -7 * D, lean: 0.07, box: [0.1, 0.07, 0.1], body: { bend: -0.06, py: 0.47 }, ctl: WHEEL([0.5, 1.275, 0.5], 42) },
   tigr: { eye: [0.5, 1.83, 0.1], yaw: 118 * D, pitch: [-0.75, 0.42], gaze: -7 * D, lean: 0.07, box: [0.1, 0.07, 0.1], body: { bend: -0.06, py: 0.47 }, ctl: WHEEL([0.5, 1.46, 0.52], 42) },
-  quad: { eye: [0, 1.53, -0.03], yaw: 135 * D, pitch: [-0.95, 0.5], gaze: -13 * D, fov: 62 * D, lean: 0.06, box: [0.12, 0.08, 0.12], body: { bend: 0.16, py: 0.44 }, ctl: { k: 'bar', c: [0, 1.15, 0.5], grip: 0.33, tube: 0.0175 } },
+  quad: { eye: [0, 1.53, -0.03], yaw: 135 * D, pitch: [-0.95, 0.5], gaze: -14 * D, fov: 62 * D, lean: 0.06, nod: 0.35, box: [0.12, 0.08, 0.12], body: { bend: 0.16, py: 0.44, back: 0.03, reach: 0.56 }, ctl: { k: 'bar', c: [0, 1.165, 0.445], grip: 0.33, tube: 0.0175 } },
   // 潜望鏡の車: rise 座った目から潜望鏡の頭までの高さ（m。座った目は eye より rise だけ下＝車体の上面の下）・d 目から出口の窓まで（m）・win 窓（az 向き・w 横・h 縦の、目から見た角度。度）。A 現実寄り（頭を動かさずに見える広さ）・B 折衷（頭を動かして得る広さを、少し一度に見せる）
   m1: { peri: true, eye: [0, 1.57, 2.9], rise: 0.2, yaw: 78 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.62, py: 0.4, leg: 0.16 },
     ctl: { k: 'tbar', c: [0, -0.262, 0.47], grip: 0.17, tube: 0.019 }, d: 0.23,
@@ -107,7 +107,7 @@ export function headStep(H, m, dt, k, box) {
 }
 // 首の向き（yaw 左 +・pitch 上 +）で、目が中心（C.eye）からどれだけ動くか（車の向きの m）。揺れ H を足し、box に収める
 export function eyeShift(C, yaw, pitch, H, k, out = [0, 0, 0]) {
-  const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), b = C.box;
+  const pn = pitch * (C.nod ?? 1), cp = Math.cos(pn), sp = Math.sin(pn), sy = Math.sin(yaw), cy = Math.cos(yaw), b = C.box; // nod: 見下ろす角度のうち、首を倒す分（残りは目だけが動く）
   // 首の軸から目への腕を、向きの分だけ回した差
   const f = NECK.fwd * cp - NECK.up * sp, up = NECK.up * cp + NECK.fwd * sp;
   let x = f * sy, y = up - NECK.up, z = f * cy - NECK.fwd;

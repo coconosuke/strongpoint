@@ -244,7 +244,7 @@ export class ActorView {
     const d = me.drv, C = d.C, pin = poseInput(a, this._dpi || (this._dpi = {})), fp = this._dfp || (this._dfp = {}), E = C.peri ? [0, 0, 0] : C.eye;
     pin.x = pin.y = pin.z = pin.yaw = pin.lean = pin.gp = pin.gr = pin.crawlK = 0; pin.pitch = -0.04; pin.h = 1.8; pin.act = null; pin.state = 'normal'; pin.hold = 'none'; pin.seat = C.ctl.k === 'bar' ? 4 : 1; pin.steer = d.steer; pin.thr = d.thr; pin.corpseTilt = false; pin.fp = fp; pin.vaultU = -1; pin.gest = null;
     fp.bend = C.body.bend; fp.py = C.body.py; fp.leg = C.body.leg || 0; fp.wl = fp.wr = null;
-    const B = this._dB || (this._dB = new Float32Array(NBONE * 12)), e = computePose(pin, B).eye, O = [E[0] - e[0], E[1] - e[1], E[2] - e[2]];
+    const B = this._dB || (this._dB = new Float32Array(NBONE * 12)), e = computePose(pin, B).eye, O = [E[0] - e[0], E[1] - e[1], E[2] - e[2] - (C.body.back || 0)]; // back: 見下ろした時、胸が目に近すぎて切れないように、体だけ後ろへ
     // 手の向き: 握る軸のまわりに、ひじの側へ回す（1 回ためしてから）。軸に沿った残りの角度は、手首が曲がる
     const H = d.hands = [d.K.L, d.K.R]; for (const h of H) h.q0 = h.q.slice();
     const W = [0, 1].map(() => [0, 0, 0]);
@@ -254,7 +254,7 @@ export class ActorView {
       const res = computePose(pin, B);
       if (n === 2) { d.s = res.s; break; }
       // 大きく切って、手が届かない時: 上体が、その分だけ前へ出る（腕は伸びない）
-      const over = Math.max(0, ...[0, 1].map(k => Math.hypot(...[0, 1, 2].map(i => W[k][i] - B[(k ? 8 : 5) * 12 + i])) - REACH)); if (over > 0) O[2] += Math.min(0.16, over * 1.25);
+      const over = Math.max(0, ...[0, 1].map(k => Math.hypot(...[0, 1, 2].map(i => W[k][i] - B[(k ? 8 : 5) * 12 + i])) - (C.body.reach || REACH))); if (over > 0) O[2] += Math.min(0.16, over * 1.25);
       for (let k = 0; k < 2; k++) {
         const b = (k ? 9 : 6) * 12, h = H[k], q = [0, 1, 2].map(i => B[b + i] + O[i] - h.c[i]), l = Math.hypot(...q) || 1, ax = (q[0] * h.a[0] + q[1] * h.a[1] + q[2] * h.a[2]) / l;
         // 軸に直交する向き（握る軸のまわりの回り）に、軸に沿って傾く分（棒を手のひらに斜めに当てる。32 度まで）を足す
