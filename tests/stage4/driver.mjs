@@ -59,9 +59,9 @@ export default async function () {
         const N = T.filter(q => dist(e, ...q) < 0.17), yw = y * C.yaw, pt = p + C.gaze, F = [Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)], U = [-Math.sin(yw) * Math.sin(pt), Math.cos(pt), -Math.cos(yw) * Math.sin(pt)], X = [Math.cos(yw), 0, -Math.sin(yw)], tv = Math.tan(31 * D);
         if (N.length) for (let a = -4; a <= 4; a++) for (let b = -2; b <= 2; b++) { const d = [0, 1, 2].map(i => 0.08 * (F[i] + X[i] * a / 4 * tv * 2.2 + U[i] * b / 2 * tv)); for (const q of N) if (hit(e, d, q)) { nc++; break; } }
       }
-      txt.push(`${t}${alt} ${(min * 100).toFixed(1)}cm（${where}）`); if (min < 0.085) bad.push(t + alt); if (nc) cut.push(`${t}${alt} ${nc}`);
+      txt.push(`${t}${alt} ${(min * 100).toFixed(1)}cm（${where}）`); if (min < 0.09) bad.push(t + alt); if (nc) cut.push(`${t}${alt} ${nc}`);
     }
-    check('どの向き・揺れの端でも、目と車内・操縦装置の間は 8.5cm 以上', !bad.length, txt.join('・'));
+    check('どの向き・揺れの端でも、目と車内・操縦装置の間は 9cm 以上（手前を切る面 8cm より遠い）', !bad.length, txt.join('・'));
     check('画面の手前で切れて穴があく形がない（189 の向きと揺れ × 画面の 45 点）', !cut.length, cut.join('・'));
   });
   await attempt('操縦装置', async () => {
