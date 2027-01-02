@@ -45,6 +45,8 @@ export function already(p, act) {
     return (act.slot === ws.slot && ws.st !== 'holster') || (act.slot >= 0 && act.slot < 2 && !p.inv.w[act.slot]) ? 'idle' : null;
   }
   if (act.a !== 'reload' && act.a !== 'mode') return null;
+  // RPG（0.1.161）: 込めている途中（2 回押しても同じ）・込めてある・予備がない時は、することがない
+  if (act.a === 'reload' && p.inv.long === 'rpg' && (ws.st === 'holster' ? ws.next : ws.slot) === 3) return ws.st === 'reload' ? 'doing' : p.inv.rpg && !p.inv.rpg.in && p.inv.rpg.n > 0 ? null : 'idle';
   if (act.a === 'reload' && (ws.st === 'reload' || ws.st === 'shell')) return act.fast ? null : 'doing';
   const wi = gunOf(p); if (!wi) return act.a === 'reload' || ws.slot !== 3 ? 'idle' : null;
   const W = curWeapon(p) === wi ? curW(p) : null; if (!W) return null; // しまっている途中: 出してから分かる

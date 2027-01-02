@@ -7,6 +7,7 @@ import { WAR_DOWN_T } from '../engine/status.js';
 import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
 import { kitNear, supplyNear } from '../engine/usebox.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
+import { RLOAD } from '../engine/rocket.js';
 import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN, sprintFree, canRise } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
@@ -507,7 +508,7 @@ export class Match {
           const mode = st.adsMode || 'tap';
           if (e.mouse) { this.adsOn = k === 'down'; break; }
           // 短く押した（押してすぐ、ボタンの外へ払って離したのも含む。0.1.158: 前は外へ出ると、構えをやめる操作が消えた）
-          const quick = k === 'tap' || (k === 'up' && e.slid && e.dur < 360);
+          const quick = k === 'tap' || (k === 'up' && e.dur < 360); if (k === 'down') this._adsOut = null;
           // 乗り物の銃・砲の席には息止めがない: 押した瞬間に切り替える（0.1.158。前は 0.36 秒より長く押すと、息止めの分だけになって何も起きなかった）
           const seat = this.S.war && p && p.veh ? seatView(this.S, p) : null, breath = !(seat === 'gun' || seat === 'tgun' || seat === 'cmdr');
           // ADS 長押しで息止め（11-26 の要望・大規模戦）: 押したままにすると息を止め、離すと戻る。構えは切替のまま残す。
@@ -518,7 +519,8 @@ export class Match {
             if (k === 'long') { this._adsBr = tgl ? !this._adsBr : true; this._adsBrT = this.time; break; }
             if (k !== 'down' && !tgl) this._adsBr = false;
             if (k === 'longup' && tgl) break;
-            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (quick && !this._adsPress) this.adsOn = false; break; }
+            //  ボタンの外へ出た指がまだ触れている間は決めず、離れた時（offup。input.js）に長さで決める（_adsOut）: 狙おうとした指がボタンに触れて、そのまま動いただけの時に、構えが解けていた（0.1.161）
+            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (quick && !this._adsPress) { if (e.slid) { this._adsOut = true; this._hit = true; } else this.adsOn = false; } else if (k === 'offup') { if (this._adsOut && e.dur < 360) this.adsOn = false; this._adsOut = null; } break; }
             if (mode === 'hold') { this.adsOn = k === 'down'; break; }
           }
           if (mode === 'hold') { if (k === 'down') this.adsOn = true; else if (k !== 'long') this.adsOn = false; }
@@ -1523,7 +1525,8 @@ export class Match {
         // 隠れている物の向こう側へ当たった（0.1.160）: 鈍い音。見えている側の着弾は、いつもの音と土煙
         case 'nearHit': if (e.id === me) { this._heatUp(0.08); if (!e.see && this.time - (this._covAt || 0) > 0.06) { this._covAt = this.time; au.sfx('coverHit', [e.x, e.y, e.z], { vol: 0.35 + 0.5 * e.k, rate: 0.9 + Math.random() * 0.2 }); } } break;
         // 近くの爆発（0.1.160）: 強さの分だけ揺れ、とても近ければ、少しの間だけ耳が遠くなる（2 秒まで）
-        case 'press': if (e.id === me) { this._heatUp(0.3 * e.k); if (e.k > 0.3) this.shake = Math.max(this.shake, 0.3 * e.k); if (e.k > 0.6 && (this.app.settings.suppFx ?? 1) > 0 && !(au.deafT > 0)) au.deafen(0.5 + 3.75 * (e.k - 0.6)); } break;
+        case 'press': if (e.id === me) { this._heatUp(0.3 * e.k); if (e.k > 0.3) this.shake = Math.max(this.shake, 0.3 * e.k * (1 - (p.ads || 0))); // 構えている間は、爆風で画面を揺らさない（弾の向きは変わらないのに、照準だけが跳ねる。0.1.161）
+          if (e.k > 0.6 && (this.app.settings.suppFx ?? 1) > 0 && !(au.deafT > 0)) au.deafen(0.5 + 3.75 * (e.k - 0.6)); } break;
         case 'shock': if (e.id === me) { this.shake = Math.max(this.shake, 0.35 + 0.5 * e.k); this.blurK = Math.max(this.blurK, 0.5 * e.k); this.suppK = Math.max(this.suppK || 0, e.k); if (au.deafen) au.deafen(1 + 2.5 * e.k); } break;
         case 'flashed': if (e.id === me) { this.flashW = Math.max(this.flashW, Math.min(1, 0.4 + e.k * 1.2)); au.deafen(2 + 4 * e.k); } break;
         case 'stung': if (e.id === me) { this.shake = 1; this.blurK = Math.max(this.blurK, 0.8); } break;
@@ -1535,6 +1538,12 @@ export class Match {
           if (a && a.kind === 'swat' && !S.pvp && e.id !== me && Math.random() < 0.5) this._say(a, 'swat_reload');
           const mine = e.id === me; if (!mine && !(a && this._nearCam(a, 20))) break;
           const pos = mine ? null : [a.x, a.y + 1.2, a.z], vk = mine ? 1 : 0.65;
+          // RPG（0.1.161）: 袋から出す → 筒の先へ当てる → 奥まで滑り込む → 止まる → 回して掛かる → 構え直す（動きの進みは engine/rocket.js）
+          if (e.k === 'rocket' && e.dur > 0.5) {
+            const hs = [], R = RLOAD; for (const [nm, f, v, rate] of [['rlPouch', 0.05, 0.4, 0.9], ['rlPouch', R.grab, 0.6, 0.75], ['rlOut', R.mouth, 0.5, 0.7], ['rlPouch', R.mouth + 0.05, 0.45, 0.6], ['rlIn', R.seat - 0.02, 1, 0.72], ['click', R.turn - 0.01, 0.55, 0.8], ['rlReady', 0.97, 0.65, 0.85]]) { const h = au.sfx(nm, pos, { vol: v * vk, rate, delay: e.dur * f, verb: mine ? 0.15 : 0.35 }); if (h) hs.push(h); }
+            if (a) { if (a._rlSnd) for (const h of a._rlSnd) try { h.stop(0.02); } catch (er) { /* 済み */ } a._rlSnd = hs; a._rlSeq = true; }
+            break;
+          }
           if (!seqOK) { au.sfx(e.k === 'shell' ? 'shellStart' : 'magOut', pos, { vol: 0.7 * vk }); break; }
           // 手の動き（抜く 12〜35%・新しい弾倉 35〜58%・差す 58〜75%）に合わせる。12-10 19:06「リロード音が曖昧で音によるリロード完了の
           //  判別がつかない」: 差し込みの「カチャッ」を差しきる時（73%）へ移し、空からはボルトを戻す音（88%）、最後に構え直す音（97%）で終わりが分かる

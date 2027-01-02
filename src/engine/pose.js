@@ -1,4 +1,5 @@
 import { tkPlan } from './tkpose.js';
+import { RLOAD, rocketAt } from './rocket.js';
 // 人の骨の位置（手続きアニメ）。当たり判定（エンジン）と描画（レンダラー）で同じものを使う。
 // 体の向き: ローカルで +Z が前、+Y が上、+X が左。世界へは yaw で回す（前 = (sin yaw, 0, cos yaw)）。
 // 関節の位置を直接決め（足と腕は2本の骨のIK）、骨の向きは「始点→終点」と前向きのヒントから作る。
@@ -80,13 +81,16 @@ export const HOLD = {
   less: { r: [0, -0.04, 0], l: [0.0, -0.035, 0.24], stock: -0.2 },
   none: null,
 };
+// RPG の握り（guns.js の gripR・gripL）と、弾頭を下から支える左の手首の位置
+const RPG_HOLD = { r: [-0.042, -0.095, -0.065], l: [-0.042, -0.08, 0.09] }, _rk = {};
+const rkWrist = (c, f, u, l) => add(add(add(c, mul(u, -0.06)), mul(l, 0.035)), mul(f, -0.055));
 
 /**
  * 姿勢を計算する。
  * p: { x,y,z, yaw, pitch, h(身長), stance(0立ち..1しゃがみ..2伏せ、連続), lean(-1..1), moveX, moveZ（ローカルの速さ m/s）, phase（歩きの位相）,
  *      hold: 'rifle'|'pistol'|...|'none', ads(0..1), low(0..1 ローレディ), reload(0..1 or -1), fire(0..1 撃った直後の跳ね),
  *      state: 'normal'|'hands'|'kneel'|'cuffed'|'down'|'dead'|'stun'|'cower'|'shield'|'carry', stateT（その状態の経過）, fallYaw, seed, throwT }
- * out: Float32Array(NBONE*12)。戻り値: { eye:[x,y,z], gun: {p, x,y,z}, muzzle }
+ * out: Float32Array(NBONE*12)。null なら目の位置だけを出す（倒れていない時。腕と足は目に関わらないので計算しない。0.1.161）。戻り値: { eye:[x,y,z], gun: {p, x,y,z}, muzzle }
  */
 export function computePose(p, out) {
   const s = (p.h || 1.8) / 1.8;
@@ -212,6 +216,11 @@ export function computePose(p, out) {
   const eye = madd(madd(Hc, headFwd, 0.085 * s), headUp, 0.025 * s);
   // 目は前の上下のまま（腰の新しい上下・左右の揺れは体の見た目と当たりだけ。一人称の画面と弾の出所は揺らさない）
   eye[0] -= sway * swayK; eye[1] -= bob - bob0;
+  if (!out && !down) { // 目だけ（下の「床の傾き」「世界へ」と同じ式）
+    const g = p.gp || 0, r = p.gr || 0, cy = Math.cos(p.yaw || 0), sy = Math.sin(p.yaw || 0); let v = eye;
+    if (g || r) { const cp = Math.cos(g), sp = Math.sin(g), cr = Math.cos(r), sr = Math.sin(r), y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; v = [v[0] * cr - y1 * sr, v[0] * sr + y1 * cr, z1]; }
+    return { eye: [v[0] * cy + v[2] * sy + p.x, v[1] + p.y, -v[0] * sy + v[2] * cy + p.z] };
+  }
   // 肩・腰
   const chestLeft = norm(cross(chestUp, cross(left, chestUp)));
   const chestFwd = norm(cross(chestLeft, chestUp));
@@ -333,7 +342,7 @@ export function computePose(p, out) {
   // ---- 腕
   const ua = D.uarm * s, fa = D.farm * s;
   let wristL, wristR, handDirL = v3(0, -1, 0), handDirR = v3(0, -1, 0), elbowHintL = v3(0.6, -1, -0.2), elbowHintR = v3(-0.6, -1, -0.2);
-  let gun = null, shield = null;
+  let gun = null, shield = null, RK = null, rocket = null;
   // 狙いの向き（ローカル）
   const aimDir = norm(v3(0, Math.sin(pitch), Math.cos(pitch)));
   if (H) {
@@ -351,8 +360,15 @@ export function computePose(p, out) {
     if (runAmt > 0) { gf = norm(lerp3(gf, norm(v3(0.5, -0.35, 0.7)), runAmt * 0.8)); gp = madd(gp, chestUp, -0.1 * s * runAmt); }
     // リロード: 銃を傾けて下げる
     const rl = p.reload == null ? -1 : p.reload;
+    // RPG（0.1.161）: 筒は右の肩に載せる。込める間は、肩から下ろして右の腰の横へ引き、先を左手の前へ上げて向ける（伏せている時は、床の近くで寝かせたまま）
+    if (p.rocket && !isPistol) { gp = madd(madd(gp, chestUp, 0.115 * s * (1 - ads) * (1 - prone)), chestLeft, 0.042 * s * (1 - ads)); if (rl >= 0) RK = rocketAt(rl, _rk); }
+    if (RK) { const k = RK.k; gp = lerp3(gp, add(shR, v3(lerpN(0.02, -0.06, prone) * s, lerpN(-0.4, -0.02, prone) * s, lerpN(-0.02, -0.24, prone) * s)), k); gf = norm(lerp3(gf, norm(v3(0.36, lerpN(0.62, 0.1, prone), 0.72)), k)); }
     let gUp = norm(sub(up, mul(gf, dot(up, gf))));
-    if (rl >= 0) { const k = Math.sin(Math.PI * clamp(rl, 0, 1)); gp = madd(madd(gp, chestUp, -0.06 * s * k), chestFwd, -0.03 * k); gUp = rotAxis(gUp, gf, 0.5 * k); }
+    if (RK) {
+      // 左手が筒の先へ届かない姿勢では、届くところまで筒を引く
+      const g0 = norm(cross(gUp, gf)), c = add(add(gp, mul(g0, RLOAD.x)), mul(gf, RLOAD.grip + RK.off)), w = rkWrist(c, gf, gUp, g0), d = sub(w, shL), l = len(d), m = (ua + fa) * 0.96;
+      if (RK.h > 1 && l > m) gp = madd(gp, d, -(1 - m / l) * RK.k);
+    } else if (rl >= 0) { const k = Math.sin(Math.PI * clamp(rl, 0, 1)); gp = madd(madd(gp, chestUp, -0.06 * s * k), chestFwd, -0.03 * k); gUp = rotAxis(gUp, gf, 0.5 * k); }
     // 撃った直後の跳ね
     const fk = clamp(p.fire || 0, 0, 1);
     gp = madd(gp, gf, -0.025 * fk * s);
@@ -366,30 +382,40 @@ export function computePose(p, out) {
     const gl = norm(cross(gUp, gf)); // 銃の左
     gun = { p: gp, f: gf, u: gUp, l: gl };
     const toW = (o) => add(add(add(gp, mul(gl, o[0] * s)), mul(gUp, o[1] * s)), mul(gf, o[2] * s));
-    wristR = toW(H.r); handDirR = norm(add(gf, mul(gUp, -0.6)));
-    if (rl >= 0 && rl < 0.75 && hold !== 'pistol') {
+    wristR = toW(p.rocket && !isPistol ? RPG_HOLD.r : H.r); handDirR = norm(add(gf, mul(gUp, -0.6)));
+    if (RK) {
+      // 左手: 前の握り → 腰の後ろの袋 → 弾頭を下から支えて筒の先へ → 差し込む → 回して止める → 前の握りへ。弾頭の置き場所は手から決める
+      const t = clamp(RK.h - 1, 0, 1), tip = add(add(gp, mul(gl, RLOAD.x)), mul(gf, RLOAD.grip + RK.off)), front = toW(RPG_HOLD.l);
+      const bag = madd(madd(madd(N, chestUp, -0.34 * s), chestLeft, 0.2 * s), chestFwd, -0.17 * s), c = madd(madd(lerp3(bag, tip, t), chestLeft, (0.13 + 0.15 * prone) * s * Math.sin(Math.PI * t)), chestFwd, 0.04 * s * Math.sin(Math.PI * t)); // 伏せている時は、肩を避けて外を回す
+      const rf = norm(lerp3(norm(madd(madd(chestUp, chestFwd, 0.35), chestLeft, 0.15)), gf, t)), ru = norm(sub(gUp, mul(rf, dot(gUp, rf)))), r0 = norm(cross(ru, rf)), w = rkWrist(c, rf, ru, r0);
+      wristL = RK.h < 1 ? lerp3(front, bag, RK.h) : lerp3(w, front, RK.b); handDirL = norm(add(add(mul(rf, 0.75), mul(ru, 0.3)), mul(r0, -0.45)));
+      if (RK.h < 1 || RK.b > 0) { const q = RK.h < 1 ? 1 - RK.h : RK.b; handDirL = norm(lerp3(handDirL, norm(add(gf, mul(gl, -0.4))), q)); }
+      if (RK.on && act !== 'drag') rocket = { d: sub(c, w), f: rf, u: ru, l: r0 };
+    } else if (rl >= 0 && rl < 0.75 && hold !== 'pistol') {
       // 左手は弾倉へ（下に下りて戻る）
       const k = Math.sin(Math.PI * clamp(rl / 0.75, 0, 1));
       wristL = lerp3(toW([0.02, -0.12, 0.1]), madd(madd(N, chestUp, -0.42 * s), chestLeft, 0.12 * s), k);
       handDirL = v3(0, -1, 0.3);
     } else if (state === 'shield') {
       wristL = madd(madd(madd(shL, chestFwd, 0.41 * s), chestUp, (-0.2 - 0.12 * clamp(p.ads || 0, 0, 1)) * s), chestLeft, -0.06 * s); handDirL = norm(v3(-0.3, 0.9, 0.2));
-    } else { wristL = toW(H.l); handDirL = norm(add(gf, mul(gl, -0.4))); }
+    } else { wristL = toW(p.rocket && !isPistol ? RPG_HOLD.l : H.l); handDirL = norm(add(gf, mul(gl, -0.4))); }
     elbowHintL = norm(v3(0.8, -1, -0.2)); elbowHintR = norm(v3(-1.0, -0.8, -0.4));
+    // 弾頭を支えている左手は、無線・扉・壁へ伸ばさない（乗り越える間も、両手で持ったまま越える。一人称と同じ）
+    const held = !!rocket;
     // 無線（TOCへ報告）: 左手を肩の無線へ
-    if (act === 'radio') {
+    if (act === 'radio' && !held) {
       const rp = madd(madd(madd(shL, chestUp, -0.04 * s), chestFwd, 0.07 * s), chestLeft, -0.05 * s);
       wristL = lerp3(wristL, rp, reachK); handDirL = norm(lerp3(handDirL, v3(-0.4, 0.8, 0.2), reachK)); elbowHintL = norm(lerp3(elbowHintL, v3(1, -0.2, 0.2), reachK));
     }
     // 扉: 左手をノブへ伸ばす（銃は右手のまま）
-    if (act === 'knob' && aP) {
+    if (act === 'knob' && aP && !held) {
       let tgt = v3(aP[0], aP[1], aP[2]);
       const off = sub(tgt, shL), dl = len(off), maxR = (ua + fa) * 0.97;
       if (dl > maxR) tgt = madd(shL, off, maxR / dl);
       wristL = lerp3(wristL, tgt, reachK); handDirL = norm(lerp3(handDirL, norm(off), reachK)); elbowHintL = norm(lerp3(elbowHintL, v3(1, -0.6, 0), reachK));
     }
     // 乗り越え: 越え始めから半ばまで、左手を物の上につく（銃は右手）
-    if (vu >= 0 && p.vaultP) {
+    if (vu >= 0 && p.vaultP && !held) {
       const k = sm((vu - 0.04) / 0.12) * (1 - sm((vu - 0.5) / 0.15));
       if (k > 0) {
         let tgt = v3(p.vaultP[0], p.vaultP[1], p.vaultP[2]);
@@ -406,7 +432,7 @@ export function computePose(p, out) {
       wristL = tgt; handDirL = norm(off); elbowHintL = norm(v3(1, -0.3, -0.5));
     }
     // 扉を開ける・閉める: 左手をノブへ伸ばして戻す（銃は右手）
-    if ((p.gest === 'push' || p.gest === 'grab') && p.gestP) {
+    if ((p.gest === 'push' || p.gest === 'grab') && p.gestP && !held) {
       const g = Math.sin(Math.PI * clamp(p.gestT || 0, 0, 1));
       let tgt = v3(p.gestP[0], p.gestP[1], p.gestP[2]);
       const off = sub(tgt, shL), dl = len(off), maxR = (ua + fa) * 0.95;
@@ -676,6 +702,8 @@ export function computePose(p, out) {
   if (down) { const o = 4 * 12; eyeW = [L[o] + L[o + 6] * 0.1, L[o + 1] + L[o + 7] * 0.1, L[o + 2] + L[o + 8] * 0.1]; }
   let gunW = null;
   if (gun && !down) gunW = { p: tw(tl(gun.p)), f: tr(tl(gun.f)), u: tr(tl(gun.u)), l: tr(tl(gun.l)) };
+  // 左手が支えているロケット（0.1.161）: 手首からの位置で決める（手がほかの所へ動いても、手から離れない）
+  if (gunW && rocket) { const c = add(wristL, rocket.d), o = add(add(c, mul(rocket.l, -RLOAD.x)), mul(rocket.f, -RLOAD.grip)); gunW.rk = { p: tw(tl(o)), f: tr(tl(rocket.f)), u: tr(tl(rocket.u)), l: tr(tl(rocket.l)) }; }
   const shieldW = shield && !down ? { p: tw(tl(shield.p)), f: tr(tl(shield.f)), u: tr(tl(shield.u)), l: tr(tl(shield.l)) } : null;
   // テイクダウンで持つ近接武器: 右手の位置と、刃（柄から先）の向き
   let melW = null;

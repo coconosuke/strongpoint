@@ -90,7 +90,7 @@ function prog(gl, vs, fs, name, defs = '') {
   for (let k = 0; k < n; k++) { const info = gl.getActiveUniform(p, k); u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name); }
   // テクスチャの番号は固定
   gl.useProgram(p);
-  const units = { uTex: 0, uLG: 1, uWM: 2, uAO: 3, uDLR: 4, uShadow: 5, uSrc: 6, uBloom: 7, uPip: 8, uShadow2: 9 };
+  const units = { uTex: 0, uLG: 1, uWM: 2, uAO: 3, uDLR: 4, uShadow: 5, uSrc: 6, uBloom: 7, uPip: 8, uShadow2: 9, uSoft: 10 };
   for (const [k, v] of Object.entries(units)) if (u[k]) gl.uniform1i(u[k], v);
   return { p, u, name };
 }
@@ -181,6 +181,7 @@ export class Renderer {
       this.bloomT.push({ t, f: fbo(gl, t, null), w: bw, h: bh });
     }
     if (q.fxaa) { this.ldr = tex2D(gl, W, H, {}); this.ldrF = fbo(gl, this.ldr, null); }
+    this.softT = []; // 制圧のふちのぼけに使う、縦横 4 分の 1 のぼけた絵（はじめて押さえ込まれた時に作る。_post）
     if (q.shadow) { this.shT = depthTex(gl, q.shadow, q.shadow, true); this.shF = fbo(gl, null, this.shT); }
     // 遠くの影: 2048 の地図で、カメラのまわり ±300m。
     //  太陽は動かないので、毎こまは描かず、カメラが 100m 動いた時・壊れた時（3 秒に 1 回まで）だけ描き直す
@@ -190,8 +191,8 @@ export class Renderer {
     const gl = this.gl, dt = t => t && gl.deleteTexture(t), df = f => f && gl.deleteFramebuffer(f);
     dt(this.hdr); dt(this.depth); df(this.hdrF);
     if (this.msC) { gl.deleteRenderbuffer(this.msC); gl.deleteRenderbuffer(this.msD); df(this.msF); this.msC = this.msD = this.msF = null; }
-    for (const b of this.bloomT || []) { dt(b.t); df(b.f); }
-    this.bloomT = [];
+    for (const b of [...(this.bloomT || []), ...(this.softT || [])]) { dt(b.t); df(b.f); }
+    this.bloomT = []; this.softT = [];
     dt(this.ldr); df(this.ldrF); this.ldr = this.ldrF = null;
     dt(this.shT); df(this.shF); this.shT = this.shF = null;
     dt(this.shT2); df(this.shF2); this.shT2 = this.shF2 = null;
@@ -961,6 +962,17 @@ export class Renderer {
       gl.disable(gl.BLEND);
       bloomK = 0.09;
     }
+    // 制圧のふちのぼけ: 4 分の 1 に縮めて、少し広げる（2 回で 1 点あたり 0.5 回の読み）
+    const soft = p.press > 0 ? this.softT : null;
+    if (soft) {
+      if (!soft.length) for (let i = 0; i < 2; i++) { const w = Math.max(1, W >> 2), h = Math.max(1, H >> 2), t = tex2D(gl, w, h, { internal: gl.hdr ? gl.RGBA16F : gl.RGBA8, format: gl.RGBA, type: gl.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE }); soft.push({ t, f: fbo(gl, t, null), w, h }); }
+      const [a, b] = soft;
+      gl.activeTexture(gl.TEXTURE6); gl.viewport(0, 0, a.w, a.h);
+      gl.useProgram(P.down.p); gl.bindFramebuffer(gl.FRAMEBUFFER, a.f); gl.bindTexture(gl.TEXTURE_2D, this.hdr);
+      gl.uniform2f(P.down.u.uTexel, 1 / W, 1 / H); gl.uniform1f(P.down.u.uThresh, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.useProgram(P.up.p); gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.bindTexture(gl.TEXTURE_2D, a.t);
+      gl.uniform2f(P.up.u.uTexel, 1 / a.w, 1 / a.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     // 仕上げ
     const toLdr = this.q.fxaa && this.ldrF;
     gl.bindFramebuffer(gl.FRAMEBUFFER, toLdr ? this.ldrF : null);
@@ -977,7 +989,8 @@ export class Renderer {
     if (C.u.uThermal) gl.uniform1f(C.u.uThermal, p.thermal ? 1 : 0);
     gl.uniform1f(C.u.uFlashW, p.flash || 0);
     gl.uniform1f(C.u.uDamage, p.damage || 0);
-    gl.uniform1f(C.u.uSupp, p.supp || 0); gl.uniform1f(C.u.uPress, p.press || 0);
+    gl.uniform1f(C.u.uSupp, p.supp || 0); gl.uniform1f(C.u.uPress, soft ? p.press : 0);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, soft ? soft[1].t : this.blank); gl.activeTexture(gl.TEXTURE6);
     gl.uniform1f(C.u.uGas, p.gas || 0);
     gl.uniform1f(C.u.uTime2, this.time);
     gl.uniform1f(C.u.uSat, p.sat ?? 1.08);

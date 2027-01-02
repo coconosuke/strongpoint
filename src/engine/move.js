@@ -41,7 +41,7 @@ const SWIM_IDLE = { mx: 0, mz: 0, stance: 0, sprint: false, fire: false, ads: fa
 // 撃つのをやめてから、また走れるまで（秒。続けて撃つ間に銃が下がらないように）
 export const SPRINT_HOLD = 0.4;
 export const SPEED = { walk: 2.4, crouch: 1.2, prone: 0.45, low: 1.2, ads: 0.7, sprint: 4.6, back: 0.8, side: 0.9 };
-export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9, consol: 0.8 };
+export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9, consol: 0.8, rocket: 0.7 };
 export const RADIUS = 0.28;
 // 大規模戦の伏せの向きを変える速さの上限（rad/s）。
 export const PRONE_TURN = 2.1;
@@ -98,6 +98,7 @@ function warSpeed(S, a, st) {
   let v = st === 0 ? P.walk : st === 1 ? P.crouch : P.prone;
   if (W) v *= W.move * attMods(curWeapon(a)).move;
   if (a.ads > 0.3) v *= 1 - (1 - P.ads) * a.ads;
+  if (a.ws && a.ws.rk === 'rocket' && a.ws.st === 'reload') v *= P.rocket; // ロケットを込めている間: 重い弾頭を両手で支えるので、銃のリロードより歩きが遅い（走れないのは銃と同じ。0.1.161）
   if (a.ws && a.ws.st === 'consol') v *= P.consol; // 弾倉をまとめている間: 両手と目がふさがるので、歩きが 2 割遅い（リロードと同じで走れない）
   // 短機関銃・拳銃は速く、機関銃は遅い）
   if (a.sprint) v = (P.sprint + (P.sprint2 - P.sprint) * Math.min(1, (a.sprT || 0) / P.sprintUp)) * (W ? (W.runK ? W.runK * 0.975 : Math.min(1, W.move + 0.03)) : 1);
@@ -672,25 +673,27 @@ function land(S, w, a, h, v, ev) {
 }
 
 // 人どうしの押し合い
+// 組は「先の番号 → 後の番号」の順（結果は順で変わるので、変えない）。0.1.161: 調べる人の場所を先に並べ、左右・前後に 52cm より離れた組はすぐ飛ばす（128 人で 8 千組。結果は前と 1 つも変わらない）
+const _sA = [], _sX = new Float64Array(512), _sY = new Float64Array(512), _sZ = new Float64Array(512);
 export function separateActors(S, w) {
-  const A = S.actors;
-  for (let i = 0; i < A.length; i++) {
-    const a = A[i]; if (a.dead || a.vault || a.isDrone || a.staged || a.veh || a.tk) continue; // テイクダウンの二人は重なって組み合う（takedown.js が置く）
-    for (let j = i + 1; j < A.length; j++) {
-      const b = A[j]; if (b.dead || b.vault || b.isDrone || b.staged || b.veh || b.tk) continue;
-      if (Math.abs(a.y - b.y) > 1.4) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, R = RADIUS * 2 - 0.04;
-      if (d2 >= R * R || d2 < 1e-8) continue;
-      const d = Math.sqrt(d2), o = (R - d);
-      const ha = a.down || a.cuffed || a.comply === 2 ? 0.1 : 1, hb = b.down || b.cuffed || b.comply === 2 ? 0.1 : 1;
-      const sa = ha / (ha + hb), sb = hb / (ha + hb);
-      a.x -= dx / d * o * sa; a.z -= dz / d * o * sa; b.x += dx / d * o * sb; b.z += dz / d * o * sb;
-      for (const c of [a, b]) {
-        pushOut(w, c.x, c.z, c.y + STEP, c.y + bodyHeight(c), RADIUS, S.doors, -1, _po);
-        if (_po[2]) { c.x += _po[0]; c.z += _po[1]; }
-      }
+  const R = RADIUS * 2 - 0.04; let n = 0;
+  for (const a of S.actors) { if (a.dead || a.vault || a.isDrone || a.staged || a.veh || a.tk || n >= 512) continue; _sA[n] = a; _sX[n] = a.x; _sY[n] = a.y; _sZ[n++] = a.z; } // テイクダウンの二人は重なって組み合う（takedown.js が置く）
+  _sA.length = n;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const dx = _sX[j] - _sX[i]; if (dx >= R || dx <= -R) continue;
+    const dz = _sZ[j] - _sZ[i]; if (dz >= R || dz <= -R || Math.abs(_sY[i] - _sY[j]) > 1.4) continue;
+    const d2 = dx * dx + dz * dz; if (d2 >= R * R || d2 < 1e-8) continue;
+    const a = _sA[i], b = _sA[j], d = Math.sqrt(d2), o = (R - d);
+    const ha = a.down || a.cuffed || a.comply === 2 ? 0.1 : 1, hb = b.down || b.cuffed || b.comply === 2 ? 0.1 : 1;
+    const sa = ha / (ha + hb), sb = hb / (ha + hb);
+    a.x -= dx / d * o * sa; a.z -= dz / d * o * sa; b.x += dx / d * o * sb; b.z += dz / d * o * sb;
+    for (const c of [a, b]) {
+      pushOut(w, c.x, c.z, c.y + STEP, c.y + bodyHeight(c), RADIUS, S.doors, -1, _po);
+      if (_po[2]) { c.x += _po[0]; c.z += _po[1]; }
     }
+    _sX[i] = a.x; _sZ[i] = a.z; _sX[j] = b.x; _sZ[j] = b.z;
   }
+  _sA.length = 0;
 }
 
 // 体で扉の板を押す: 閉じた扉（掛け金がかかっている）は押せない。板は押す速さに合わせて、蝶番を中心に体から離れる向きへ回る

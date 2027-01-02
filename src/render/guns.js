@@ -1129,7 +1129,9 @@ const LONG_MODELS = {
     post(B, 0.045, 0.215, K.blk, 0.026);
     // 弾頭
     const W = new MeshBuilder(), od = hex('#4a5136');
-    W.tube([X, 0, 0.34], [X, 0, 0.43], 0.016, 0.016, 10, LAYER.metal, hex('#2b2d2a'), { caps: true });
+    //  尾（筒の中に入る所）: 込めてある間は筒に隠れ、手に持っている間だけ見える（0.1.161）
+    W.tube([X, 0, 0.06], [X, 0, 0.3], 0.0175, 0.0175, 10, LAYER.plain, hex('#8a7a55'), { caps: true });
+    W.tube([X, 0, 0.3], [X, 0, 0.43], 0.016, 0.016, 10, LAYER.metal, hex('#2b2d2a'), { caps: true });
     W.tube([X, 0, 0.43], [X, 0, 0.455], 0.03, 0.0425, 14, LAYER.paint, od, { caps: true });
     W.tube([X, 0, 0.455], [X, 0, 0.53], 0.0425, 0.0425, 14, LAYER.paint, od, { caps: true });
     W.tube([X, 0, 0.53], [X, 0, 0.7], 0.0425, 0.011, 14, LAYER.paint, od, { caps: true });

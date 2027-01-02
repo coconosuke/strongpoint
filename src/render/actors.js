@@ -345,7 +345,9 @@ export class ActorView {
       M[12] = g.p[0]; M[13] = g.p[1]; M[14] = g.p[2]; M[15] = 1;
       gl.uniformMatrix4fv(W.u.uModel, false, M);
       gl.uniform1f(W.u.uRoomOverride, Math.max(0, e.room));
-      drawMesh(gl, gm.body); if (gm.mag && e.a.ws.st !== 'reload') drawMesh(gl, gm.mag); if (gm.pump && !(e.gun.long === 'rpg' && e.a.inv.rpg && !e.a.inv.rpg.in)) drawMesh(gl, gm.pump); if (gm.flip) drawMesh(gl, gm.flip);
+      drawMesh(gl, gm.body); if (gm.mag && e.a.ws.st !== 'reload') drawMesh(gl, gm.mag); if (gm.pump && !(e.gun.long === 'rpg' && e.a.inv.rpg && !e.a.inv.rpg.in && !(e.a.ws.st === 'reload' && e.a.ws.rd > 0 && 1 - e.a.ws.t / e.a.ws.rd >= 0.85))) drawMesh(gl, gm.pump); if (gm.flip) drawMesh(gl, gm.flip);
+      // 左手が支えているロケット（込めている間。pose.js。0.1.161）
+      if (g.rk && gm.pump) { const q = g.rk; M[0] = q.l[0]; M[1] = q.l[1]; M[2] = q.l[2]; M[4] = q.u[0]; M[5] = q.u[1]; M[6] = q.u[2]; M[8] = q.f[0]; M[9] = q.f[1]; M[10] = q.f[2]; M[12] = q.p[0]; M[13] = q.p[1]; M[14] = q.p[2]; gl.uniformMatrix4fv(W.u.uModel, false, M); drawMesh(gl, gm.pump); }
       // バイポッドの脚: 立てている人は下へ開く（ほかの人から見える。少しずつ）
       if (gm.legs) { const a2 = e.a; a2._bipK = (a2._bipK || 0) + ((a2.bip ? 1 : 0) - (a2._bipK || 0)) * 0.25; gl.uniformMatrix4fv(W.u.uModel, false, bipodMatrix(M, this._Mb || (this._Mb = new Float32Array(16)), a2._bipK, gm.g.pts.bipPivot)); drawMesh(gl, gm.legs); }
       r.stats.draws++;

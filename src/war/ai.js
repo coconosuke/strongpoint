@@ -381,7 +381,7 @@ function think(S, w, a, dt, ctx) {
   // 地雷を置いた: 銃へ戻す
   if (ai.mineBack && S.t >= ai.mineBack) { ai.mineBack = 0; pushAct(inp, { a: 'switch', slot: 0 }); }
   // RPG を持ったまま（撃ち終えた・敵を見失った）: 銃へ戻す
-  if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
+  if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && !(ai.rpgLd && S.t < ai.rpgLd && ai.tgt == null && a.inv.rpg && !a.inv.rpg.in) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
@@ -454,6 +454,7 @@ function think(S, w, a, dt, ctx) {
     if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving && !a.swim) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; } // 水の中では使えない（前は、断られ続けて水の中で止まった）
     if (toPlace(S, a, inp, ctx)) return inp;
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
+    else loadRpg(S, a, inp);
     if ((S.t - (ai.seenT ?? -1e9) > SEC(S, 3) || noAmmo(a)) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
   } else if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
@@ -796,7 +797,7 @@ function fight(S, w, a, inp, tgt0, ctx, sk, dt, rEff, rMax) {
   // 工兵の RPG
   if (rpgAt(S, w, a, inp, tgt, d, visible && ready, sk, dt)) return true;
   // 撃つ・のぞく（戦車・装甲車の中の人へは、銃では撃たない）
-  let canShoot = visible && ready && !(tgt.veh && hardVeh(S, tgt));
+  let canShoot = visible && ready && a.ws.slot !== 3 && !(tgt.veh && hardVeh(S, tgt));
   if (inCover) {
     const kind = cvNow || covKind(ctx, ai.cov, tgt.x, tgt.z);
     // のぞく（撃つ）と隠れるをくり返す。撃たれている（制圧）と隠れる時間が長い
@@ -862,11 +863,21 @@ function rocketBlocked(S, w, a, yaw, pitch) {
   }
   return false;
 }
+// 落ち着いて込められるか: 離れた乗り物が相手で、押さえ込まれていない
+const rpgCalm = (a, tgt, d) => !!tgt.veh && d > 40 && !((a.supp || 0) > 0.5);
+// 撃った後: 敵が見えていない間に、持ち替えて次を込め、銃へ戻す（0.1.161）
+function loadRpg(S, a, inp) {
+  const ai = a.ai, rp = a.inv && a.inv.rpg;
+  if (!rp || rp.in || !(rp.n > 0) || a.veh || a.swim) { ai.rpgLd = 0; return; }
+  if (a.ws.slot === 3) { if (a.ws.st === 'long' && ai.rpgLd) pushAct(inp, { a: 'reload' }); return; }
+  if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && !((a.supp || 0) > 0.1) && a.ws.slot === 0 && a.ws.st === 'ready' && !ai.glass && !(S.t - (ai.selT ?? -1e9) < SEC(S, 1))) { ai.rpgLd = S.t + SEC(S, 9); ai.selT = S.t; pushAct(inp, { a: 'long' }); }
+}
 function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
   const ai = a.ai, rp = a.inv && a.inv.rpg;
   if (!rp) return false;
   if (!(ai.rpgUntil && S.t < ai.rpgUntil)) {
     if (S.t < (ai.rpgT || 0) || rp.in + rp.n <= 0 || !canShoot || d < 15 || d > (tgt.veh ? 200 : 150)) return false;
+    if (!rp.in && !rpgCalm(a, tgt, d)) return false; // 空: 敵の前で込め始めるのは、落ち着いて込められる時だけ（0.1.161。前は、構えれば勝手に込められていた）
     ai.rpgT = S.t + SEC(S, tgt.veh ? 1 : 4);
     let crowd = 0, ally = false;
     for (const b of S.actors) {
@@ -878,14 +889,19 @@ function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
     if (rocketBlocked(S, w, a, yawTo(tgt.x - a.x, tgt.z - a.z), Math.atan2(tgt.y + 1 - eyeAI(S, a)[1], d))) return false;
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
+  // 撃った（空になった）: 乗り物がまだ相手で、落ち着いて込められるなら次の 1 発を込める。ほかは銃へ
+  if (!rp.in && a.ws.slot === 3 && (ai.rpgShot || !(rp.n > 0) || !rpgCalm(a, tgt, d))) {
+    if (!(ai.rpgShot && rp.n > 0 && rpgCalm(a, tgt, d))) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
+    ai.rpgShot = false; ai.rpgUntil = S.t + SEC(S, 12);
+  }
+  // 込める: 人と同じボタン・同じ時間・同じ決まり。込めている間は、ふだんどおり隠れる・動く（走れない・撃てない）
+  if (!rp.in && a.ws.slot === 3) { if (a.ws.st === 'long') pushAct(inp, { a: 'reload' }); return false; }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
   // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）・走る車の先（弾の分は aimAtTgt が足している）
   const tofR = d / 170, tofB = d / 800, up = Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
   const side = tgt.veh ? Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d) : 0;
   const err = aimAtTgt(S, a, inp, tgt, sk, dt, true, { up, side });
   if (a.ws.slot !== 3) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'long' }); } return true; }
-  // 撃った（空になった）: 銃へ
-  if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
   inp.ads = true;
   if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) {
     // 構えている間に、前がふさがった: 撃たずに銃へ戻す
@@ -1769,7 +1785,8 @@ function scan(S, w, a, ctx, sk) {
   const E = eyesOf(S, a), sighted = a.veh ? seatLens(S, a) : null, Ls = sighted || lensOf(a), gaze = ai.tgt != null || (ai.look && S.t - ai.lookT < SEC(S, 1.5)) || (a.ads || 0) > 0.7 || Ls.half ? 0 : gazeOf(S, a), busy = (a.spd || 0) > 3.5 ? 0.75 : 1; // 走りながらは、遠くを見つけにくい
   const cand = [];
   for (const b of foes) {
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    const bx = b.x - a.x, bz = b.z - a.z; if (bx > maxD || bx < -maxD || bz > maxD || bz < -maxD) continue; // 遠すぎる人は、距離を測る前に飛ばす（0.1.161。結果は同じ）
+    const d = Math.hypot(bx, bz);
     if (d > maxD) continue;
     // 出撃した直後で守られている人（base.js）は狙わない。見つけている時間もためない（保護が切れる瞬間を待ち構えない）
     if (b.spawnProt > 0 || (b.veh && (vehById(S, b.veh.id) || {}).prot)) { if (ai.seen) delete ai.seen[b.id]; if (ai.tgt === b.id) ai.tgt = null; continue; }
@@ -1890,9 +1907,9 @@ function concealK(w, e, b, by) {
   if (T && T.length) {
     const gi = treeGrid(w), dx = b.x - e[0], dy = by - e[1], dz = b.z - e[2], L = Math.hypot(dx, dz);
     const n = Math.max(1, Math.ceil(L / 8));
-    const seen = new Set();
+    const seen = new Set(); let last = null;
     for (let s = 0; s <= n; s++) {
-      const key = Math.floor((e[0] + dx * s / n) / 16) + ',' + Math.floor((e[2] + dz * s / n) / 16);
+      const key = Math.floor((e[0] + dx * s / n) / 16) * 8192 + Math.floor((e[2] + dz * s / n) / 16); if (key === last) continue; last = key; // 同じマスを続けて調べない（0.1.161。結果は同じ）
       const L2 = gi.get(key); if (!L2) continue;
       for (const q of L2) {
         if (seen.has(q)) continue; seen.add(q);
@@ -1912,9 +1929,9 @@ function concealK(w, e, b, by) {
   if (B && B.length) {
     const gi = bushGrid(w), dx = b.x - e[0], dz = b.z - e[2], L = Math.hypot(dx, dz);
     const n = Math.ceil(L / 8);
-    const seen = new Set();
+    const seen = new Set(); let last = null;
     for (let s = 0; s <= n; s++) {
-      const x = e[0] + dx * s / n, z = e[2] + dz * s / n, key = Math.floor(x / 16) + ',' + Math.floor(z / 16);
+      const x = e[0] + dx * s / n, z = e[2] + dz * s / n, key = Math.floor(x / 16) * 8192 + Math.floor(z / 16); if (key === last) continue; last = key;
       const L2 = gi.get(key); if (!L2) continue;
       for (const q of L2) {
         if (seen.has(q)) continue; seen.add(q);
@@ -1946,7 +1963,7 @@ function treeGrid(w) {
     if (q.cyl != null && w.cyls && w.cyls[q.cyl] && !w.cyls[q.cyl].alive) continue; // 倒れた木の葉は隠さない
     const c = crownOf(q);
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const key = Math.floor((c[0] + ox * c[3]) / 16) + ',' + Math.floor((c[2] + oz * c[3]) / 16);
+      const key = Math.floor((c[0] + ox * c[3]) / 16) * 8192 + Math.floor((c[2] + oz * c[3]) / 16);
       if (!m.has(key)) m.set(key, new Set());
       m.get(key).add(q);
     }
@@ -1960,7 +1977,7 @@ function bushGrid(w) {
   const m = new Map();
   for (const q of w.bushes || []) {
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const key = Math.floor((q.x + ox * q.r) / 16) + ',' + Math.floor((q.z + oz * q.r) / 16);
+      const key = Math.floor((q.x + ox * q.r) / 16) * 8192 + Math.floor((q.z + oz * q.r) / 16);
       if (!m.has(key)) m.set(key, new Set());
       m.get(key).add(q);
     }

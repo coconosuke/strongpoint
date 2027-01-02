@@ -372,7 +372,7 @@ export class Hud {
   }
   radial(r) {
     const e = this.radialEl;
-    if (!r) { this._wheel = null; e.classList.remove('on'); e.innerHTML = ''; return; }
+    if (!r) { this._wheel = null; e.classList.remove('on'); e.innerHTML = ''; this._wheelUnder(null); return; }
     const rs = this.S.radialScale || 1, k = this.k(), R = 92 * k * rs;
     r.scale = k * rs;
     const { safe } = this.stage;
@@ -380,6 +380,7 @@ export class Hud {
     // 開いている間の指移動では札を作り直さず、選択状態だけを更新する。
     if (fixed && this._wheel === r && this._wheelTitle === r.title && this._wheelSafe === safe) {
       for (const item of e.querySelectorAll('.ri, .pk')) item.classList.toggle('sel', +item.dataset.index === r.sel);
+      this._wheelUnder(r);
       return;
     }
     e.classList.add('on');
@@ -388,7 +389,7 @@ export class Hud {
     //  タップで選ぶ円（ボタン以外から開く）は今までどおり円ごと画面の内へ
     if (!r.anchor) { cx = Math.max(R + 40, Math.min(this.stage.w - R - 40, cx)); cy = Math.max(R + 30, Math.min(this.stage.h - R - 30, cy)); if (r.x !== cx || r.y !== cy) { r.x = cx; r.y = cy; } }
     const n = r.items.length, W = this.stage.w, Hh = this.stage.h;
-    let h = `<div class="rc" style="left:${cx}px;top:${cy}px;width:${R * 2}px;height:${R * 2}px;--rs:${(k * rs).toFixed(3)}">${r.anchor && r.dz ? `<i class="dz" style="width:${r.dz * 2}px;height:${r.dz * 2}px"></i>` : ''}<div class="mid">${r.title || ''}</div>`;
+    let h = `<div class="rc" style="left:${cx}px;top:${cy}px;width:${R * 2}px;height:${R * 2}px;--rs:${(k * rs).toFixed(3)}">${r.anchor && r.dz ? `<i class="dz" style="width:${r.dz * 2}px;height:${r.dz * 2}px"></i>` : ''}<div class="mid"></div>`; // mid: 円の真ん中の点（札を並べる基準）。見出しの文字は出さない（01-02 03:57）
     // 投げ物・道具の絵（0.1.158）: ふだんのボタンに出る絵と同じ物を、名前の上に出す
     const pic = (it) => it.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${ITEM_ICONS[it.icon] || ICONS[BTN[r.btn] ? BTN[r.btn].icon : 'gear'] || ''}</svg>` : '';
     let pk = '';
@@ -402,7 +403,7 @@ export class Hud {
     });
     h += pk + '</div>';
     e.innerHTML = h;
-    if (!fixed) return;
+    if (!fixed) { this._wheelUnder(r, true); return; }
     this._wheel = r; this._wheelTitle = r.title; this._wheelSafe = safe;
     // 4・6方向の札を実寸で配置。円と指の起点には触れず、札のまとまりを安全領域に収める。
     const labels = [...e.querySelectorAll('.mid,.ri')].map(node => {
@@ -429,7 +430,7 @@ export class Hud {
     }
     // 選んでいる物の札（絵・名前・数。0.1.158）: 指と手のひらに隠れない所に、もう 1 つ出す。親指は近い方の画面の端から伸びるので、画面の真ん中の側へ。
     //  上の札のとなり → 下の札のとなり → 横の札の外 → 上の札の上 の順に、安全領域に入って、ほかの札と重ならない所。入る所がなければ出さない（円の札はそのまま）
-    const P = [...e.querySelectorAll('.pk')]; if (!P.length) return;
+    const P = [...e.querySelectorAll('.pk')]; if (!P.length) { this._wheelUnder(r, true); return; }
     const pw = Math.max(...P.map(q => q.offsetWidth)), ph = Math.max(...P.map(q => q.offsetHeight)), d = cx > W / 2 ? -1 : 1, G = 6 * k * rs;
     const B = labels.map(q => ({ x0: cx + q.x + sx - q.rx, x1: cx + q.x + sx + q.rx, y0: cy + q.y + sy - q.ry, y1: cy + q.y + sy + q.ry, up: !q.col && q !== mid && q.row < 0, dn: !q.col && q !== mid && q.row > 0, far: q.col === d }));
     const up = B.find(q => q.up), dn = B.find(q => q.dn), far = B.find(q => q.far), x0 = (q) => d < 0 ? (q ? q.x0 : cx) - G - pw : (q ? q.x1 : cx) + G, my = (q, s) => (q ? (q.y0 + q.y1) / 2 : cy + s * dy + sy) - ph / 2;
@@ -437,6 +438,19 @@ export class Hud {
     const spot = [[x0(up), my(up, -1)], [x0(dn), my(dn, 1)], [x0(far), cy + sy - ph / 2], [cx - pw / 2 + (d < 0 ? Math.min(0, W - safe.r - 2 - cx - pw / 2) : Math.max(0, safe.l + 2 - cx + pw / 2)), top - G - ph]]
       .find(([x, y]) => x >= safe.l + 2 && x + pw <= W - safe.r - 2 && y >= safe.t + 2 && y + ph <= Hh - safe.b - 2 && !B.some(q => x < q.x1 + 2 && x + pw > q.x0 - 2 && y < q.y1 + 2 && y + ph > q.y0 - 2));
     for (const q of P) { if (!spot) { q.remove(); continue; } q.style.left = R - cx + spot[0] + (d < 0 ? pw - q.offsetWidth : 0) - 1 + 'px'; q.style.top = R - cy + spot[1] + (ph - q.offsetHeight) / 2 - 1 + 'px'; }
+    this._wheelUnder(r, true);
+  }
+  // 選ぶ円の札の下に来たボタン（0.1.161）: 札が半透明になったので、下の絵が透けて名前・数と重ならないよう、絵だけ薄くする（.hb.under）。
+  //  ボタンの働き・大きさ・場所は変えない。read: 札を並べ直した（重なりを測り直す）。選んでいる物の大きい札は、出ている間だけ数える
+  _wheelUnder(r, read) {
+    const U = this._under || (this._under = []);
+    if (!r || read) { for (const q of U) q.b.classList.remove('under'); U.length = 0; }
+    if (!r) return;
+    if (read) {
+      const R = (q) => q.getBoundingClientRect(), ri = [...this.radialEl.querySelectorAll('.ri')].map(R), pk = [...this.radialEl.querySelectorAll('.pk')].map(q => [+q.dataset.index, R(q)]), hit = (p, q) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+      for (const b of Object.values(this.btn)) { const v = b.firstElementChild, g = R(v && v.tagName === 'svg' ? v : b); if (!g.width) continue; const on = ri.some(q => hit(g, q)), by = pk.filter(q => hit(g, q[1])).map(q => q[0]); if (on || by.length) U.push({ b, on, by }); }
+    }
+    for (const q of U) q.b.classList.toggle('under', q.on || q.by.includes(r.sel));
   }
 
   // ---- 毎こま
@@ -612,7 +626,7 @@ export class Hud {
       let akey = '';
       if (p.ws.slot === 2 && v.gearId) { const g = p.inv.gear.find(x => x.id === v.gearId); akey = 'g|' + v.gearId + '|' + (g ? g.n : 0) + '|' + (p.ws.c4m || '') + '|' + (v.c4n || 0); }
       else if (p.ws.slot === MELEE_SLOT && p.inv.mel) akey = 'M|' + p.inv.mel;
-      else if (p.ws.slot === 3 && p.inv.long) { const m = p.inv.m320, rp = p.inv.rpg; akey = 'L|' + p.inv.long + '|' + (m ? [m.sel, m.flash, m.stinger, m.cs].join(',') : rp ? rp.in + ',' + rp.n : '') + '|' + (p.ws.lt > 0 ? 1 : 0); }
+      else if (p.ws.slot === 3 && p.inv.long) { const m = p.inv.m320, rp = p.inv.rpg; akey = 'L|' + p.inv.long + '|' + (m ? [m.sel, m.flash, m.stinger, m.cs].join(',') : rp ? rp.in + ',' + rp.n : '') + '|' + (p.ws.lt > 0 || p.ws.st === 'reload' ? 1 : 0); }
       else if (wi && W) { const [m, r] = ammoCount(wi); akey = wi.id + '|' + m + '|' + r + '|' + wi.mode + '|' + (wi.zi || 0) + '|' + (wi.mags ? wi.mags.join(',') : '') + '|' + p.ws.st; }
       if (this.cache.ammo !== akey) {
         this.cache.ammo = akey;
@@ -627,7 +641,7 @@ export class Hud {
           } else if (L === 'rpg' && p.inv.rpg) {
             // RPG-7: 込めた弾（0/1）と予備
             const rp = p.inv.rpg;
-            am.querySelector('.mode').textContent = 'RPG-7' + (p.ws.lt > 0 ? '・装填中' : '');
+            am.querySelector('.mode').textContent = 'RPG-7' + (p.ws.lt > 0 || p.ws.st === 'reload' ? '・装填中' : '');
             am.querySelector('.cnt').innerHTML = `<b class="${rp.in ? '' : 'empty'}">${rp.in}</b><span>/${rp.n}</span>`;
             am.querySelector('.mags').innerHTML = '';
           } else {

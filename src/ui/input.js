@@ -278,6 +278,8 @@ export class Input {
         if (!cancel && !p.off && p.moved <= 7 && el) { const sub = p.sub, b = el.dataset.btn || el.dataset.no || p.btn; this.edges.push({ b, k: 'down', sub, el }); if (this.onBtn) this.onBtn(b, 'down', p); this.edges.push({ b, k: 'tap', sub, dur: evT(e) - p.t0, moved: p.moved, el }); if (this.onBtn) this.onBtn(b, 'tap', p); }
         return;
       }
+      // 構えるボタンから外へ出た指が離れた: 押してからの長さを渡す（短ければ、短く押したのと同じ。game.js の _adsOut）
+      if (p.kind === 'slid' && p.btn === 'ads') { this.edges.push({ b: 'ads', k: 'offup', dur: cancel ? Infinity : evT(e) - p.t0 }); return; }
       if (p.kind !== 'btn') return;
       this._releaseHold(p);
       // 下投げ: 投げ物を持って押した射撃の指を、一定の距離より外へずらして離した（取り消しは除く）

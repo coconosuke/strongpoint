@@ -64,7 +64,7 @@ export function createActor(S, o) {
     hp: o.hp ?? 100, maxHp: o.hp ?? 100, alive: true, dead: false, down: false, downT: 0, cuffed: false, comply: 0, // comply: 0 自由, 1 手を上げた, 2 ひざまずいた
     stun: 0, flash: 0, gas: 0, tased: 0, deaf: 0, supp: 0, bleed: 0, inj: { arm: 0, leg: 0, head: 0 }, flinch: 0,
     armor: makeArmor(o.lo || {}), inv: makeInventory(o.lo || {}),
-    ws: { slot: 0, next: -1, st: 'draw', t: 0.4, cd: 0, trigWas: false, rp: 0, ry: 0, bloom: 0, shots: 0, lastShot: -99, rk: null, rd: 0, gear: -1, pumpNeed: false, barrel: 0 },
+    ws: { slot: 0, next: -1, st: 'draw', t: 0.4, cd: 0, trigWas: false, rp: 0, ry: 0, bloom: 0, shots: 0, lastShot: -99, rk: null, rd: 0, gear: -1, pumpNeed: false, barrel: 0, sk: 0 },
     ads: 0, adsOn: false, low: 0, lowOn: false, light: false, nvg: false,
     act: null, // 時間のかかる動作 { k, t, dur, tgt }
     stateT: 0, fallYaw: 0, throwT: 0, fireK: 0,
@@ -74,7 +74,7 @@ export function createActor(S, o) {
     // 乗り物（12-04）: 初めから同じ形にしておく（途中で足すと人の物の形がばらばらになり、エンジン全体が遅くなった）
     veh: null, seatK: 0, mountW: null, onVeh: null, onL: null, onYaw: 0, rideTurn: 0, vSteer: 0, vThr: 0, vHide: false, burnDmg: 0, lastMel: null, runT: null, jumped: false, airTop: null, airT: 0, air: false, jumpCd: 0, jumpBuf: -1,
     // あとから付く物（入力・息・走り・二脚・光・目と当たりの形の覚え・弾のかすめ・這う・出血）も初めから
-    _inp: null, fat: 0, trigT: 9, _sprYaw: null, sprT: 0, bip: false, laser: null, _eyeA: null, _caps: null, _eye: null, _shieldF: null, _wr: null, _capT: -1, _eyeAT: -1, _eyeA2: null,
+    _inp: null, fat: 0, trigT: 9, _sprYaw: null, sprT: 0, bip: false, laser: null, _eyeA: null, _caps: null, _eye: null, _shieldF: null, _wr: null, _capT: -1, _pin: null, _pinT: -1, _eyeAT: -1, _eyeA2: null,
     _whiz: 0, whizBy: null, whizT: null, crawlK: 0, bleedOut: 0,
   };
   if (!a.inv.w[0] && a.inv.w[1]) a.ws.slot = 1;

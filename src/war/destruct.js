@@ -43,6 +43,8 @@ const grounded = (ww, e) => { let h = -1e9; for (const x of [e.x0, (e.x0 + e.x1)
 const nextTo = (ww, e) => nearBoxes(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.3).filter(b => b.alive && b !== e && hits(b, e));
 const onCyl = (ww, e) => cylsNear(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.4).some(c => hits({ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }, e));
 const onRamp = (ww, e) => (ww.ramps || []).some(r => !r.dead && e.x0 <= r.x1 + TOUCH && e.x1 >= r.x0 - TOUCH && e.z0 <= r.z1 + TOUCH && e.z1 >= r.z0 - TOUCH && e.y0 <= Math.max(r.y0, r.y1) + TOUCH && e.y1 >= Math.min(r.y0, r.y1) - 0.5);
+// 飾りの 1 つ目の点の x・z（形のない物は NaN）。飾りの形は試合の間に変わらない
+function decoAt(ww) { const D = ww.decos || []; if (ww._decoP && ww._decoP.length === D.length * 2) return ww._decoP; const P = ww._decoP = new Float64Array(D.length * 2); D.forEach((d, i) => { P[2 * i] = d.pts ? d.pts[0][0] : NaN; P[2 * i + 1] = d.pts ? d.pts[0][2] : NaN; }); return P; }
 function dropLoose(ww, areas, ks) {
   const m = mods(ww), seen = new Set(), lost = [], hid = [];
   for (const g of areas) for (const b0 of nearBoxes(ww, (g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / 2 + 0.5)) {
@@ -58,8 +60,11 @@ function dropLoose(ww, areas, ks) {
   }
   // 消えた物だけに付いていた、描くだけの面
   const all = [...areas, ...lost];
-  for (const d of ww.decos || []) {
-    if (d.hide || !d.pts) continue;
+  let ux0 = 1e9, ux1 = -1e9, uz0 = 1e9, uz1 = -1e9; for (const g of all) { ux0 = Math.min(ux0, g.x0 - 3); ux1 = Math.max(ux1, g.x1 + 3); uz0 = Math.min(uz0, g.z0 - 3); uz1 = Math.max(uz1, g.z1 + 3); }
+  const D = ww.decos || [], P = decoAt(ww); // 地図じゅうの飾りを見るので、全部をまとめた四角の外は、並べた場所だけで先に飛ばす（0.1.161。結果は同じ）
+  for (let i = 0; i < D.length; i++) {
+    if (!(P[2 * i] > ux0 && P[2 * i] < ux1 && P[2 * i + 1] > uz0 && P[2 * i + 1] < uz1)) continue;
+    const d = D[i]; if (d.hide || !d.pts) continue;
     const p0 = d.pts[0]; if (!all.some(g => p0[0] > g.x0 - 3 && p0[0] < g.x1 + 3 && p0[2] > g.z0 - 3 && p0[2] < g.z1 + 3)) continue;
     const r = aabb(d); if (!all.some(g => hits(r, g, 0.06)) || grounded(ww, r) || nextTo(ww, r).length || onRamp(ww, r) || onCyl(ww, r)) continue;
     d.hide = true; m.decos.push(d); hid.push(d); ks.add(chunkOf(ww, p0[0], p0[2]));
@@ -201,9 +206,10 @@ export function carve(ww, x, y, z, R = 1.2, o = {}) {
     const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, mz = (b.z0 + b.z1) / 2;
     if (holes.some(h => inside(mx, my, mz, h))) { b.alive = false; mods(ww).dead.push(b); gone.push(b); changed.add(chunkOf(ww, mx, mz)); }
   }
-  for (const d of ww.decos || []) {
-    if (d.hide) continue;
-    const p0 = d.pts[0]; if (Math.abs(p0[0] - x) > R + 3 || Math.abs(p0[2] - z) > R + 3) continue;
+  const D = ww.decos || [], P = decoAt(ww);
+  for (let i = 0; i < D.length; i++) {
+    if (Math.abs(P[2 * i] - x) > R + 3 || Math.abs(P[2 * i + 1] - z) > R + 3) continue;
+    const d = D[i], p0 = d.pts[0]; if (d.hide) continue;
     if (holes.some(h => d.pts.every(p => inside(p[0], p[1], p[2], h)))) { d.hide = true; mods(ww).decos.push(d); hid.push(d); changed.add(chunkOf(ww, p0[0], p0[2])); }
   }
   fixItems(ww, gone, made, hid);

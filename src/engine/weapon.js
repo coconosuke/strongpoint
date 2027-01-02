@@ -13,9 +13,8 @@ const DEG = Math.PI / 180;
 const _amCache = new WeakMap();
 export function attMods(wi) {
   if (!wi) return { rcv: 1, rch: 1, rcfirst: 1, ads: 0, adsK: 1, drawK: 1, noise: 1, vel: 1, flash: 1, zoom: 1, scope: false, hip: 1, reload: 1, move: 1, spread: 1, dmg: 1, acc: 1, ctrl: 1 };
-  const key = wi.att.sight + wi.att.muzzle + wi.att.grip + wi.att.side + wi.att.mag + wi.att.stock + (wi.att.boost || '') + (wi.att.cant || '');
-  const c = _amCache.get(wi);
-  if (c && c.key === key) return c.m;
+  const q = wi.att, c = _amCache.get(wi); // 付け替えていなければ、前の答え（0.1.161: 毎回、名前をつなげた文字を作らない）
+  if (c && c.s === q.sight && c.z === q.muzzle && c.g === q.grip && c.d === q.side && c.n === q.mag && c.k === q.stock && c.b === (q.boost || '') && c.t === (q.cant || '')) return c.m;
   const m = { rcv: 1, rch: 1, rcfirst: 1, ads: 0, adsK: 1, drawK: 1, noise: 1, vel: 1, flash: 1, zoom: 1, scope: false, hip: 1, reload: 1, move: 1, spread: 1, dmg: 1, acc: 1, ctrl: 1 };
   const A = ATTACH, a = wi.att;
   for (const x of [A.sight[a.sight], A.muzzle[a.muzzle], A.grip[a.grip], A.side[a.side], A.mag[a.mag], A.stock[a.stock], a.boost && A.boost[a.boost], a.cant && A.cant[a.cant]]) {
@@ -31,7 +30,7 @@ export function attMods(wi) {
   }
   if (isSupp(a.muzzle) && WEAPONS[wi.id].integral) m.noise = 0.25;
   m.laserHip = (A.side[a.side] && A.side[a.side].laser && A.side[a.side].hip) || 1;
-  _amCache.set(wi, { key, m });
+  _amCache.set(wi, { s: q.sight, z: q.muzzle, g: q.grip, d: q.side, n: q.mag, k: q.stock, b: q.boost || '', t: q.cant || '', m });
   return m;
 }
 
@@ -154,8 +153,8 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
     ws.sx = Ab * (0.7 * (Math.sin(t * 0.83) * 0.65 + Math.sin(t * 1.91 + 1.3) * 0.35) + 0.15 * br + 0.05 * Math.sin(t * 10.3 + a.id));
     ws.sy = Ab * (0.5 * (Math.sin(t * 1.17 + 2.1) * 0.6 + Math.sin(t * 0.57 + 0.4) * 0.4) + br + 0.05 * Math.sin(t * 12.1 + 2 * a.id));
     // 制圧されている間の震え（war/suppress.js）。高い倍率では、ふだんの揺れと同じに、角度を少し小さく
-    const q = S.war ? shiver(a, t, ws.hold || 0) : null; if (q) { const k = 1 / (1 + 0.1 * Math.max(0, zoomOf(curWeapon(a)) - 2)); ws.sx += q[0] * k; ws.sy += q[1] * k; }
-  } else { ws.sx = 0; ws.sy = 0; ws.calm = 0; }
+    const q = S.war ? shiver(a, t, ws.hold || 0, dt) : null; if (q) { const k = 1 / (1 + 0.1 * Math.max(0, zoomOf(curWeapon(a)) - 2)); ws.sx += q[0] * k; ws.sy += q[1] * k; }
+  } else { ws.sx = 0; ws.sy = 0; ws.calm = 0; if (ws.sk) ws.sk = 0; }
   // 走るのをやめた: 銃を上げるまで撃てない（重い銃ほど長い 0.1〜0.25秒）。その間に引いた引き金は覚えておき、上がったら撃つ
   if (ws.sprWas && !a.sprint) ws.so = sprintOutT(W);
   ws.sprWas = !!a.sprint;
@@ -246,6 +245,10 @@ function finishState(S, a, ev) {
   const st = ws.st;
   if (st === 'draw') { ws.st = 'ready'; ws.t = 0; }
   else if (st === 'holster') { ws.slot = ws.next; ws.next = -1; ws.st = 'draw'; const W2 = curW(a); ws.t = (W2 ? W2.draw * attMods(curWeapon(a)).drawK : ws.slot === 3 ? (LONG[a.inv.long] && LONG[a.inv.long].draw) || 0.6 : ws.slot === MELEE_SLOT ? (MELEE_W[a.inv.mel] || {}).draw || 0.3 : 0.3) * (S.war && a.warCls === 'assault' ? CLS.swapK : 1); if (ev) ev.push({ e: 'draw', id: a.id, slot: ws.slot }); }
+  else if (st === 'reload' && ws.rk === 'rocket') {
+    const rp = a.inv.rpg; if (rp && !rp.in && rp.n > 0) { rp.n--; rp.in = 1; }
+    ws.st = 'ready'; ws.t = 0; ws.rk = null; ev.push({ e: 'reloaded', id: a.id });
+  }
   else if (st === 'reload' && wi && W) {
     // 弾倉を替える
     if (ws.rk === 'rev') { const need = magCap(wi) - wi.mag; const take = Math.min(need, wi.res); wi.mag += take; wi.res -= take; }
@@ -429,6 +432,8 @@ export function swapTime(S, a, W, wi, fast) {
 }
 export function startReload(S, a, fast, ev) {
   const ws = a.ws, wi = curWeapon(a), W = curW(a);
+  // RPG（0.1.161）: 銃と同じに、リロードのボタンで込める
+  if (S.war && ws.slot === 3 && a.inv.long === 'rpg') return loadRocket(S, a, ev);
   // 押してすぐ普通のリロードが始まり、すばやくもう 1 回押すと速いリロード（弾倉を落とす）に切り替える
   if (fast && wi && W && ws.st === 'reload' && ws.rk === 'tac' && ws.rd - ws.t < 0.7 && W.rl.fast) {
     const done = ws.rd - ws.t, empty = !wi.ch && W.chamber;
@@ -460,6 +465,17 @@ export function startReload(S, a, fast, ev) {
   ws.t = swapTime(S, a, W, wi, fast);
   ws.rd = ws.t; ws.st = 'reload'; if (run) a.sprint = false;
   if (ev) ev.push({ e: 'reload', id: a.id, k: ws.rk, dur: ws.t, empty });
+  return true;
+}
+
+// RPG に次のロケットを込める（0.1.161。前は、撃つと自動で込め始めていた）: 決まりは銃のリロードと同じ。
+//  走っていれば走るのをやめて込める。ダッシュの入れ直し・持ち替え・近接でやめる。ほか（跳ぶ・乗り越える・構える・引き金・倒れる・乗る）では、銃と同じに続く。
+//  ロケットが減るのは、込め終わった時（途中でやめると減らず、次は始めから）。銃より重いのは、時間（LONG.rpg.reload）と、込めている間の歩き（move.js の rocket）だけ
+export function loadRocket(S, a, ev) {
+  const ws = a.ws, rp = a.inv.rpg;
+  if (!rp || rp.in || !(rp.n > 0) || (ws.st !== 'ready' && ws.st !== 'long') || a.vault || a.swim) return false;
+  ws.st = 'reload'; ws.rk = 'rocket'; ws.t = ws.rd = LONG.rpg.reload * (a.inj.arm ? 1.15 : 1); ws.lt = 0; a.sprint = false;
+  if (ev) ev.push({ e: 'reload', id: a.id, k: 'rocket', dur: ws.t, long: 1 });
   return true;
 }
 

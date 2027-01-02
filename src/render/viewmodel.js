@@ -10,6 +10,7 @@ import { GEAR } from '../engine/data/equipment.js';
 import { MELEE_W, MELEE_SLOT } from '../engine/data/melee.js';
 import { curWeapon } from '../engine/actor.js';
 import { consolAt } from '../engine/weapon.js';
+import { RLOAD, rocketAt } from '../engine/rocket.js';
 import { handMag, addRound, ROUND } from './handmag.js';
 import { WV } from './build.js';
 import { ACT_POSE, FREE_HANDS } from '../engine/data/acts.js';
@@ -260,6 +261,8 @@ export class ViewModel {
     const freeOn = !!(ap && (FREE_HANDS.has(ap) || ap === 'swim'));
     this.freeK = lerp(this.freeK || 0, freeOn ? 1 : 0, 1 - Math.exp(-dt * 9));
     const cs = this._consol(ws, wi, dt);
+    // RPG を込めている（やめて戻す間も）: 手と筒の進み。込める間は、構えるボタンを入れていても、筒は同じ所へ下ろす（手が届く所）
+    const rk = P.rocket ? this._rocketView(a, ws, dt) : null, adsG = rk ? ads * (1 - rk.k) : ads;
     // 位置（カメラ空間: x右 y上 z前）と回転
     // 腰だめ: 画面の右下に収まり、銃口が画面の中央の少し下へ向く（スマホの小さい画面で大きすぎないよう、少し遠く・低く）
     // RPG-7 は右の肩に載せる（筒は照準の線の右下。腰だめでも筒の先と弾頭が画面の右に見える）
@@ -272,8 +275,8 @@ export class ViewModel {
     // スコープの中の像: 後ろのレンズ（半径 rr）が画面の縦の半分の PIP_LENS になる距離まで目を寄せる
     const tv = Math.tan((o.vmFov || 54 * Math.PI / 180) / 2);
     if (pip) adsP[2] = P.optic.rr / (PIP_LENS * tv) - P.optic.zb;
-    let px = lerp(hip[0], adsP[0], ads), py = lerp(hip[1], adsP[1], ads) - bell(a.ads) * 0.012, pz = lerp(hip[2], adsP[2], ads);
-    let yaw = lerp(pistol ? 0.03 : 0.05, 0, ads), pitch = 0, roll = 0;
+    let px = lerp(hip[0], adsP[0], adsG), py = lerp(hip[1], adsP[1], adsG) - bell(a.ads) * 0.012, pz = lerp(hip[2], adsP[2], adsG);
+    let yaw = lerp(pistol ? 0.03 : 0.05, 0, adsG), pitch = 0, roll = 0;
     // 破城槌は体の前で斜めに抱える
     if (P.heavy) { yaw = 0.5; pitch = -0.1; roll = 0.22; }
     // 歩き・呼吸
@@ -325,18 +328,20 @@ export class ViewModel {
     // RPG: 込めていない（撃った後・予備がない）間は弾頭を描かない
     let rocketHide = !!(P.rocket && a.inv.rpg && !a.inv.rpg.in);
     const longRl = ws.slot === 3 && ws.lt > 0 && ws.rd > 0;
+    if (rk) {
+      // RPG（0.1.161）: 筒を肩から下ろし、先を左手の前へ向ける。左手は腰の後ろの袋から弾頭を出し、支えたまま筒の先へ運んで、奥まで差し込み、回して止める（進みは engine/rocket.js の rocketAt）
+      const k = rk.k, q = ROCKET_REST; px += q[0] * k; py += q[1] * k; pz += q[2] * k; yaw += q[3] * k; pitch += q[4] * k; roll += q[5] * k;
+      // 奥まで入った時に、筒が少し後ろへ押される
+      const seat = rk.u >= 0 ? bell((rk.u - 0.7) / 0.12) : 0; pz -= 0.02 * seat; pitch += 0.02 * seat;
+      rocketHide = !(rk.u >= 0.85);
+    }
     if ((ws.st === 'reload' || longRl) && ws.rd > 0) {
       rel = 1 - (longRl ? ws.lt : ws.t) / ws.rd;
       const b = bell(rel);
       // 11-20: 銃を画面の中ほどへ寄せて、少し下げ・遠くする（前は右へ大きく持ち上がって画面をふさぎ、手が見えなかった）
-      roll -= 0.5 * b; pitch += 0.1 * b; px -= 0.045 * b; py -= 0.01 * b; pz += 0.03 * b;
+      if (!P.rocket) { roll -= 0.5 * b; pitch += 0.1 * b; px -= 0.045 * b; py -= 0.01 * b; pz += 0.03 * b; }
       if (P.revolver || P.breakAction) { roll -= 0.4 * b; }
-      else if (P.rocket) {
-        // RPG: 筒の先を少し上げて左へ寄せ、左手でポーチから弾頭を出して前から差し込む（0.55〜0.85）
-        roll += 0.2 * b; pitch += 0.14 * b; px -= 0.02 * b; pz += 0.06 * b;
-        if (rel < 0.55) rocketHide = true;
-        else if (rel < 0.85) pumpOff = 0.28 * (1 - sm((rel - 0.55) / 0.3));
-      } else {
+      else if (!P.rocket) {
         if (rel > 0.12 && rel < 0.35) magOff = -0.3 * sm((rel - 0.12) / 0.23);
         else if (rel >= 0.35 && rel < 0.58) magHide = true;
         else if (rel >= 0.58 && rel < 0.75) magOff = -0.22 * (1 - sm((rel - 0.58) / 0.17));
@@ -392,7 +397,7 @@ export class ViewModel {
     M[4] = gU[0]; M[5] = gU[1]; M[6] = gU[2]; M[7] = 0;
     M[8] = gF[0]; M[9] = gF[1]; M[10] = gF[2]; M[11] = 0;
     M[12] = org[0]; M[13] = org[1]; M[14] = org[2]; M[15] = 1;
-    this.gm = nade ? null : gm; this.magOff = magOff; this.magHide = magHide; this.pumpOff = pumpOff; this.pumpRot = pumpRot; this.pumpHide = rocketHide && !(rel >= 0.55);
+    this.gm = nade ? null : gm; this.magOff = magOff; this.magHide = magHide; this.pumpOff = pumpOff; this.pumpRot = pumpRot; this.pumpHide = rocketHide; this.rkOn = false; this._rkH = null;
     const toW = (p) => [org[0] - gR[0] * p[0] + gU[0] * p[1] + gF[0] * p[2], org[1] - gR[1] * p[0] + gU[1] * p[1] + gF[1] * p[2], org[2] - gR[2] * p[0] + gU[2] * p[1] + gF[2] * p[2]];
     const camP = (x, y, z) => [cx + R[0] * x + U[0] * y + F[0] * z, cy + R[1] * x + U[1] * y + F[1] * z, cz + R[2] * x + U[2] * y + F[2] * z];
     this.out.muzzle = toW([0, 0, P.muzzle]); this.out.fwd = gF; this.out.right = gR; this.out.up = gU;
@@ -564,14 +569,24 @@ export class ViewModel {
           holdL = P.tube && rel >= 0 ? 0 : 1 - rk;
         }
       }
-      if (rel >= 0 && P.rocket) {
-        // 左手: 前の握り → ポーチ（左下）→ 弾頭を持って筒の先へ → 押し込む → 前の握りへ
-        const pouch = camP(-0.14, -0.4, 0.16), tip = toW([P.rocketX || 0, -0.01, 0.6 + pumpOff]);
-        if (rel < 0.18) hL = lerpV(hL, pouch, sm(rel / 0.18));
-        else if (rel < 0.32) hL = pouch;
-        else if (rel < 0.55) hL = lerpV(pouch, tip, sm((rel - 0.32) / 0.23));
-        else if (rel < 0.85) hL = tip;
-        else hL = lerpV(tip, toW(GL), sm((rel - 0.85) / 0.15));
+      if (rk) {
+        // 左手: 前の握り → 腰の後ろの袋（画面の外）→ 弾頭の太い所を下から支えて筒の先へ → 差し込む → 回して止める → 前の握りへ。
+        //  弾頭の置き場所は手から決める（手を離れて浮くことがない）
+        const t = clamp(rk.h - 1, 0, 1), G = RLOAD.grip, X = RLOAD.x;
+        const d3 = (x, y, z) => norm3([R[0] * x + U[0] * y + F[0] * z, R[1] * x + U[1] * y + F[1] * z, R[2] * x + U[2] * y + F[2] * z]);
+        const f0 = d3(0.3, 0.72, 0.62), u0 = d3(0.1, 0.6, -0.78), rf = norm3(lerpV(f0, gF, t)), q0 = lerpV(u0, gU, t), dq = q0[0] * rf[0] + q0[1] * rf[1] + q0[2] * rf[2], ru = norm3([q0[0] - rf[0] * dq, q0[1] - rf[1] * dq, q0[2] - rf[2] * dq]);
+        const rl = [ru[1] * rf[2] - ru[2] * rf[1], ru[2] * rf[0] - ru[0] * rf[2], ru[0] * rf[1] - ru[1] * rf[0]]; // 左
+        const bag = camP(-0.2, -0.46, 0.08), tip = toW([X, 0, G + rk.off]), c = lerpV(bag, tip, t), arc = bell(t), sink = this.freeK > 0.01 ? 0.42 * sm(clamp(this.freeK / 0.85, 0, 1)) : 0; for (let i = 0; i < 3; i++) c[i] += (U[i] * 0.03 - R[i] * 0.05) * arc - U[i] * sink; // sink: 両手を使う動作（手当て・置く・泳ぐ）に入ったら、弾頭は支えている手と一緒に画面の下へ
+        // 弾頭の真ん中 c を、手のひらで下から（少し左から）支える。回す時は、手も弾頭と一緒に回る
+        const th = -0.5 + 0.7 * rk.r, cu = Math.cos(th), su = Math.sin(th), hu = [0, 1, 2].map(i => ru[i] * cu + rl[i] * su), hx = [0, 1, 2].map(i => ru[i] * su - rl[i] * cu);
+        const wristAt = (c, u, x, f) => [0, 1, 2].map(i => c[i] - u[i] * 0.066 - x[i] * 0.052 - f[i] * 0.012);
+        const w = wristAt(c, hu, hx, rf);
+        if (rk.b > 0) hL = lerpV(w, toW(GL), rk.b); else hL = rk.h < 1 ? lerpV(hL, bag, rk.h) : w;
+        if (rk.on && this.freeK < 0.85) {
+          this.rkOn = true; const M3 = this.Mr || (this.Mr = new Float32Array(16)), o = [0, 1, 2].map(i => c[i] - rf[i] * G - rl[i] * X);
+          M3.set([rl[0], rl[1], rl[2], 0, ru[0], ru[1], ru[2], 0, rf[0], rf[1], rf[2], 0, o[0], o[1], o[2], 1]);
+          this._rkH = { c, f: rf, u: hu, x: hx };
+        }
       } else if (rel >= 0 && !P.tube) {
         const well = toW(P.magWell || [0, -0.08, 0.04]);
         const pouch = camP(-0.12, -0.42, 0.18);
@@ -659,17 +674,18 @@ export class ViewModel {
         tool = { k: 'bandage', p, ax, wc, roll, n1, n2, f: F, u: U, r: R };
       }
       const kk = this.freeK * (ap === 'peek' ? 1 : reachK);
-      hL = lerpV(hL, tL, kk); hR = lerpV(hR, tR, kk);
+      hL = lerpV(hL, tL, rk && rk.on ? kk * clamp((this.freeK - 0.85) / 0.15, 0, 1) : kk); hR = lerpV(hR, tR, kk); // 弾頭を持つ左手は、弾頭が見えなくなってから動作へ
       if (this.freeK > 0.9) this.gm = null; // 銃は吊った（画面の外）
     }
     if (cs) { const H = this._csHands(cs, camP, R, U, F, amp, ph); hL = lerpV(hL, H.hL, cs.k); hR = lerpV(hR, H.hR, cs.k); holdL *= 1 - cs.k; holdR *= 1 - cs.k; }
-    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
+    const held = !!this._rkH; // 弾頭を支えている左手は、無線・扉へ伸ばさない
+    if (ap === 'radio' && !held) { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
     // 蹴る: ひざを上げ、かかとから扉へ（当たる瞬間に画面の下へブーツが入る）
     if (ap === 'kick') { const e = Math.sin(Math.PI * clamp((actT - 0.3) / 0.38, 0, 1)); tool = { k: 'boot', at: camP(0.08, -0.6 + 0.38 * e, 0.4 + 0.36 * e), f: F, u: U, r: R }; }
     // ノブへ左手を伸ばす → 扉を押す・引く
-    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
-    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
-    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
+    if (ap === 'knob' && !held) { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'push' && !held) { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'grab' && !held) { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
     // 手を離す動作では、握りに合わせる重みを各動作と一緒に戻す。
     holdR *= 1 - this.freeK;
     holdL *= 1 - this.freeK;
@@ -826,6 +842,7 @@ export class ViewModel {
       B.tube(wr, hd, 0.032, 0.03, 8, LAYER.rubber, this.glove);
       // 手: 手のひら（平たい箱）・握った指（下へ巻く）・親指（銃の横へ）。手袋の縫い目の濃い帯
       const hold = side === 1 ? holdR : holdL;
+      if (this._rkH && side === -1) { this._rocketHand(B, hd, this._rkH, gloveD); continue; }
       if (this._csB && this._csB.k > 0.5) { this._magHand(B, hd, this._csB.hand[side === 1 ? 0 : 1], side, gloveD); side = -1; continue; }
       const fore = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
       const f = hold === 1 ? gF : hold ? norm3(lerpV(fore, gF, hold)) : fore;
@@ -887,6 +904,29 @@ export class ViewModel {
     B.tube(at(0.012, -0.004, 0.036), at(0.042 + p * 0.5, -w * 0.8, 0.036), 0.0135, 0.0118, 8, LAYER.rubber, dark, { caps: true });
     B.tube(at(0.042 + p * 0.5, -w * 0.8, 0.036), at(0.088 + p, -w, 0.012), 0.0118, 0.0092, 8, LAYER.rubber, gl, { caps: true });
   }
+  // RPG を込める動きの、今の形（進みは engine/rocket.js）。u: 込めている間の進み（やめて戻す間は -1）。なければ null
+  //  途中でやめた時は、手に持った弾頭を腰の後ろの袋へ戻し、筒を構えへ戻す（0.28 秒。弾頭が宙で消えない。決まりの上では、やめた瞬間に終わっている）
+  _rocketView(a, ws, dt) {
+    const o = this._rk || (this._rk = {}), q = a.inv.rpg, lt = ws.slot === 3 && ws.lt > 0;
+    if (ws.rd > 0 && (ws.st === 'reload' || lt)) { this._rkU = o.u = 1 - (lt ? ws.lt : ws.t) / ws.rd; this._rkX = 0; return rocketAt(o.u, o); }
+    if (!(this._rkU > 0)) return null;
+    const e = (this._rkX += dt) / 0.28; if (e >= 1 || !q || q.in) { this._rkU = -1; return null; }
+    rocketAt(Math.min(this._rkU, 0.845), o); o.u = -1; o.b = 0; o.k *= 1 - sm(e);
+    if (!o.on) o.h *= 1 - sm(e); else if (e < 0.6) o.h = lerp(o.h, 1, sm(e / 0.6)); else { o.on = false; o.h = 1 - sm((e - 0.6) / 0.4); }
+    return o;
+  }
+  // ロケットの弾頭を支える左手（0.1.161）: 手のひらを太い所の下に当て、4 本の指を向こう側へ、親指を手前へ回す。
+  //  c 弾頭の真ん中（軸の上）・f 弾頭の向き・u 手のひらから弾頭へ・x 指が回る側
+  _rocketHand(B, hd, H, dark) {
+    const { c, f, u, x } = H, G = this.glove, gl = [G[0] * 0.8 + 0.022, G[1] * 0.8 + 0.023, G[2] * 0.8 + 0.026]; dark = [gl[0] * 0.62, gl[1] * 0.62, gl[2] * 0.62];
+    const at = (a, r, z) => [0, 1, 2].map(i => c[i] + (x[i] * Math.cos(a) + u[i] * Math.sin(a)) * r + f[i] * z), D = Math.PI / 180, r0 = 0.0425;
+    // 手のひら: 太い所の下（-90 度）から少し手前
+    const a0 = -100 * D, pc = at(a0, r0 + 0.014, 0), pu = [0, 1, 2].map(i => -(x[i] * Math.cos(a0) + u[i] * Math.sin(a0))), px = [0, 1, 2].map(i => x[i] * Math.sin(a0) - u[i] * Math.cos(a0));
+    B.xf = [px[0], px[1], px[2], pu[0], pu[1], pu[2], f[0], f[1], f[2], pc[0], pc[1], pc[2]]; B.bbox(-0.036, -0.013, -0.042, 0.04, 0.011, 0.042, 0.01, LAYER.rubber, gl); B.xf = null;
+    B.tube(hd, at(-135 * D, r0 + 0.02, -0.004), 0.03, 0.029, 8, LAYER.rubber, dark, { caps: true });
+    for (let i = 0; i < 4; i++) { const z = 0.03 - i * 0.0195, R = r0 + 0.0095, S = [-66, -30, 4, [26, 32, 28, 16][i]].map(d => at(d * D, R, z)); for (let k = 0; k < 3; k++) B.tube(S[k], S[k + 1], 0.0102 - k * 0.0006, 0.0098 - k * 0.0008, 7, LAYER.rubber, k ? gl : dark, { caps: true }); }
+    const T = [[-140, 0.03], [-176, 0.044], [-206, 0.052]].map(([d, z]) => at(d * D, r0 + 0.012, z)); B.tube(T[0], T[1], 0.0138, 0.0122, 8, LAYER.rubber, dark, { caps: true }); B.tube(T[1], T[2], 0.0122, 0.0098, 8, LAYER.rubber, gl, { caps: true });
+  }
   magMesh(h) { return this.magMeshes[h.key] || (this.magMeshes[h.key] = makeWorldMesh(this.gl, h.B)); }
 
   draw(f) {
@@ -916,6 +956,8 @@ export class ViewModel {
         gl.uniformMatrix4fv(P.u.uModel, false, M2);
         drawMesh(gl, this.gm.pump);
       }
+      // 左手が支えているロケット（0.1.161）
+      if (this.rkOn && this.gm.pump) { gl.uniformMatrix4fv(P.u.uModel, false, this.Mr); drawMesh(gl, this.gm.pump); }
       // バイポッドの脚（11-27 16:35）: 立てると留め金のまわりで下へ開く（0.2 秒ほど）
       if (this.gm.legs) {
         gl.uniformMatrix4fv(P.u.uModel, false, bipodMatrix(this.M, this.Mm, sm(this.bipK || 0), this.gm.g.pts.bipPivot));
@@ -956,6 +998,8 @@ export class ViewModel {
 }
 function lerpV(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function norm3(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+// RPG を込める間の筒の置き場所（同じ並び）
+const ROCKET_REST = [-0.085, -0.155, -0.12, -0.36, 0.28, -0.1];
 // 弾倉をまとめる間の銃の置き場所（腰だめからの差: 右・上・前・横の向き・縦の向き・傾き）
 const GUN_REST = [0.0, -0.03, 0.12, 1.08, -0.1, 0.4], PISTOL_REST = [0.06, -0.035, 0.1, 0.95, -0.15, 0.35];
 // 口の向き u・弾の先の向き f・口の真ん中 p から、描く行列（X=左・Y=上・Z=前）

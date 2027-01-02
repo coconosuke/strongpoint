@@ -20,7 +20,8 @@ export const SUPP = {
   half: 1.0, low: 0.75,       // 半分になる秒・しゃがむ / 伏せると早く落ち着く
   z0: 8, z1: 45,              // 爆発: 火薬 1kg に直した距離（m）。z0 までは最大、z1 で 0（間は対数）
   shade: 0.5, room: 1.25,     // 物の陰・同じ建物の中
-  sway: 0.62,                 // 照準の震えの大きさ（度。構えて立っている時の最大）
+  sway: 0.34,                 // 照準の震えの大きさ（度。構えて立っている時の最大）
+  ease: [0.22, 0.35],         // 震えが、強さに付いていく秒（大きくなる時・小さくなる時）。弾 1 発ごとに、照準が跳ばない
   spread: 0.15,               // 弾の散りが増える割合（最大）
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -65,7 +66,10 @@ export function suppBullet(S, w, b, x0, y0, z0, go, ev, n0) {
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz), v = Math.hypot(b.vx, b.vy, b.vz), p = powerOf(b.wid, b.cal, v);
   if (b.less || (L < 1e-6 && !hit && !own)) return;
   const ux = L ? dx / L : 0, uy = L ? dy / L : 0, uz = L ? dz / L : 0, far = L + p.R;
+  // 線のまわりの四角の外にいる人は、先に飛ばす（0.1.161。下の判定より広いので、結果は同じ）
+  const M = 2 * p.R + 2.3, bx0 = Math.min(x0, x1) - M, bx1 = Math.max(x0, x1) + M, bz0 = Math.min(z0, z1) - M, bz1 = Math.max(z0, z1) + M;
   for (const a of S.actors) {
+    if (!own && (a.x < bx0 || a.x > bx1 || a.z < bz0 || a.z > bz1)) continue;
     if (a.team === b.team || !a.alive) continue;
     if (own && own.includes(a.id)) { if (feels(S, a, b.team, b.owner)) suppress(S, a, SUPP.pass * p.k * p.loud * p.pellet, p.cap, b.owner); continue; }
     const ox = a.x - x0, oz = a.z - z0, oy = a.y + 1 - y0, t = ox * ux + oy * uy + oz * uz; if (t < -p.R - 1 || t > far + 1) continue;
@@ -113,9 +117,11 @@ export function suppCrew(S, v, d, by, ev) {
 // ボットの肝の太さ（0.8〜1.25。人ごと）と、押さえ込まれている度合い（制圧 ÷ 肝の太さ）
 export const nerveOf = (S, a) => 0.8 + 0.45 * hrand((S.seed | 0) + a.id * 11, 5, 351);
 export const pressOf = (S, a) => (a.supp || 0) / nerveOf(S, a);
-// 照準の震え（度）: 構えている時だけ。しゃがむ・伏せる・二脚で小さい。息を止めても半分は残る。速さは 1 秒に 1〜2 回で、指で合わせ直せる
-export function shiver(a, t, hold) {
-  const s = a.supp || 0; if (s < 0.05) return null;
+// 照準の震え（度）: 構えている時だけ。しゃがむ・伏せる・二脚で小さい。息を止めても半分は残る
+//  速さは 2 秒に 1 回ほど（0.1.161。0.1.160 は 1 秒に 1〜2 回で、強さが弾 1 発ごとに跳んでいた。1 こまの動きが、ゆっくり狙う指の動きより大きく、照準が引っ掛かって見えた）
+export function shiver(a, t, hold, dt) {
+  const ws = a.ws, to = a.supp || 0, k0 = ws.sk || 0; ws.sk = to < 0.05 && k0 < 0.02 ? 0 : k0 + (to - k0) * (1 - Math.exp(-dt / SUPP.ease[to > k0 ? 0 : 1]));
+  const s = ws.sk; if (s < 0.02) return null;
   const A = SUPP.sway * Math.pow(s, 1.3) * a.ads * (a.bip ? 0.35 : a.st > 1.5 ? 0.55 : a.st > 0.5 ? 0.75 : 1) * (1 - 0.5 * hold);
-  return [A * (0.6 * Math.sin(t * 7.1 + a.id) + 0.4 * Math.sin(t * 11.3 + 2.2)), A * (0.6 * Math.sin(t * 8.3 + 0.7) + 0.4 * Math.sin(t * 12.9 + a.id * 1.7))];
+  return [A * (0.6 * Math.sin(t * 2.7 + a.id) + 0.4 * Math.sin(t * 4.3 + 2.2)), A * (0.6 * Math.sin(t * 3.1 + 0.7) + 0.4 * Math.sin(t * 4.9 + a.id * 1.7))];
 }

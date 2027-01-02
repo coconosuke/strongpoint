@@ -1,4 +1,4 @@
-// RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。撃つと 4.2 秒で込め直す。遠いほど落ちる
+// RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。リロードのボタンで 4.2 秒かけて込める（0.1.161。前は撃つと自動）。遠いほど落ちる
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { classLoadout } from '../../src/war/classes.js';
@@ -45,7 +45,7 @@ test('撃つ: ロケットが飛び、30m 先の敵に当たると爆発して�
   ok(!S.nades.some(n => n.type === 'rpg'), 'ロケットはなくなった');
 });
 
-test('込め直し: 撃つと 4.2 秒で次の1発（その間は撃てない）。持っている分（ここでは 6 発）で尽きる', () => {
+test('込め直し: 撃っただけでは込めない。リロードを押すと 4.2 秒で次の1発（その間は撃てない）。持っている分（ここでは 6 発）で尽きる', () => {
   const G = createGame({ map: 'range', mode: 'war', wmode: 'range', seed: 3, bots: false }); step(G, {});
   const S = G.S, me = S.actors[0];
   arm(G, me);
@@ -57,12 +57,15 @@ test('込め直し: 撃つと 4.2 秒で次の1発（その間は撃てない）
   eq(shots, 1, '1発目');
   // すぐはもう撃てない
   fire(); eq(count(), 1, '込めている間は撃てない');
-  const per = Math.round(LONG.rpg.reload / S.dt);
+  const per = Math.round(LONG.rpg.reload / S.dt), load = () => step(G, { [me.id]: idle(me, { act: [{ a: 'reload' }] }) });
+  for (let i = 0; i < per + 20; i++) step(G, { [me.id]: idle(me) });
+  eq(me.inv.rpg.in, 0, '押さなければ込めない'); eq(me.ws.st, 'long', '手に持ったまま');
+  load();
   for (let i = 0; i < per - 10; i++) step(G, { [me.id]: idle(me) });
   eq(me.inv.rpg.in, 0, 'まだ込め終わっていない');
   for (let i = 0; i < 20; i++) step(G, { [me.id]: idle(me) });
   eq(me.inv.rpg.in, 1, '込め終わった'); eq(me.inv.rpg.n, 4, '予備 4');
-  for (let k = 0; k < 8; k++) { fire(); for (let i = 0; i < per + 5; i++) step(G, { [me.id]: idle(me) }); }
+  for (let k = 0; k < 8; k++) { fire(); load(); for (let i = 0; i < per + 5; i++) step(G, { [me.id]: idle(me) }); }
   eq(count(), 6, '6 発で尽きる');
   eq(me.inv.rpg.in + me.inv.rpg.n, 0, '空');
 });

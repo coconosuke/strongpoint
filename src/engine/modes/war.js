@@ -451,7 +451,7 @@ function stepFlags(S, w, dt, ev) {
   const rate = dt / m.capT;
   for (const f of m.flags) {
     let n0 = 0, n1 = 0;
-    for (const a of S.actors) { if (!a.alive || a.down || a.isDrone) continue; if (Math.hypot(a.x - f.x, a.z - f.z) > f.r || Math.abs(a.y - f.y) > 12) continue; if (a.team === 0) n0++; else if (a.team === 1) n1++; }
+    for (const a of S.actors) { const dx = a.x - f.x, dz = a.z - f.z; if (dx > f.r || dx < -f.r || dz > f.r || dz < -f.r || !a.alive || a.down || a.isDrone) continue; if (Math.hypot(dx, dz) > f.r || Math.abs(a.y - f.y) > 12) continue; if (a.team === 0) n0++; else if (a.team === 1) n1++; }
     f.n = [n0, n1];
     f.contested = n0 > 0 && n1 > 0;
     const before = f.owner;

@@ -53,8 +53,8 @@ function insideBld(q, x, y, z) {
 }
 // その場所の日の当たり方（外 1・建物の中 0.25）。人や手元の銃の明るさに使う
 export function sunVisAt(ww, x, y, z) {
-  const m = bldTops(ww);
-  for (const q of m.values()) if (insideBld(q, x, y + 1.0, z)) return 0.25;
+  const m = bldTops(ww), L = m.list || (m.list = [...m.values()].map(q => ({ q, x0: q.rect[0], z0: q.rect[1], x1: q.rect[2], z1: q.rect[3] }))); // 並べておき、四角の外の建物はすぐ飛ばす（0.1.161。写っている人の数だけ、毎こま調べる）
+  for (let i = 0; i < L.length; i++) { const b = L[i]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && insideBld(b.q, x, y + 1.0, z)) return 0.25; }
   return 1;
 }
 

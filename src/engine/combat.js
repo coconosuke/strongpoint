@@ -36,7 +36,7 @@ const _bones = new Float32Array(NBONE * 12);
 export function poseInput(a, o = {}) {
   o.x = a.x; o.y = a.y; o.z = a.z; o.yaw = a.yaw; o.pitch = a.pitch + (a.ws ? a.ws.rp * Math.PI / 180 : 0); o.h = a.h;
   o.stance = a.st; o.lean = a.lean; o.moveX = a.mvx; o.moveZ = a.mvz; o.phase = a.phase; o.stepL = a.stepL;
-  o.hold = a.veh && !holdsGun(a.seatK) ? 'none' : holdOf(a); o.ads = a.ads; o.low = Math.max(a.low, a.sprint ? 0 : 0); o.reload = a.ws && a.ws.st === 'reload' && a.ws.rd ? 1 - a.ws.t / a.ws.rd : -1;
+  o.hold = a.veh && !holdsGun(a.seatK) ? 'none' : holdOf(a); o.ads = a.ads; o.low = Math.max(a.low, a.sprint ? 0 : 0); o.reload = a.ws && a.ws.st === 'reload' && a.ws.rd ? 1 - a.ws.t / a.ws.rd : -1; o.rocket = a.ws && a.ws.slot === 3 && a.inv.long === 'rpg';
   o.fire = a.fireK || 0; o.state = poseState(a); o.stateT = a.stateT; o.fallYaw = a.fallYaw; o.seed = a.look ? a.look.seed : 0; o.throwT = a.throwT;
   o.crawlK = a.down ? (a.crawlK || 0) : 0;
   o.gp = a.gp || 0; o.gr = a.gr || 0; // 伏せた体の床の傾き（move.js の proneTilt）
@@ -88,7 +88,7 @@ const _pi = {};
 // 人の当たりのカプセル（そのステップで1回だけ計算）
 export function capsOf(S, a) {
   if (a._capT === S.t && a._caps) return a._caps;
-  const r = computePose(poseInput(a, _pi), _bones);
+  const r = computePose(a._pinT === S.t ? a._pin : poseInput(a, _pi), _bones); // このステップで目だけを先に出していたら、その時の形のまま
   a._caps = hitCapsules(_bones, POSE_LEN, r.s, a._caps || []);
   a._eye = r.eye;
   a._shieldF = r.shield || null;
@@ -101,23 +101,28 @@ export function capsOf(S, a) {
 export function wristsOf(S, a) { capsOf(S, a); return a._wr.slice(); }
 // 左右の手首（体の向きの座標）。テイクダウンの始まりで、振っていた手から組みつく手へつなぐのに使う
 export function wristsLocal(S, a) {
-  computePose(poseInput(a, _pi), _bones); a._capT = -1;
+  computePose(poseInput(a, _pi), _bones); a._capT = -1; a._pinT = -1;
   const w = (b) => toLocal(a, [_bones[b * 12], _bones[b * 12 + 1], _bones[b * 12 + 2]], [0, 0, 0]);
   return [w(7), w(10)];
 }
 // AI が見回すときの目: 体の形（computePose）は重いので、4ステップに1回（人ごとにずらして）だけ計算し、
 // 間は体が動いた分だけずらす（そのステップで計算済みならそれを使う）。撃つ弾の出どころは eyeOf（毎回正確）
 export function eyeAI(S, a) {
-  if (a._capT === S.t && a._eye) return a._eye;
+  if ((a._capT === S.t || a._pinT === S.t) && a._eye) return a._eye;
   const e = a._eyeA || (a._eyeA = [0, 0, 0, 0, 0, 0, 0]);
   const due = a._eyeAT == null || S.t - a._eyeAT >= 8 || (S.t - a._eyeAT >= 4 && ((S.t + a.id) & 3) === 0) || a.down || a.dead || a.act;
-  if (due) { const ee = eyeOf(S, a); e[0] = ee[0]; e[1] = ee[1]; e[2] = ee[2]; e[3] = a.x; e[4] = a.y; e[5] = a.z; a._eyeAT = S.t; }
+  if (due) { const ee = a.down || a.dead || a.tk ? eyeOf(S, a) : eyeOnly(S, a); e[0] = ee[0]; e[1] = ee[1]; e[2] = ee[2]; e[3] = a.x; e[4] = a.y; e[5] = a.z; a._eyeAT = S.t; }
   const o = a._eyeA2 || (a._eyeA2 = [0, 0, 0]);
   o[0] = e[0] + a.x - e[3]; o[1] = e[1] + a.y - e[4]; o[2] = e[2] + a.z - e[5];
   return o;
 }
+// 目だけ（0.1.161）: 手足の計算を省く。同じステップで後から当たりの形が要る時は、覚えておいたこの時の入力から作る（前と同じ結果になる）
+function eyeOnly(S, a) {
+  const p = a._pin || (a._pin = {}); a._eye = computePose(poseInput(a, p), null).eye; a._pinT = S.t;
+  return a._eye;
+}
 export function eyeOf(S, a) {
-  if (a._capT === S.t && a._eye) return a._eye;
+  if ((a._capT === S.t || a._pinT === S.t) && a._eye) return a._eye;
   capsOf(S, a);
   return a._eye;
 }
@@ -156,8 +161,10 @@ function stepBullet(S, w, b, dt, ev) {
   const hits = raycast(w, b.x, b.y, b.z, dx, dy, dz, segL, S.doors, _rc).slice();
   // 川の水面（大規模戦）: 水に入った所で止まる
   if (w.war && w.waterLevel) { const tw = waterRay(w, b.x, b.y, b.z, dx, dy, dz, segL); if (tw >= 0) hits.push({ t0: tw, t1: tw + 50, kind: 'water', mat: M.WATER, nx: 0, ny: 1, nz: 0 }); }
-  // 人との当たり
+  // 人との当たり。線のまわり 5.3m の四角の外にいる人は、先に飛ばす（0.1.161。下のおおまかな判定より広いので、結果は同じ）
+  const ex = dx * segL, ez = dz * segL, bx0 = b.x + Math.min(0, ex) - 5.3, bx1 = b.x + Math.max(0, ex) + 5.3, bz0 = b.z + Math.min(0, ez) - 5.3, bz1 = b.z + Math.max(0, ez) + 5.3;
   for (const a of S.actors) {
+    if (a.x < bx0 || a.x > bx1 || a.z < bz0 || a.z > bz1) continue;
     if (a.id === b.skip && b.dist < 2) continue;
     if (!a.alive && !a.dead) continue;
     // 戦車・装甲車の中の席（12-04 16:10「戦車運転席普通に銃で倒される…基本爆破物しか効かない仕様じゃないの？」）: 体は装甲の中なので弾は当たらない。

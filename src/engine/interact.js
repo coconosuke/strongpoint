@@ -1130,8 +1130,7 @@ function longInHand(S, w, a, dt, ev) {
     ws.lt -= dt;
     if (ws.lt <= 0) { ws.lt = 0; if (rp && !rp.in && rp.n > 0) { rp.n--; rp.in = 1; } ev.push({ e: 'reloaded', id: a.id }); }
   }
-  // RPG: 空で予備があれば込め始める（撃った後・持ち替えて戻った時・弾薬箱で予備が増えた時）
-  if (rp && !rp.in && rp.n > 0 && !(ws.lt > 0)) { ws.lt = LONG.rpg.reload; ws.rd = ws.lt; ev.push({ e: 'reload', id: a.id, k: 'rocket', dur: ws.lt, long: 1 }); }
+  // RPG は、リロードのボタンで込める（weapon.js の loadRocket。0.1.161）。上の ws.lt は、前の版の途中から戻した時と M320 の分
   const press = !!inp.fire && !ws.longTrig;
   ws.longTrig = !!inp.fire;
   if (!press || ws.lt > 0 || a.act || a.peek || a.sprint || a.vault) return;
@@ -1150,7 +1149,7 @@ function longInHand(S, w, a, dt, ev) {
     return;
   }
   if (rp) {
-    if (!rp.in) { ev.push({ e: 'dry', id: a.id }); ev.push({ e: 'deny', id: a.id, why: 'noammo' }); return; }
+    if (!rp.in) { ev.push({ e: 'dry', id: a.id }); if (!(rp.n > 0)) ev.push({ e: 'deny', id: a.id, why: 'noammo' }); return; } // 空: 銃と同じ、空撃ちの音だけ。予備もなければ「弾がない」
     rp.in = 0;
     launchRocket(S, a, ev, w);
     a.fireK = 1;

@@ -11,7 +11,7 @@ import { restoreWorld, packWorld, applyWorld } from './destruct.js';
 import { warPrep, packMem, unpackMem } from './ai.js';
 
 const FORM = 1; // この保存の形の番号
-const SKIP = { byId: null, _caps: null, _eye: null, _capT: -1, _inp: null, _shieldF: null, _wr: null };
+const SKIP = { byId: null, _caps: null, _eye: null, _capT: -1, _inp: null, _shieldF: null, _wr: null, _pin: null, _pinT: -1 };
 
 export function dumpWar(G) {
   const { S, w } = G;

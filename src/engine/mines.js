@@ -57,9 +57,11 @@ export function stepMines(S, ev) {
       }
       if (!hit) continue;
     }
+    const far = m.kind === 'apmine' ? P.r : P.reach; // 左右・前後にこれより離れた人は、先に飛ばす（0.1.161。結果は同じ）
     if (!hit) for (const b of S.actors) {
+      const dx = b.x - m.x, dz = b.z - m.z; if (dx >= far || dx <= -far || dz >= far || dz <= -far) continue;
       if (!b.alive || b.down || b.isDrone || b.team === m.team || b.dummy) continue;
-      const dx = b.x - m.x, dz = b.z - m.z, d = Math.hypot(dx, dz);
+      const d = Math.hypot(dx, dz);
       if (Math.abs(b.y - m.y) > 1.4) continue;
       if (m.kind === 'apmine') { if (d < P.r) { hit = true; break; } }
       else if (d < P.reach && d > 0.05 && (dx * fx + dz * fz) / d > P.cos) { hit = true; break; }
