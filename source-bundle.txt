@@ -1,8 +1,8 @@
-STRONGPOINT ソース一式（2027-01-01T17:55:44.759Z）
+STRONGPOINT ソース一式（2027-01-02T06:11:53.037Z）
 復元: node tools/unbundle.mjs source-bundle.txt <出力先>
 （tools/unbundle.mjs がない場合は、下の "@@@@ FILE " の区切りごとにファイルへ書き出す。base64 と書かれたものはデコードする）
 
-@@@@ FILE DESIGN.md text 370365
+@@@@ FILE DESIGN.md text 375651
 # STRONGPOINT 設計メモ
 
 ## 文脈が消えたら最初に読む
@@ -248,7 +248,7 @@ STRONGPOINT ソース一式（2027-01-01T17:55:44.759Z）
 
 **撃つ時の影響**
 
-- 構えた照準が震える（最大0.7度、1秒に6.5度まで）。強さの1.3乗で増え、しゃがむ・伏せる・二脚・息止めで小さい。倍率の高い照準器では、角度を少し小さくする。見ている向きは勝手に動かさない。
+- 構えた照準が震える（0.1.161から最大0.4度・2秒に1回ほど。0.1.160は最大0.7度・1秒に1〜2回で、ゆっくり狙う指の動きより大きく、引っ掛かって見えた）。震えは強さに0.2〜0.35秒かけて付いていき、弾1発ごとには跳ねない。強さの1.3乗で増え、しゃがむ・伏せる・二脚・息止めで小さい。倍率の高い照準器では、角度を少し小さくする。見ている向きは勝手に動かさない。
 - 弾の散りは、最大でも1.15倍まで。走る・撃つ・込め直す・投げるは、止めも遅くもしない。
 
 **見え方と音**（自分だけ。設定「制圧の見え方」0〜100%で変えられる。照準の震えは変わらない）
@@ -273,6 +273,39 @@ STRONGPOINT ソース一式（2027-01-01T17:55:44.759Z）
 - 人の工兵には、欄の1行（頼んだ人・乗り物・自分から見た向き・距離）、乗り物の上の「修理 45%」、ミニマップの黄色い輪。画面の外の時は、輪だけ。
 - 直った・壊れた・敵に取られた・頼んだ人が200mより離れた・60秒たった、のどれかで消える。
 - ボットは自分からは頼まない。ボットだけの試合は変わらない。
+
+### 作業23（0.1.161、COMPAT 9） RPGの手動リロード
+
+2027-01-01の引き継ぎ11と、02:29の承認（期待値の変更3）。自動で込めるのをやめ、通常の銃と同じ手動リロードにした。決まりは `src/engine/weapon.js` の `loadRocket`、動きの進みは `src/engine/rocket.js`。
+
+- **始める**: リロードのボタン（キーはR）。撃っただけ、持ち替えて戻っただけ、予備が増えただけでは込めない。空で引き金を引くと、空撃ちの音だけ。走っている時に押すと、走るのをやめて込める。
+- **時間**は4.2秒。腕のけがで遅くなる割合も、銃と同じ。予備が1発減るのは、入った時。途中でやめると減らず、次は始めから。
+- **続く**: 歩く、跳ぶ、しゃがむ、伏せる、引き金を引く、ダッシュを押し続ける（走らない）。**やめる**: ダッシュを入れ直す、持ち替える、近接。ここまでは銃と同じ。
+- **銃と違うのは、時間（4.2秒）と、込めながらの歩く速さ（7割。3.30→2.31m/s。しゃがみ・這うも7割）だけ。** ほかはすべて銃と同じ: 構えられる（撃てない）、乗り越える・泳ぐ・倒れる・席に座るの間も続く、手当てや起こす途中でも始められる。
+- **動き**: 筒を肩から下ろし、先を左手の前へ向ける（構えたままでも、筒は同じ所まで下がる）。左手は腰の後ろの袋から弾頭を出し、太い所を下から支えたまま筒の先へ運び、尾から奥まで差し込み、少し回して止め、前の握りへ戻る。**弾頭の置き場所は、いつも左手から決める**ので、手を離れて浮くことがない。途中でやめると、弾頭は手に持ったまま袋へ戻る。両手の動作（起こす・引きずる・泳ぐ）に入ると、弾頭と左手はいっしょに画面の下へ下がる。一人称・ほかの人から見た姿・音が、同じ進みを見る。
+- **ボット**も、同じボタン・同じ時間・同じ遅さ・同じ中断の決まり。撃つ間隔を空けるボットだけの待ちはない。込め始める判断は、敵が見えていない間（4秒）に持ち替えて込め、銃へ戻す。離れた乗り物（40mより先）が相手で、押さえ込まれていなければ、撃った後にその場で込めて、また撃つ。人が相手の時は、空の筒を敵の前で込め始めない。
+
+**★28** ほかの人から見たRPGの構えを直した。前は小銃と同じ場所に手があり、筒が肩の中を通っていた。今は筒を肩の上に載せ、両手は筒の2つの握りを持つ。
+
+### 作業24（0.1.161） 選ぶ円の見た目
+
+2027-01-02 03:40と03:57の指示。投げ物・道具・要請・定型文など、ボタンをずらして選ぶ円のすべてに同じ見た目を使う（`src/ui/style.css` の `.hud-radial`）。
+
+- **選んでいない札**は、武器の枠と同じ面（`rgba(14,17,15,.55)`）・1pxの白い線（.55）・角丸6px・白い字と絵。
+- **選んでいる札**は、同じ面へ、持っている武器の枠と同じカーキを25%重ね、線を明るいカーキにする。光る影は付けない。札も絵も大きくしない。
+- **使えない物**（数が0など）は、線を点線に、絵を灰色に、理由の小さい字を注意の色にする。暗くはしない。
+- **まん中には何も書かない**（「要請」「投げ物」などの見出しはなくした）。まん中へ戻すと取り消し、の判定は前のまま。
+- 名前と絵は、どの札にも出す。投げ物と道具は、指に隠れない所に、選んでいる物の大きい札も出す。
+- 円の後ろの画面は暗くしない。札の下に重なったボタンの絵だけは、開いている間、薄くする（札が透けるので、字と絵が混ざるため）。
+
+### 作業25（0.1.161） 性能と入力
+
+2027-01-02 03:52の指示。人数・AI・物理・破壊・描画は減らさない。エイムは指の動きに比例させ、速さで補正しない。
+
+- **照準**: 制圧の震えを、小さく・ゆっくり・なめらかにした（作業22の「撃つ時の影響」）。近くの爆発の画面の揺れは、構えている間は付けない（弾の向きは変わらないのに、画面だけが跳ねる）。
+- **塗り**: 制圧のふちのぼけは、縦横4分の1に縮めた絵を先に作って重ねる（`renderer.js` の `softT`）。見え方は前と同じ。
+- **計算**: 重なりの押し戻し・地雷・弾・拠点・付属品・茂み・視線の起点を、**結果を1つも変えずに**速くした。
+- **構えのボタン**: 構えている時に、ボタンから外へ出た指がまだ触れている間は、構えをやめない（狙う指がボタンの上を通っただけで、構えが解けていた）。すぐ離せば、短く押したのと同じ。
 
 ## 第5段階 地上車両の再出撃を再検証
 
@@ -1429,7 +1462,7 @@ export class Diagnostics {
   }
 }
 
-@@@@ FILE src/app/game.js text 311604
+@@@@ FILE src/app/game.js text 313135
 // 1回の試合: エンジンを進め、入力を命令にし、出来事を音・効果・HUDへ。カメラ（一人称）と描画。
 import { createGame, step, load } from '../engine/engine.js';
 import { eyeOf, capsOf, meleeTakeable } from '../engine/combat.js';
@@ -1439,6 +1472,7 @@ import { WAR_DOWN_T } from '../engine/status.js';
 import { DBNO, WAR_DOWN, downSec } from '../engine/data/down.js';
 import { kitNear, supplyNear } from '../engine/usebox.js';
 import { spreadDeg, magNear, depNear, attMods } from '../engine/weapon.js';
+import { RLOAD } from '../engine/rocket.js';
 import { warGun } from '../war/guns.js';
 import { vaultPlan, PRONE_TURN, sprintFree, canRise } from '../engine/move.js';
 import { depSpot, DEP_WHY } from '../engine/deploy.js';
@@ -1939,7 +1973,7 @@ export class Match {
           const mode = st.adsMode || 'tap';
           if (e.mouse) { this.adsOn = k === 'down'; break; }
           // 短く押した（押してすぐ、ボタンの外へ払って離したのも含む。0.1.158: 前は外へ出ると、構えをやめる操作が消えた）
-          const quick = k === 'tap' || (k === 'up' && e.slid && e.dur < 360);
+          const quick = k === 'tap' || (k === 'up' && e.dur < 360); if (k === 'down') this._adsOut = null;
           // 乗り物の銃・砲の席には息止めがない: 押した瞬間に切り替える（0.1.158。前は 0.36 秒より長く押すと、息止めの分だけになって何も起きなかった）
           const seat = this.S.war && p && p.veh ? seatView(this.S, p) : null, breath = !(seat === 'gun' || seat === 'tgun' || seat === 'cmdr');
           // ADS 長押しで息止め（11-26 の要望・大規模戦）: 押したままにすると息を止め、離すと戻る。構えは切替のまま残す。
@@ -1950,7 +1984,8 @@ export class Match {
             if (k === 'long') { this._adsBr = tgl ? !this._adsBr : true; this._adsBrT = this.time; break; }
             if (k !== 'down' && !tgl) this._adsBr = false;
             if (k === 'longup' && tgl) break;
-            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (quick && !this._adsPress) this.adsOn = false; break; }
+            //  ボタンの外へ出た指がまだ触れている間は決めず、離れた時（offup。input.js）に長さで決める（_adsOut）: 狙おうとした指がボタンに触れて、そのまま動いただけの時に、構えが解けていた（0.1.161）
+            if (mode === 'tap') { if (k === 'down') { this._adsPress = !this.adsOn; this.adsOn = true; } else if (quick && !this._adsPress) { if (e.slid) { this._adsOut = true; this._hit = true; } else this.adsOn = false; } else if (k === 'offup') { if (this._adsOut && e.dur < 360) this.adsOn = false; this._adsOut = null; } break; }
             if (mode === 'hold') { this.adsOn = k === 'down'; break; }
           }
           if (mode === 'hold') { if (k === 'down') this.adsOn = true; else if (k !== 'long') this.adsOn = false; }
@@ -2955,7 +2990,8 @@ export class Match {
         // 隠れている物の向こう側へ当たった（0.1.160）: 鈍い音。見えている側の着弾は、いつもの音と土煙
         case 'nearHit': if (e.id === me) { this._heatUp(0.08); if (!e.see && this.time - (this._covAt || 0) > 0.06) { this._covAt = this.time; au.sfx('coverHit', [e.x, e.y, e.z], { vol: 0.35 + 0.5 * e.k, rate: 0.9 + Math.random() * 0.2 }); } } break;
         // 近くの爆発（0.1.160）: 強さの分だけ揺れ、とても近ければ、少しの間だけ耳が遠くなる（2 秒まで）
-        case 'press': if (e.id === me) { this._heatUp(0.3 * e.k); if (e.k > 0.3) this.shake = Math.max(this.shake, 0.3 * e.k); if (e.k > 0.6 && (this.app.settings.suppFx ?? 1) > 0 && !(au.deafT > 0)) au.deafen(0.5 + 3.75 * (e.k - 0.6)); } break;
+        case 'press': if (e.id === me) { this._heatUp(0.3 * e.k); if (e.k > 0.3) this.shake = Math.max(this.shake, 0.3 * e.k * (1 - (p.ads || 0))); // 構えている間は、爆風で画面を揺らさない（弾の向きは変わらないのに、照準だけが跳ねる。0.1.161）
+          if (e.k > 0.6 && (this.app.settings.suppFx ?? 1) > 0 && !(au.deafT > 0)) au.deafen(0.5 + 3.75 * (e.k - 0.6)); } break;
         case 'shock': if (e.id === me) { this.shake = Math.max(this.shake, 0.35 + 0.5 * e.k); this.blurK = Math.max(this.blurK, 0.5 * e.k); this.suppK = Math.max(this.suppK || 0, e.k); if (au.deafen) au.deafen(1 + 2.5 * e.k); } break;
         case 'flashed': if (e.id === me) { this.flashW = Math.max(this.flashW, Math.min(1, 0.4 + e.k * 1.2)); au.deafen(2 + 4 * e.k); } break;
         case 'stung': if (e.id === me) { this.shake = 1; this.blurK = Math.max(this.blurK, 0.8); } break;
@@ -2967,6 +3003,12 @@ export class Match {
           if (a && a.kind === 'swat' && !S.pvp && e.id !== me && Math.random() < 0.5) this._say(a, 'swat_reload');
           const mine = e.id === me; if (!mine && !(a && this._nearCam(a, 20))) break;
           const pos = mine ? null : [a.x, a.y + 1.2, a.z], vk = mine ? 1 : 0.65;
+          // RPG（0.1.161）: 袋から出す → 筒の先へ当てる → 奥まで滑り込む → 止まる → 回して掛かる → 構え直す（動きの進みは engine/rocket.js）
+          if (e.k === 'rocket' && e.dur > 0.5) {
+            const hs = [], R = RLOAD; for (const [nm, f, v, rate] of [['rlPouch', 0.05, 0.4, 0.9], ['rlPouch', R.grab, 0.6, 0.75], ['rlOut', R.mouth, 0.5, 0.7], ['rlPouch', R.mouth + 0.05, 0.45, 0.6], ['rlIn', R.seat - 0.02, 1, 0.72], ['click', R.turn - 0.01, 0.55, 0.8], ['rlReady', 0.97, 0.65, 0.85]]) { const h = au.sfx(nm, pos, { vol: v * vk, rate, delay: e.dur * f, verb: mine ? 0.15 : 0.35 }); if (h) hs.push(h); }
+            if (a) { if (a._rlSnd) for (const h of a._rlSnd) try { h.stop(0.02); } catch (er) { /* 済み */ } a._rlSnd = hs; a._rlSeq = true; }
+            break;
+          }
           if (!seqOK) { au.sfx(e.k === 'shell' ? 'shellStart' : 'magOut', pos, { vol: 0.7 * vk }); break; }
           // 手の動き（抜く 12〜35%・新しい弾倉 35〜58%・差す 58〜75%）に合わせる。12-10 19:06「リロード音が曖昧で音によるリロード完了の
           //  判別がつかない」: 差し込みの「カチャッ」を差しきる時（73%）へ移し、空からはボルトを戻す音（88%）、最後に構え直す音（97%）で終わりが分かる
@@ -5677,7 +5719,7 @@ export function netMixin(Match) {
 function r2(v) { return Math.round((v || 0) * 100) / 100; }
 function r4(v) { return Math.round((v || 0) * 10000) / 10000; }
 
-@@@@ FILE src/app/press.js text 12428
+@@@@ FILE src/app/press.js text 12770
 // 押した 1 回を、かならず「した・少しの間だけ覚えた・今はできない合図」のどれかにする（0.1.158。ボタンの無反応）
 //  前は、手がふさがっている間（持ち替え・リロード・包帯・近接・次の弾を送る間など）に押した操作を、動きの計算（engine）が受け取らず、
 //  何も起きず、合図もなかった。ここで、1 ステップごとに受け取られたかを出来事（ev）で確かめる。
@@ -5725,6 +5767,8 @@ export function already(p, act) {
     return (act.slot === ws.slot && ws.st !== 'holster') || (act.slot >= 0 && act.slot < 2 && !p.inv.w[act.slot]) ? 'idle' : null;
   }
   if (act.a !== 'reload' && act.a !== 'mode') return null;
+  // RPG（0.1.161）: 込めている途中（2 回押しても同じ）・込めてある・予備がない時は、することがない
+  if (act.a === 'reload' && p.inv.long === 'rpg' && (ws.st === 'holster' ? ws.next : ws.slot) === 3) return ws.st === 'reload' ? 'doing' : p.inv.rpg && !p.inv.rpg.in && p.inv.rpg.n > 0 ? null : 'idle';
   if (act.a === 'reload' && (ws.st === 'reload' || ws.st === 'shell')) return act.fast ? null : 'doing';
   const wi = gunOf(p); if (!wi) return act.a === 'reload' || ws.slot !== 3 ? 'idle' : null;
   const W = curWeapon(p) === wi ? curW(p) : null; if (!W) return null; // しまっている途中: 出してから分かる
@@ -7536,7 +7580,7 @@ export function gunKeys(snd) {
 }
 export { GUNS };
 
-@@@@ FILE src/engine/actor.js text 7966
+@@@@ FILE src/engine/actor.js text 7996
 // 人（隊員・容疑者・市民・ボット・プレイヤー）。状態は関数を含まないデータだけ。
 import { MELEE_W, MELEE_SLOT } from './data/melee.js';
 import { WEAPONS, warW, attachOptions, capOf, ATTACH, BOOST_OK, cantOK, attAlias } from './data/weapons.js';
@@ -7603,7 +7647,7 @@ export function createActor(S, o) {
     hp: o.hp ?? 100, maxHp: o.hp ?? 100, alive: true, dead: false, down: false, downT: 0, cuffed: false, comply: 0, // comply: 0 自由, 1 手を上げた, 2 ひざまずいた
     stun: 0, flash: 0, gas: 0, tased: 0, deaf: 0, supp: 0, bleed: 0, inj: { arm: 0, leg: 0, head: 0 }, flinch: 0,
     armor: makeArmor(o.lo || {}), inv: makeInventory(o.lo || {}),
-    ws: { slot: 0, next: -1, st: 'draw', t: 0.4, cd: 0, trigWas: false, rp: 0, ry: 0, bloom: 0, shots: 0, lastShot: -99, rk: null, rd: 0, gear: -1, pumpNeed: false, barrel: 0 },
+    ws: { slot: 0, next: -1, st: 'draw', t: 0.4, cd: 0, trigWas: false, rp: 0, ry: 0, bloom: 0, shots: 0, lastShot: -99, rk: null, rd: 0, gear: -1, pumpNeed: false, barrel: 0, sk: 0 },
     ads: 0, adsOn: false, low: 0, lowOn: false, light: false, nvg: false,
     act: null, // 時間のかかる動作 { k, t, dur, tgt }
     stateT: 0, fallYaw: 0, throwT: 0, fireK: 0,
@@ -7613,7 +7657,7 @@ export function createActor(S, o) {
     // 乗り物（12-04）: 初めから同じ形にしておく（途中で足すと人の物の形がばらばらになり、エンジン全体が遅くなった）
     veh: null, seatK: 0, mountW: null, onVeh: null, onL: null, onYaw: 0, rideTurn: 0, vSteer: 0, vThr: 0, vHide: false, burnDmg: 0, lastMel: null, runT: null, jumped: false, airTop: null, airT: 0, air: false, jumpCd: 0, jumpBuf: -1,
     // あとから付く物（入力・息・走り・二脚・光・目と当たりの形の覚え・弾のかすめ・這う・出血）も初めから
-    _inp: null, fat: 0, trigT: 9, _sprYaw: null, sprT: 0, bip: false, laser: null, _eyeA: null, _caps: null, _eye: null, _shieldF: null, _wr: null, _capT: -1, _eyeAT: -1, _eyeA2: null,
+    _inp: null, fat: 0, trigT: 9, _sprYaw: null, sprT: 0, bip: false, laser: null, _eyeA: null, _caps: null, _eye: null, _shieldF: null, _wr: null, _capT: -1, _pin: null, _pinT: -1, _eyeAT: -1, _eyeA2: null,
     _whiz: 0, whizBy: null, whizT: null, crawlK: 0, bleedOut: 0,
   };
   if (!a.inv.w[0] && a.inv.w[1]) a.ws.slot = 1;
@@ -10218,7 +10262,7 @@ export function applyBarsNet(S, w, BR) {
   return changed;
 }
 
-@@@@ FILE src/engine/combat.js text 58505
+@@@@ FILE src/engine/combat.js text 59522
 // 弾と当たり: 弾丸は速さと重力を持ち、1ステップごとの線分で当たりを調べる。材質を貫通して弱まる（RoNの式）。
 // ダメージは PvE（RoN換算・防具・負傷・出血）と PvP（R6寄り・頭は即死・手足75%・ダウン）の2系統。
 import { WAR_DOWN, DBNO } from './data/down.js';
@@ -10257,7 +10301,7 @@ const _bones = new Float32Array(NBONE * 12);
 export function poseInput(a, o = {}) {
   o.x = a.x; o.y = a.y; o.z = a.z; o.yaw = a.yaw; o.pitch = a.pitch + (a.ws ? a.ws.rp * Math.PI / 180 : 0); o.h = a.h;
   o.stance = a.st; o.lean = a.lean; o.moveX = a.mvx; o.moveZ = a.mvz; o.phase = a.phase; o.stepL = a.stepL;
-  o.hold = a.veh && !holdsGun(a.seatK) ? 'none' : holdOf(a); o.ads = a.ads; o.low = Math.max(a.low, a.sprint ? 0 : 0); o.reload = a.ws && a.ws.st === 'reload' && a.ws.rd ? 1 - a.ws.t / a.ws.rd : -1;
+  o.hold = a.veh && !holdsGun(a.seatK) ? 'none' : holdOf(a); o.ads = a.ads; o.low = Math.max(a.low, a.sprint ? 0 : 0); o.reload = a.ws && a.ws.st === 'reload' && a.ws.rd ? 1 - a.ws.t / a.ws.rd : -1; o.rocket = a.ws && a.ws.slot === 3 && a.inv.long === 'rpg';
   o.fire = a.fireK || 0; o.state = poseState(a); o.stateT = a.stateT; o.fallYaw = a.fallYaw; o.seed = a.look ? a.look.seed : 0; o.throwT = a.throwT;
   o.crawlK = a.down ? (a.crawlK || 0) : 0;
   o.gp = a.gp || 0; o.gr = a.gr || 0; // 伏せた体の床の傾き（move.js の proneTilt）
@@ -10309,7 +10353,7 @@ const _pi = {};
 // 人の当たりのカプセル（そのステップで1回だけ計算）
 export function capsOf(S, a) {
   if (a._capT === S.t && a._caps) return a._caps;
-  const r = computePose(poseInput(a, _pi), _bones);
+  const r = computePose(a._pinT === S.t ? a._pin : poseInput(a, _pi), _bones); // このステップで目だけを先に出していたら、その時の形のまま
   a._caps = hitCapsules(_bones, POSE_LEN, r.s, a._caps || []);
   a._eye = r.eye;
   a._shieldF = r.shield || null;
@@ -10322,23 +10366,28 @@ export function capsOf(S, a) {
 export function wristsOf(S, a) { capsOf(S, a); return a._wr.slice(); }
 // 左右の手首（体の向きの座標）。テイクダウンの始まりで、振っていた手から組みつく手へつなぐのに使う
 export function wristsLocal(S, a) {
-  computePose(poseInput(a, _pi), _bones); a._capT = -1;
+  computePose(poseInput(a, _pi), _bones); a._capT = -1; a._pinT = -1;
   const w = (b) => toLocal(a, [_bones[b * 12], _bones[b * 12 + 1], _bones[b * 12 + 2]], [0, 0, 0]);
   return [w(7), w(10)];
 }
 // AI が見回すときの目: 体の形（computePose）は重いので、4ステップに1回（人ごとにずらして）だけ計算し、
 // 間は体が動いた分だけずらす（そのステップで計算済みならそれを使う）。撃つ弾の出どころは eyeOf（毎回正確）
 export function eyeAI(S, a) {
-  if (a._capT === S.t && a._eye) return a._eye;
+  if ((a._capT === S.t || a._pinT === S.t) && a._eye) return a._eye;
   const e = a._eyeA || (a._eyeA = [0, 0, 0, 0, 0, 0, 0]);
   const due = a._eyeAT == null || S.t - a._eyeAT >= 8 || (S.t - a._eyeAT >= 4 && ((S.t + a.id) & 3) === 0) || a.down || a.dead || a.act;
-  if (due) { const ee = eyeOf(S, a); e[0] = ee[0]; e[1] = ee[1]; e[2] = ee[2]; e[3] = a.x; e[4] = a.y; e[5] = a.z; a._eyeAT = S.t; }
+  if (due) { const ee = a.down || a.dead || a.tk ? eyeOf(S, a) : eyeOnly(S, a); e[0] = ee[0]; e[1] = ee[1]; e[2] = ee[2]; e[3] = a.x; e[4] = a.y; e[5] = a.z; a._eyeAT = S.t; }
   const o = a._eyeA2 || (a._eyeA2 = [0, 0, 0]);
   o[0] = e[0] + a.x - e[3]; o[1] = e[1] + a.y - e[4]; o[2] = e[2] + a.z - e[5];
   return o;
 }
+// 目だけ（0.1.161）: 手足の計算を省く。同じステップで後から当たりの形が要る時は、覚えておいたこの時の入力から作る（前と同じ結果になる）
+function eyeOnly(S, a) {
+  const p = a._pin || (a._pin = {}); a._eye = computePose(poseInput(a, p), null).eye; a._pinT = S.t;
+  return a._eye;
+}
 export function eyeOf(S, a) {
-  if (a._capT === S.t && a._eye) return a._eye;
+  if ((a._capT === S.t || a._pinT === S.t) && a._eye) return a._eye;
   capsOf(S, a);
   return a._eye;
 }
@@ -10377,8 +10426,10 @@ function stepBullet(S, w, b, dt, ev) {
   const hits = raycast(w, b.x, b.y, b.z, dx, dy, dz, segL, S.doors, _rc).slice();
   // 川の水面（大規模戦）: 水に入った所で止まる
   if (w.war && w.waterLevel) { const tw = waterRay(w, b.x, b.y, b.z, dx, dy, dz, segL); if (tw >= 0) hits.push({ t0: tw, t1: tw + 50, kind: 'water', mat: M.WATER, nx: 0, ny: 1, nz: 0 }); }
-  // 人との当たり
+  // 人との当たり。線のまわり 5.3m の四角の外にいる人は、先に飛ばす（0.1.161。下のおおまかな判定より広いので、結果は同じ）
+  const ex = dx * segL, ez = dz * segL, bx0 = b.x + Math.min(0, ex) - 5.3, bx1 = b.x + Math.max(0, ex) + 5.3, bz0 = b.z + Math.min(0, ez) - 5.3, bz1 = b.z + Math.max(0, ez) + 5.3;
   for (const a of S.actors) {
+    if (a.x < bx0 || a.x > bx1 || a.z < bz0 || a.z > bz1) continue;
     if (a.id === b.skip && b.dist < 2) continue;
     if (!a.alive && !a.dead) continue;
     // 戦車・装甲車の中の席（12-04 16:10「戦車運転席普通に銃で倒される…基本爆破物しか効かない仕様じゃないの？」）: 体は装甲の中なので弾は当たらない。
@@ -11455,7 +11506,7 @@ export const PROPS = {
 
 @@@@ FILE src/engine/data/version.js text 212
 // 版番号: 互換（セーブ・オンラインの相性。上げたら古いセーブは捨てる）と表示用
-export const VERSION = '0.1.160';
+export const VERSION = '0.1.161';
 export const COMPAT = 9;
 export const TITLE = 'STRONGPOINT';
 
@@ -12495,7 +12546,7 @@ export function stepDrag(S, w, ev) {
   }
 }
 
-@@@@ FILE src/engine/engine.js text 13133
+@@@@ FILE src/engine/engine.js text 13166
 // エンジン: 状態（関数を含まないデータ）と1ステップの進め方。命令（入力）→ 出来事（イベント）。
 // 固定ステップ 1/60 秒（シミュレーションでは 1/30 も可）。乱数はシード付き。dump/load で丸ごと保存・復元。
 import { compileMap, CS, LH } from './world.js';
@@ -12701,7 +12752,7 @@ export function dump(G) {
   if (S.war) return dumpWar(G);
   const blocks = [];
   for (const k of Object.keys(S.bdiff)) { const b = +k * 4; blocks.push([+k, w.blocks[b], w.blocks[b + 1], w.blocks[b + 2], w.blocks[b + 3], w.bhp[b], w.bhp[b + 1], w.bhp[b + 2], w.bhp[b + 3]]); }
-  const o = JSON.parse(JSON.stringify(S, (k, v) => (k === 'byId' || k === '_caps' || k === '_eye' || k === '_capT' || k === '_inp' || k === '_whiz' || k === '_shieldF' || k === '_wr' ? undefined : v)));
+  const o = JSON.parse(JSON.stringify(S, (k, v) => (k === 'byId' || k === '_caps' || k === '_eye' || k === '_capT' || k === '_inp' || k === '_whiz' || k === '_shieldF' || k === '_wr' || k === '_pin' || k === '_pinT' ? undefined : v)));
   o.blocksDiff = blocks;
   return o;
 }
@@ -12719,7 +12770,7 @@ export function load(o) {
 }
 export { CS, LH };
 
-@@@@ FILE src/engine/interact.js text 75622
+@@@@ FILE src/engine/interact.js text 75595
 // 調べる・使う: 見ている物（扉・人・落ちている物・爆弾・壁）と、そのときできる操作。時間のかかる動作の進み。
 import { placeAmmo, boxSpot } from './ammobox.js';
 import { placeMine, MINE_D } from './mines.js';
@@ -13852,8 +13903,7 @@ function longInHand(S, w, a, dt, ev) {
     ws.lt -= dt;
     if (ws.lt <= 0) { ws.lt = 0; if (rp && !rp.in && rp.n > 0) { rp.n--; rp.in = 1; } ev.push({ e: 'reloaded', id: a.id }); }
   }
-  // RPG: 空で予備があれば込め始める（撃った後・持ち替えて戻った時・弾薬箱で予備が増えた時）
-  if (rp && !rp.in && rp.n > 0 && !(ws.lt > 0)) { ws.lt = LONG.rpg.reload; ws.rd = ws.lt; ev.push({ e: 'reload', id: a.id, k: 'rocket', dur: ws.lt, long: 1 }); }
+  // RPG は、リロードのボタンで込める（weapon.js の loadRocket。0.1.161）。上の ws.lt は、前の版の途中から戻した時と M320 の分
   const press = !!inp.fire && !ws.longTrig;
   ws.longTrig = !!inp.fire;
   if (!press || ws.lt > 0 || a.act || a.peek || a.sprint || a.vault) return;
@@ -13872,7 +13922,7 @@ function longInHand(S, w, a, dt, ev) {
     return;
   }
   if (rp) {
-    if (!rp.in) { ev.push({ e: 'dry', id: a.id }); ev.push({ e: 'deny', id: a.id, why: 'noammo' }); return; }
+    if (!rp.in) { ev.push({ e: 'dry', id: a.id }); if (!(rp.n > 0)) ev.push({ e: 'deny', id: a.id, why: 'noammo' }); return; } // 空: 銃と同じ、空撃ちの音だけ。予備もなければ「弾がない」
     rp.in = 0;
     launchRocket(S, a, ev, w);
     a.fireK = 1;
@@ -16069,7 +16119,7 @@ export default {
   modes: ['train'],
 };
 
-@@@@ FILE src/engine/mines.js text 6182
+@@@@ FILE src/engine/mines.js text 6411
 // 対人地雷とクレイモア（大規模戦の副の道具。対人地雷 人 400・クレイモア 人 200（線に触れると）。
 // 手に持って引き金で足もとの前に置く（拾えない）。置いて 1.5 秒で使えるようになる。
 //   対人地雷: 敵が 1m 以内に入ると爆発（半径 4m・2m までは倒れる）
@@ -16129,9 +16179,11 @@ export function stepMines(S, ev) {
       }
       if (!hit) continue;
     }
+    const far = m.kind === 'apmine' ? P.r : P.reach; // 左右・前後にこれより離れた人は、先に飛ばす（0.1.161。結果は同じ）
     if (!hit) for (const b of S.actors) {
+      const dx = b.x - m.x, dz = b.z - m.z; if (dx >= far || dx <= -far || dz >= far || dz <= -far) continue;
       if (!b.alive || b.down || b.isDrone || b.team === m.team || b.dummy) continue;
-      const dx = b.x - m.x, dz = b.z - m.z, d = Math.hypot(dx, dz);
+      const d = Math.hypot(dx, dz);
       if (Math.abs(b.y - m.y) > 1.4) continue;
       if (m.kind === 'apmine') { if (d < P.r) { hit = true; break; } }
       else if (d < P.reach && d > 0.05 && (dx * fx + dz * fz) / d > P.cos) { hit = true; break; }
@@ -17077,7 +17129,7 @@ export function placeActors(S, w, def) {
   for (let i = 0; i < Math.min(2, civ.length); i++) { const [x, z] = civ[(i + S.m.resets) % civ.length]; spawnCivilian(S, w, x, z, 0, i ? 'adult' : 'staff'); }
 }
 
-@@@@ FILE src/engine/modes/war.js text 54607
+@@@@ FILE src/engine/modes/war.js text 54681
 // 大規模戦のモード。足りない人数はボット（src/war/ai.js）
 // - CONQUEST: 拠点を奪い合い、相手のチケットを 0 にする。人数で範囲が変わる（16・32・64 対）。チケットは出撃のたびに1減り、
 //   拠点を過半数持つ側が相手を（拠点の差×0.3）/秒 減らす
@@ -17531,7 +17583,7 @@ function stepFlags(S, w, dt, ev) {
   const rate = dt / m.capT;
   for (const f of m.flags) {
     let n0 = 0, n1 = 0;
-    for (const a of S.actors) { if (!a.alive || a.down || a.isDrone) continue; if (Math.hypot(a.x - f.x, a.z - f.z) > f.r || Math.abs(a.y - f.y) > 12) continue; if (a.team === 0) n0++; else if (a.team === 1) n1++; }
+    for (const a of S.actors) { const dx = a.x - f.x, dz = a.z - f.z; if (dx > f.r || dx < -f.r || dz > f.r || dz < -f.r || !a.alive || a.down || a.isDrone) continue; if (Math.hypot(dx, dz) > f.r || Math.abs(a.y - f.y) > 12) continue; if (a.team === 0) n0++; else if (a.team === 1) n1++; }
     f.n = [n0, n1];
     f.contested = n0 > 0 && n1 > 0;
     const before = f.owner;
@@ -17809,7 +17861,7 @@ export default {
   },
 };
 
-@@@@ FILE src/engine/move.js text 52921
+@@@@ FILE src/engine/move.js text 53698
 import { MELEE_W, MELEE_SLOT } from './data/melee.js';
 import { groundAt, standAt, ceilAt, pushOut, raycast, STEP, CS, LH, BH, NB, levelOfY, cellType, C, leafEnd, inMap, isWallish } from './world.js';
 import { hurt, pvpDamage, breakGlass } from './combat.js';
@@ -17853,7 +17905,7 @@ const SWIM_IDLE = { mx: 0, mz: 0, stance: 0, sprint: false, fire: false, ads: fa
 // 撃つのをやめてから、また走れるまで（秒。続けて撃つ間に銃が下がらないように）
 export const SPRINT_HOLD = 0.4;
 export const SPEED = { walk: 2.4, crouch: 1.2, prone: 0.45, low: 1.2, ads: 0.7, sprint: 4.6, back: 0.8, side: 0.9 };
-export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9, consol: 0.8 };
+export const WAR_SPEED = { walk: 3.3, crouch: 2.0, prone: 0.8, ads: 0.52, sprint: 5.9, sprint2: 6.6, sprintUp: 3.0, back: 0.75, side: 0.9, consol: 0.8, rocket: 0.7 };
 export const RADIUS = 0.28;
 // 大規模戦の伏せの向きを変える速さの上限（rad/s）。
 export const PRONE_TURN = 2.1;
@@ -17910,6 +17962,7 @@ function warSpeed(S, a, st) {
   let v = st === 0 ? P.walk : st === 1 ? P.crouch : P.prone;
   if (W) v *= W.move * attMods(curWeapon(a)).move;
   if (a.ads > 0.3) v *= 1 - (1 - P.ads) * a.ads;
+  if (a.ws && a.ws.rk === 'rocket' && a.ws.st === 'reload') v *= P.rocket; // ロケットを込めている間: 重い弾頭を両手で支えるので、銃のリロードより歩きが遅い（走れないのは銃と同じ。0.1.161）
   if (a.ws && a.ws.st === 'consol') v *= P.consol; // 弾倉をまとめている間: 両手と目がふさがるので、歩きが 2 割遅い（リロードと同じで走れない）
   // 短機関銃・拳銃は速く、機関銃は遅い）
   if (a.sprint) v = (P.sprint + (P.sprint2 - P.sprint) * Math.min(1, (a.sprT || 0) / P.sprintUp)) * (W ? (W.runK ? W.runK * 0.975 : Math.min(1, W.move + 0.03)) : 1);
@@ -18484,25 +18537,27 @@ function land(S, w, a, h, v, ev) {
 }
 
 // 人どうしの押し合い
+// 組は「先の番号 → 後の番号」の順（結果は順で変わるので、変えない）。0.1.161: 調べる人の場所を先に並べ、左右・前後に 52cm より離れた組はすぐ飛ばす（128 人で 8 千組。結果は前と 1 つも変わらない）
+const _sA = [], _sX = new Float64Array(512), _sY = new Float64Array(512), _sZ = new Float64Array(512);
 export function separateActors(S, w) {
-  const A = S.actors;
-  for (let i = 0; i < A.length; i++) {
-    const a = A[i]; if (a.dead || a.vault || a.isDrone || a.staged || a.veh || a.tk) continue; // テイクダウンの二人は重なって組み合う（takedown.js が置く）
-    for (let j = i + 1; j < A.length; j++) {
-      const b = A[j]; if (b.dead || b.vault || b.isDrone || b.staged || b.veh || b.tk) continue;
-      if (Math.abs(a.y - b.y) > 1.4) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, R = RADIUS * 2 - 0.04;
-      if (d2 >= R * R || d2 < 1e-8) continue;
-      const d = Math.sqrt(d2), o = (R - d);
-      const ha = a.down || a.cuffed || a.comply === 2 ? 0.1 : 1, hb = b.down || b.cuffed || b.comply === 2 ? 0.1 : 1;
-      const sa = ha / (ha + hb), sb = hb / (ha + hb);
-      a.x -= dx / d * o * sa; a.z -= dz / d * o * sa; b.x += dx / d * o * sb; b.z += dz / d * o * sb;
-      for (const c of [a, b]) {
-        pushOut(w, c.x, c.z, c.y + STEP, c.y + bodyHeight(c), RADIUS, S.doors, -1, _po);
-        if (_po[2]) { c.x += _po[0]; c.z += _po[1]; }
-      }
+  const R = RADIUS * 2 - 0.04; let n = 0;
+  for (const a of S.actors) { if (a.dead || a.vault || a.isDrone || a.staged || a.veh || a.tk || n >= 512) continue; _sA[n] = a; _sX[n] = a.x; _sY[n] = a.y; _sZ[n++] = a.z; } // テイクダウンの二人は重なって組み合う（takedown.js が置く）
+  _sA.length = n;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const dx = _sX[j] - _sX[i]; if (dx >= R || dx <= -R) continue;
+    const dz = _sZ[j] - _sZ[i]; if (dz >= R || dz <= -R || Math.abs(_sY[i] - _sY[j]) > 1.4) continue;
+    const d2 = dx * dx + dz * dz; if (d2 >= R * R || d2 < 1e-8) continue;
+    const a = _sA[i], b = _sA[j], d = Math.sqrt(d2), o = (R - d);
+    const ha = a.down || a.cuffed || a.comply === 2 ? 0.1 : 1, hb = b.down || b.cuffed || b.comply === 2 ? 0.1 : 1;
+    const sa = ha / (ha + hb), sb = hb / (ha + hb);
+    a.x -= dx / d * o * sa; a.z -= dz / d * o * sa; b.x += dx / d * o * sb; b.z += dz / d * o * sb;
+    for (const c of [a, b]) {
+      pushOut(w, c.x, c.z, c.y + STEP, c.y + bodyHeight(c), RADIUS, S.doors, -1, _po);
+      if (_po[2]) { c.x += _po[0]; c.z += _po[1]; }
     }
+    _sX[i] = a.x; _sZ[i] = a.z; _sX[j] = b.x; _sZ[j] = b.z;
   }
+  _sA.length = 0;
 }
 
 // 体で扉の板を押す: 閉じた扉（掛け金がかかっている）は押せない。板は押す速さに合わせて、蝶番を中心に体から離れる向きへ回る
@@ -19063,8 +19118,9 @@ export function unpack(root) {
   return get(root);
 }
 
-@@@@ FILE src/engine/pose.js text 52361
+@@@@ FILE src/engine/pose.js text 56242
 import { tkPlan } from './tkpose.js';
+import { RLOAD, rocketAt } from './rocket.js';
 // 人の骨の位置（手続きアニメ）。当たり判定（エンジン）と描画（レンダラー）で同じものを使う。
 // 体の向き: ローカルで +Z が前、+Y が上、+X が左。世界へは yaw で回す（前 = (sin yaw, 0, cos yaw)）。
 // 関節の位置を直接決め（足と腕は2本の骨のIK）、骨の向きは「始点→終点」と前向きのヒントから作る。
@@ -19146,13 +19202,16 @@ export const HOLD = {
   less: { r: [0, -0.04, 0], l: [0.0, -0.035, 0.24], stock: -0.2 },
   none: null,
 };
+// RPG の握り（guns.js の gripR・gripL）と、弾頭を下から支える左の手首の位置
+const RPG_HOLD = { r: [-0.042, -0.095, -0.065], l: [-0.042, -0.08, 0.09] }, _rk = {};
+const rkWrist = (c, f, u, l) => add(add(add(c, mul(u, -0.06)), mul(l, 0.035)), mul(f, -0.055));
 
 /**
  * 姿勢を計算する。
  * p: { x,y,z, yaw, pitch, h(身長), stance(0立ち..1しゃがみ..2伏せ、連続), lean(-1..1), moveX, moveZ（ローカルの速さ m/s）, phase（歩きの位相）,
  *      hold: 'rifle'|'pistol'|...|'none', ads(0..1), low(0..1 ローレディ), reload(0..1 or -1), fire(0..1 撃った直後の跳ね),
  *      state: 'normal'|'hands'|'kneel'|'cuffed'|'down'|'dead'|'stun'|'cower'|'shield'|'carry', stateT（その状態の経過）, fallYaw, seed, throwT }
- * out: Float32Array(NBONE*12)。戻り値: { eye:[x,y,z], gun: {p, x,y,z}, muzzle }
+ * out: Float32Array(NBONE*12)。null なら目の位置だけを出す（倒れていない時。腕と足は目に関わらないので計算しない。0.1.161）。戻り値: { eye:[x,y,z], gun: {p, x,y,z}, muzzle }
  */
 export function computePose(p, out) {
   const s = (p.h || 1.8) / 1.8;
@@ -19278,6 +19337,11 @@ export function computePose(p, out) {
   const eye = madd(madd(Hc, headFwd, 0.085 * s), headUp, 0.025 * s);
   // 目は前の上下のまま（腰の新しい上下・左右の揺れは体の見た目と当たりだけ。一人称の画面と弾の出所は揺らさない）
   eye[0] -= sway * swayK; eye[1] -= bob - bob0;
+  if (!out && !down) { // 目だけ（下の「床の傾き」「世界へ」と同じ式）
+    const g = p.gp || 0, r = p.gr || 0, cy = Math.cos(p.yaw || 0), sy = Math.sin(p.yaw || 0); let v = eye;
+    if (g || r) { const cp = Math.cos(g), sp = Math.sin(g), cr = Math.cos(r), sr = Math.sin(r), y1 = v[1] * cp + v[2] * sp, z1 = -v[1] * sp + v[2] * cp; v = [v[0] * cr - y1 * sr, v[0] * sr + y1 * cr, z1]; }
+    return { eye: [v[0] * cy + v[2] * sy + p.x, v[1] + p.y, -v[0] * sy + v[2] * cy + p.z] };
+  }
   // 肩・腰
   const chestLeft = norm(cross(chestUp, cross(left, chestUp)));
   const chestFwd = norm(cross(chestLeft, chestUp));
@@ -19399,7 +19463,7 @@ export function computePose(p, out) {
   // ---- 腕
   const ua = D.uarm * s, fa = D.farm * s;
   let wristL, wristR, handDirL = v3(0, -1, 0), handDirR = v3(0, -1, 0), elbowHintL = v3(0.6, -1, -0.2), elbowHintR = v3(-0.6, -1, -0.2);
-  let gun = null, shield = null;
+  let gun = null, shield = null, RK = null, rocket = null;
   // 狙いの向き（ローカル）
   const aimDir = norm(v3(0, Math.sin(pitch), Math.cos(pitch)));
   if (H) {
@@ -19417,8 +19481,15 @@ export function computePose(p, out) {
     if (runAmt > 0) { gf = norm(lerp3(gf, norm(v3(0.5, -0.35, 0.7)), runAmt * 0.8)); gp = madd(gp, chestUp, -0.1 * s * runAmt); }
     // リロード: 銃を傾けて下げる
     const rl = p.reload == null ? -1 : p.reload;
+    // RPG（0.1.161）: 筒は右の肩に載せる。込める間は、肩から下ろして右の腰の横へ引き、先を左手の前へ上げて向ける（伏せている時は、床の近くで寝かせたまま）
+    if (p.rocket && !isPistol) { gp = madd(madd(gp, chestUp, 0.115 * s * (1 - ads) * (1 - prone)), chestLeft, 0.042 * s * (1 - ads)); if (rl >= 0) RK = rocketAt(rl, _rk); }
+    if (RK) { const k = RK.k; gp = lerp3(gp, add(shR, v3(lerpN(0.02, -0.06, prone) * s, lerpN(-0.4, -0.02, prone) * s, lerpN(-0.02, -0.24, prone) * s)), k); gf = norm(lerp3(gf, norm(v3(0.36, lerpN(0.62, 0.1, prone), 0.72)), k)); }
     let gUp = norm(sub(up, mul(gf, dot(up, gf))));
-    if (rl >= 0) { const k = Math.sin(Math.PI * clamp(rl, 0, 1)); gp = madd(madd(gp, chestUp, -0.06 * s * k), chestFwd, -0.03 * k); gUp = rotAxis(gUp, gf, 0.5 * k); }
+    if (RK) {
+      // 左手が筒の先へ届かない姿勢では、届くところまで筒を引く
+      const g0 = norm(cross(gUp, gf)), c = add(add(gp, mul(g0, RLOAD.x)), mul(gf, RLOAD.grip + RK.off)), w = rkWrist(c, gf, gUp, g0), d = sub(w, shL), l = len(d), m = (ua + fa) * 0.96;
+      if (RK.h > 1 && l > m) gp = madd(gp, d, -(1 - m / l) * RK.k);
+    } else if (rl >= 0) { const k = Math.sin(Math.PI * clamp(rl, 0, 1)); gp = madd(madd(gp, chestUp, -0.06 * s * k), chestFwd, -0.03 * k); gUp = rotAxis(gUp, gf, 0.5 * k); }
     // 撃った直後の跳ね
     const fk = clamp(p.fire || 0, 0, 1);
     gp = madd(gp, gf, -0.025 * fk * s);
@@ -19432,30 +19503,40 @@ export function computePose(p, out) {
     const gl = norm(cross(gUp, gf)); // 銃の左
     gun = { p: gp, f: gf, u: gUp, l: gl };
     const toW = (o) => add(add(add(gp, mul(gl, o[0] * s)), mul(gUp, o[1] * s)), mul(gf, o[2] * s));
-    wristR = toW(H.r); handDirR = norm(add(gf, mul(gUp, -0.6)));
-    if (rl >= 0 && rl < 0.75 && hold !== 'pistol') {
+    wristR = toW(p.rocket && !isPistol ? RPG_HOLD.r : H.r); handDirR = norm(add(gf, mul(gUp, -0.6)));
+    if (RK) {
+      // 左手: 前の握り → 腰の後ろの袋 → 弾頭を下から支えて筒の先へ → 差し込む → 回して止める → 前の握りへ。弾頭の置き場所は手から決める
+      const t = clamp(RK.h - 1, 0, 1), tip = add(add(gp, mul(gl, RLOAD.x)), mul(gf, RLOAD.grip + RK.off)), front = toW(RPG_HOLD.l);
+      const bag = madd(madd(madd(N, chestUp, -0.34 * s), chestLeft, 0.2 * s), chestFwd, -0.17 * s), c = madd(madd(lerp3(bag, tip, t), chestLeft, (0.13 + 0.15 * prone) * s * Math.sin(Math.PI * t)), chestFwd, 0.04 * s * Math.sin(Math.PI * t)); // 伏せている時は、肩を避けて外を回す
+      const rf = norm(lerp3(norm(madd(madd(chestUp, chestFwd, 0.35), chestLeft, 0.15)), gf, t)), ru = norm(sub(gUp, mul(rf, dot(gUp, rf)))), r0 = norm(cross(ru, rf)), w = rkWrist(c, rf, ru, r0);
+      wristL = RK.h < 1 ? lerp3(front, bag, RK.h) : lerp3(w, front, RK.b); handDirL = norm(add(add(mul(rf, 0.75), mul(ru, 0.3)), mul(r0, -0.45)));
+      if (RK.h < 1 || RK.b > 0) { const q = RK.h < 1 ? 1 - RK.h : RK.b; handDirL = norm(lerp3(handDirL, norm(add(gf, mul(gl, -0.4))), q)); }
+      if (RK.on && act !== 'drag') rocket = { d: sub(c, w), f: rf, u: ru, l: r0 };
+    } else if (rl >= 0 && rl < 0.75 && hold !== 'pistol') {
       // 左手は弾倉へ（下に下りて戻る）
       const k = Math.sin(Math.PI * clamp(rl / 0.75, 0, 1));
       wristL = lerp3(toW([0.02, -0.12, 0.1]), madd(madd(N, chestUp, -0.42 * s), chestLeft, 0.12 * s), k);
       handDirL = v3(0, -1, 0.3);
     } else if (state === 'shield') {
       wristL = madd(madd(madd(shL, chestFwd, 0.41 * s), chestUp, (-0.2 - 0.12 * clamp(p.ads || 0, 0, 1)) * s), chestLeft, -0.06 * s); handDirL = norm(v3(-0.3, 0.9, 0.2));
-    } else { wristL = toW(H.l); handDirL = norm(add(gf, mul(gl, -0.4))); }
+    } else { wristL = toW(p.rocket && !isPistol ? RPG_HOLD.l : H.l); handDirL = norm(add(gf, mul(gl, -0.4))); }
     elbowHintL = norm(v3(0.8, -1, -0.2)); elbowHintR = norm(v3(-1.0, -0.8, -0.4));
+    // 弾頭を支えている左手は、無線・扉・壁へ伸ばさない（乗り越える間も、両手で持ったまま越える。一人称と同じ）
+    const held = !!rocket;
     // 無線（TOCへ報告）: 左手を肩の無線へ
-    if (act === 'radio') {
+    if (act === 'radio' && !held) {
       const rp = madd(madd(madd(shL, chestUp, -0.04 * s), chestFwd, 0.07 * s), chestLeft, -0.05 * s);
       wristL = lerp3(wristL, rp, reachK); handDirL = norm(lerp3(handDirL, v3(-0.4, 0.8, 0.2), reachK)); elbowHintL = norm(lerp3(elbowHintL, v3(1, -0.2, 0.2), reachK));
     }
     // 扉: 左手をノブへ伸ばす（銃は右手のまま）
-    if (act === 'knob' && aP) {
+    if (act === 'knob' && aP && !held) {
       let tgt = v3(aP[0], aP[1], aP[2]);
       const off = sub(tgt, shL), dl = len(off), maxR = (ua + fa) * 0.97;
       if (dl > maxR) tgt = madd(shL, off, maxR / dl);
       wristL = lerp3(wristL, tgt, reachK); handDirL = norm(lerp3(handDirL, norm(off), reachK)); elbowHintL = norm(lerp3(elbowHintL, v3(1, -0.6, 0), reachK));
     }
     // 乗り越え: 越え始めから半ばまで、左手を物の上につく（銃は右手）
-    if (vu >= 0 && p.vaultP) {
+    if (vu >= 0 && p.vaultP && !held) {
       const k = sm((vu - 0.04) / 0.12) * (1 - sm((vu - 0.5) / 0.15));
       if (k > 0) {
         let tgt = v3(p.vaultP[0], p.vaultP[1], p.vaultP[2]);
@@ -19472,7 +19553,7 @@ export function computePose(p, out) {
       wristL = tgt; handDirL = norm(off); elbowHintL = norm(v3(1, -0.3, -0.5));
     }
     // 扉を開ける・閉める: 左手をノブへ伸ばして戻す（銃は右手）
-    if ((p.gest === 'push' || p.gest === 'grab') && p.gestP) {
+    if ((p.gest === 'push' || p.gest === 'grab') && p.gestP && !held) {
       const g = Math.sin(Math.PI * clamp(p.gestT || 0, 0, 1));
       let tgt = v3(p.gestP[0], p.gestP[1], p.gestP[2]);
       const off = sub(tgt, shL), dl = len(off), maxR = (ua + fa) * 0.95;
@@ -19742,6 +19823,8 @@ export function computePose(p, out) {
   if (down) { const o = 4 * 12; eyeW = [L[o] + L[o + 6] * 0.1, L[o + 1] + L[o + 7] * 0.1, L[o + 2] + L[o + 8] * 0.1]; }
   let gunW = null;
   if (gun && !down) gunW = { p: tw(tl(gun.p)), f: tr(tl(gun.f)), u: tr(tl(gun.u)), l: tr(tl(gun.l)) };
+  // 左手が支えているロケット（0.1.161）: 手首からの位置で決める（手がほかの所へ動いても、手から離れない）
+  if (gunW && rocket) { const c = add(wristL, rocket.d), o = add(add(c, mul(rocket.l, -RLOAD.x)), mul(rocket.f, -RLOAD.grip)); gunW.rk = { p: tw(tl(o)), f: tr(tl(rocket.f)), u: tr(tl(rocket.u)), l: tr(tl(rocket.l)) }; }
   const shieldW = shield && !down ? { p: tw(tl(shield.p)), f: tr(tl(shield.f)), u: tr(tl(shield.u)), l: tr(tl(shield.l)) } : null;
   // テイクダウンで持つ近接武器: 右手の位置と、刃（柄から先）の向き
   let melW = null;
@@ -19866,6 +19949,17 @@ export function hrand(a, b, c = 0) {
   let h = (Math.imul(a | 0, 0x9E3779B1) ^ Math.imul(b | 0, 0x85EBCA77) ^ Math.imul(c | 0, 0xC2B2AE3D) ^ Math.imul(SALT, 0x27D4EB2F)) >>> 0;
   h ^= h >>> 16; h = Math.imul(h, 0x7feb352d) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x846ca68b) >>> 0; h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
+}
+
+@@@@ FILE src/engine/rocket.js text 1151
+// RPG にロケットを込める動きの進み（0.1.161）: 一人称（viewmodel.js）・三人称（pose.js）・音（game.js）が、同じ物を見る。決まりは weapon.js の loadRocket
+//  u: 込める時間の 0〜1。k 筒を下ろして先を左手の前へ向けた割合・h 左手の行き先（0 前の握り → 1 腰の後ろの袋 → 2 筒の先）・b 左手を前の握りへ戻した割合・
+//  on 弾頭が左手にある・off 弾頭が、奥まで入った所からどれだけ前にあるか（m）・r 回して止めた割合
+export const RLOAD = { off: 0.26, grip: 0.49, x: -0.042, grab: 0.2, mouth: 0.52, seat: 0.76, turn: 0.84 }; // grip・x: 左手が支える所（弾頭の太い所の真ん中。筒の座標の前後と左右 m）
+export function rocketAt(u, o = {}) {
+  const e = (a, b) => { const t = Math.max(0, Math.min(1, (u - a) / (b - a))); return t * t * (3 - 2 * t); }, R = RLOAD;
+  o.k = e(0, 0.14) * (1 - e(0.86, 1)); o.h = e(0.02, 0.16) + e(0.26, 0.48); o.b = e(0.85, 0.97); o.on = u > R.grab && u < 0.85;
+  o.off = R.off * (1 - e(R.mouth, R.seat)); o.r = e(R.seat + 0.01, R.turn); return o;
 }
 
 @@@@ FILE src/engine/status.js text 2448
@@ -20491,7 +20585,7 @@ function stepSupply(S, a, b, x, dt, ev) {
   x.dur = x.t + supplyTime(S, a, b, x.nx);
 }
 
-@@@@ FILE src/engine/weapon.js text 38879
+@@@@ FILE src/engine/weapon.js text 40535
 // 銃の動き: 撃つ・弾倉（1本ずつ残弾）・通常/速いリロード・1発ずつ込める・ポンプ・持ち替え・反動・散らばり
 import { WEAPONS, AMMO, ATTACH, auxIndex, zoomsOf, zoomOf, swayOf, isSupp } from './data/weapons.js';
 import { LONG, HAND_LONG, GEAR } from './data/equipment.js';
@@ -20507,9 +20601,8 @@ const DEG = Math.PI / 180;
 const _amCache = new WeakMap();
 export function attMods(wi) {
   if (!wi) return { rcv: 1, rch: 1, rcfirst: 1, ads: 0, adsK: 1, drawK: 1, noise: 1, vel: 1, flash: 1, zoom: 1, scope: false, hip: 1, reload: 1, move: 1, spread: 1, dmg: 1, acc: 1, ctrl: 1 };
-  const key = wi.att.sight + wi.att.muzzle + wi.att.grip + wi.att.side + wi.att.mag + wi.att.stock + (wi.att.boost || '') + (wi.att.cant || '');
-  const c = _amCache.get(wi);
-  if (c && c.key === key) return c.m;
+  const q = wi.att, c = _amCache.get(wi); // 付け替えていなければ、前の答え（0.1.161: 毎回、名前をつなげた文字を作らない）
+  if (c && c.s === q.sight && c.z === q.muzzle && c.g === q.grip && c.d === q.side && c.n === q.mag && c.k === q.stock && c.b === (q.boost || '') && c.t === (q.cant || '')) return c.m;
   const m = { rcv: 1, rch: 1, rcfirst: 1, ads: 0, adsK: 1, drawK: 1, noise: 1, vel: 1, flash: 1, zoom: 1, scope: false, hip: 1, reload: 1, move: 1, spread: 1, dmg: 1, acc: 1, ctrl: 1 };
   const A = ATTACH, a = wi.att;
   for (const x of [A.sight[a.sight], A.muzzle[a.muzzle], A.grip[a.grip], A.side[a.side], A.mag[a.mag], A.stock[a.stock], a.boost && A.boost[a.boost], a.cant && A.cant[a.cant]]) {
@@ -20525,7 +20618,7 @@ export function attMods(wi) {
   }
   if (isSupp(a.muzzle) && WEAPONS[wi.id].integral) m.noise = 0.25;
   m.laserHip = (A.side[a.side] && A.side[a.side].laser && A.side[a.side].hip) || 1;
-  _amCache.set(wi, { key, m });
+  _amCache.set(wi, { s: q.sight, z: q.muzzle, g: q.grip, d: q.side, n: q.mag, k: q.stock, b: q.boost || '', t: q.cant || '', m });
   return m;
 }
 
@@ -20648,8 +20741,8 @@ export function stepWeapon(S, w, a, inp, dt, ev) {
     ws.sx = Ab * (0.7 * (Math.sin(t * 0.83) * 0.65 + Math.sin(t * 1.91 + 1.3) * 0.35) + 0.15 * br + 0.05 * Math.sin(t * 10.3 + a.id));
     ws.sy = Ab * (0.5 * (Math.sin(t * 1.17 + 2.1) * 0.6 + Math.sin(t * 0.57 + 0.4) * 0.4) + br + 0.05 * Math.sin(t * 12.1 + 2 * a.id));
     // 制圧されている間の震え（war/suppress.js）。高い倍率では、ふだんの揺れと同じに、角度を少し小さく
-    const q = S.war ? shiver(a, t, ws.hold || 0) : null; if (q) { const k = 1 / (1 + 0.1 * Math.max(0, zoomOf(curWeapon(a)) - 2)); ws.sx += q[0] * k; ws.sy += q[1] * k; }
-  } else { ws.sx = 0; ws.sy = 0; ws.calm = 0; }
+    const q = S.war ? shiver(a, t, ws.hold || 0, dt) : null; if (q) { const k = 1 / (1 + 0.1 * Math.max(0, zoomOf(curWeapon(a)) - 2)); ws.sx += q[0] * k; ws.sy += q[1] * k; }
+  } else { ws.sx = 0; ws.sy = 0; ws.calm = 0; if (ws.sk) ws.sk = 0; }
   // 走るのをやめた: 銃を上げるまで撃てない（重い銃ほど長い 0.1〜0.25秒）。その間に引いた引き金は覚えておき、上がったら撃つ
   if (ws.sprWas && !a.sprint) ws.so = sprintOutT(W);
   ws.sprWas = !!a.sprint;
@@ -20740,6 +20833,10 @@ function finishState(S, a, ev) {
   const st = ws.st;
   if (st === 'draw') { ws.st = 'ready'; ws.t = 0; }
   else if (st === 'holster') { ws.slot = ws.next; ws.next = -1; ws.st = 'draw'; const W2 = curW(a); ws.t = (W2 ? W2.draw * attMods(curWeapon(a)).drawK : ws.slot === 3 ? (LONG[a.inv.long] && LONG[a.inv.long].draw) || 0.6 : ws.slot === MELEE_SLOT ? (MELEE_W[a.inv.mel] || {}).draw || 0.3 : 0.3) * (S.war && a.warCls === 'assault' ? CLS.swapK : 1); if (ev) ev.push({ e: 'draw', id: a.id, slot: ws.slot }); }
+  else if (st === 'reload' && ws.rk === 'rocket') {
+    const rp = a.inv.rpg; if (rp && !rp.in && rp.n > 0) { rp.n--; rp.in = 1; }
+    ws.st = 'ready'; ws.t = 0; ws.rk = null; ev.push({ e: 'reloaded', id: a.id });
+  }
   else if (st === 'reload' && wi && W) {
     // 弾倉を替える
     if (ws.rk === 'rev') { const need = magCap(wi) - wi.mag; const take = Math.min(need, wi.res); wi.mag += take; wi.res -= take; }
@@ -20923,6 +21020,8 @@ export function swapTime(S, a, W, wi, fast) {
 }
 export function startReload(S, a, fast, ev) {
   const ws = a.ws, wi = curWeapon(a), W = curW(a);
+  // RPG（0.1.161）: 銃と同じに、リロードのボタンで込める
+  if (S.war && ws.slot === 3 && a.inv.long === 'rpg') return loadRocket(S, a, ev);
   // 押してすぐ普通のリロードが始まり、すばやくもう 1 回押すと速いリロード（弾倉を落とす）に切り替える
   if (fast && wi && W && ws.st === 'reload' && ws.rk === 'tac' && ws.rd - ws.t < 0.7 && W.rl.fast) {
     const done = ws.rd - ws.t, empty = !wi.ch && W.chamber;
@@ -20954,6 +21053,17 @@ export function startReload(S, a, fast, ev) {
   ws.t = swapTime(S, a, W, wi, fast);
   ws.rd = ws.t; ws.st = 'reload'; if (run) a.sprint = false;
   if (ev) ev.push({ e: 'reload', id: a.id, k: ws.rk, dur: ws.t, empty });
+  return true;
+}
+
+// RPG に次のロケットを込める（0.1.161。前は、撃つと自動で込め始めていた）: 決まりは銃のリロードと同じ。
+//  走っていれば走るのをやめて込める。ダッシュの入れ直し・持ち替え・近接でやめる。ほか（跳ぶ・乗り越える・構える・引き金・倒れる・乗る）では、銃と同じに続く。
+//  ロケットが減るのは、込め終わった時（途中でやめると減らず、次は始めから）。銃より重いのは、時間（LONG.rpg.reload）と、込めている間の歩き（move.js の rocket）だけ
+export function loadRocket(S, a, ev) {
+  const ws = a.ws, rp = a.inv.rpg;
+  if (!rp || rp.in || !(rp.n > 0) || (ws.st !== 'ready' && ws.st !== 'long') || a.vault || a.swim) return false;
+  ws.st = 'reload'; ws.rk = 'rocket'; ws.t = ws.rd = LONG.rpg.reload * (a.inj.arm ? 1.15 : 1); ws.lt = 0; a.sprint = false;
+  if (ev) ev.push({ e: 'reload', id: a.id, k: 'rocket', dur: ws.t, long: 1 });
   return true;
 }
 
@@ -23190,7 +23300,7 @@ function lerp(a, b, k) { return a + (b - a) * k; }
 function lerpA(a, b, k) { let d = b - a; const T = 2000 * Math.PI; d = ((d + T / 2) % T + T) % T - T / 2; return a + d * k; }
 function lerpPhase(a, b, k) { let d = b - a; if (d < -300) d += 628.3; if (d > 300) d -= 628.3; return a + d * k; }
 
-@@@@ FILE src/render/actors.js text 35813
+@@@@ FILE src/render/actors.js text 36282
 // 人・持っている銃・落ちている物を描く（renderer のフックに入れる）
 import { MELEE_SLOT } from '../engine/data/melee.js';
 import { personMeshData, lookFor, boneMatrices, SV } from './people.js';
@@ -23538,7 +23648,9 @@ export class ActorView {
       M[12] = g.p[0]; M[13] = g.p[1]; M[14] = g.p[2]; M[15] = 1;
       gl.uniformMatrix4fv(W.u.uModel, false, M);
       gl.uniform1f(W.u.uRoomOverride, Math.max(0, e.room));
-      drawMesh(gl, gm.body); if (gm.mag && e.a.ws.st !== 'reload') drawMesh(gl, gm.mag); if (gm.pump && !(e.gun.long === 'rpg' && e.a.inv.rpg && !e.a.inv.rpg.in)) drawMesh(gl, gm.pump); if (gm.flip) drawMesh(gl, gm.flip);
+      drawMesh(gl, gm.body); if (gm.mag && e.a.ws.st !== 'reload') drawMesh(gl, gm.mag); if (gm.pump && !(e.gun.long === 'rpg' && e.a.inv.rpg && !e.a.inv.rpg.in && !(e.a.ws.st === 'reload' && e.a.ws.rd > 0 && 1 - e.a.ws.t / e.a.ws.rd >= 0.85))) drawMesh(gl, gm.pump); if (gm.flip) drawMesh(gl, gm.flip);
+      // 左手が支えているロケット（込めている間。pose.js。0.1.161）
+      if (g.rk && gm.pump) { const q = g.rk; M[0] = q.l[0]; M[1] = q.l[1]; M[2] = q.l[2]; M[4] = q.u[0]; M[5] = q.u[1]; M[6] = q.u[2]; M[8] = q.f[0]; M[9] = q.f[1]; M[10] = q.f[2]; M[12] = q.p[0]; M[13] = q.p[1]; M[14] = q.p[2]; gl.uniformMatrix4fv(W.u.uModel, false, M); drawMesh(gl, gm.pump); }
       // バイポッドの脚: 立てている人は下へ開く（ほかの人から見える。少しずつ）
       if (gm.legs) { const a2 = e.a; a2._bipK = (a2._bipK || 0) + ((a2.bip ? 1 : 0) - (a2._bipK || 0)) * 0.25; gl.uniformMatrix4fv(W.u.uModel, false, bipodMatrix(M, this._Mb || (this._Mb = new Float32Array(16)), a2._bipK, gm.g.pts.bipPivot)); drawMesh(gl, gm.legs); }
       r.stats.draws++;
@@ -25384,7 +25496,7 @@ void main(){
 }`;
 export function drawFS(gl) { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
-@@@@ FILE src/render/guns.js text 91674
+@@@@ FILE src/render/guns.js text 91906
 // 銃の見た目（ローポリの実銃）。ローカル: X=左、Y=上、Z=前（銃口）。原点は引き金の上の銃身の軸。
 // 部品: 本体・弾倉（リロードで動く）・前の握り（ポンプ）。照準の高さと目の位置（ADS）、手の位置、銃口の位置も返す。
 import { MeshBuilder, hex, mulc, cross, nrm } from './build.js';
@@ -26516,7 +26628,9 @@ const LONG_MODELS = {
     post(B, 0.045, 0.215, K.blk, 0.026);
     // 弾頭
     const W = new MeshBuilder(), od = hex('#4a5136');
-    W.tube([X, 0, 0.34], [X, 0, 0.43], 0.016, 0.016, 10, LAYER.metal, hex('#2b2d2a'), { caps: true });
+    //  尾（筒の中に入る所）: 込めてある間は筒に隠れ、手に持っている間だけ見える（0.1.161）
+    W.tube([X, 0, 0.06], [X, 0, 0.3], 0.0175, 0.0175, 10, LAYER.plain, hex('#8a7a55'), { caps: true });
+    W.tube([X, 0, 0.3], [X, 0, 0.43], 0.016, 0.016, 10, LAYER.metal, hex('#2b2d2a'), { caps: true });
     W.tube([X, 0, 0.43], [X, 0, 0.455], 0.03, 0.0425, 14, LAYER.paint, od, { caps: true });
     W.tube([X, 0, 0.455], [X, 0, 0.53], 0.0425, 0.0425, 14, LAYER.paint, od, { caps: true });
     W.tube([X, 0, 0.53], [X, 0, 0.7], 0.0425, 0.011, 14, LAYER.paint, od, { caps: true });
@@ -29378,7 +29492,7 @@ function car(B, G, col, van) {
   }
 }
 
-@@@@ FILE src/render/renderer.js text 64635
+@@@@ FILE src/render/renderer.js text 65985
 // 描画の司令塔: 太陽の影 → 本描画(HDR: 空・世界・扉・人・銃・粒子・ガラス) → 一人称 → 光のにじみ → 仕上げ（トーンマップ・暗視・閃光） → FXAA
 import { createGL, tex2D, fbo, depthTex } from './gl.js';
 import { m4, m4mul, m4persp, m4lookAt, m4invert, frustumPlanes, aabbVisible } from './math.js';
@@ -29471,7 +29585,7 @@ function prog(gl, vs, fs, name, defs = '') {
   for (let k = 0; k < n; k++) { const info = gl.getActiveUniform(p, k); u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name); }
   // テクスチャの番号は固定
   gl.useProgram(p);
-  const units = { uTex: 0, uLG: 1, uWM: 2, uAO: 3, uDLR: 4, uShadow: 5, uSrc: 6, uBloom: 7, uPip: 8, uShadow2: 9 };
+  const units = { uTex: 0, uLG: 1, uWM: 2, uAO: 3, uDLR: 4, uShadow: 5, uSrc: 6, uBloom: 7, uPip: 8, uShadow2: 9, uSoft: 10 };
   for (const [k, v] of Object.entries(units)) if (u[k]) gl.uniform1i(u[k], v);
   return { p, u, name };
 }
@@ -29562,6 +29676,7 @@ export class Renderer {
       this.bloomT.push({ t, f: fbo(gl, t, null), w: bw, h: bh });
     }
     if (q.fxaa) { this.ldr = tex2D(gl, W, H, {}); this.ldrF = fbo(gl, this.ldr, null); }
+    this.softT = []; // 制圧のふちのぼけに使う、縦横 4 分の 1 のぼけた絵（はじめて押さえ込まれた時に作る。_post）
     if (q.shadow) { this.shT = depthTex(gl, q.shadow, q.shadow, true); this.shF = fbo(gl, null, this.shT); }
     // 遠くの影: 2048 の地図で、カメラのまわり ±300m。
     //  太陽は動かないので、毎こまは描かず、カメラが 100m 動いた時・壊れた時（3 秒に 1 回まで）だけ描き直す
@@ -29571,8 +29686,8 @@ export class Renderer {
     const gl = this.gl, dt = t => t && gl.deleteTexture(t), df = f => f && gl.deleteFramebuffer(f);
     dt(this.hdr); dt(this.depth); df(this.hdrF);
     if (this.msC) { gl.deleteRenderbuffer(this.msC); gl.deleteRenderbuffer(this.msD); df(this.msF); this.msC = this.msD = this.msF = null; }
-    for (const b of this.bloomT || []) { dt(b.t); df(b.f); }
-    this.bloomT = [];
+    for (const b of [...(this.bloomT || []), ...(this.softT || [])]) { dt(b.t); df(b.f); }
+    this.bloomT = []; this.softT = [];
     dt(this.ldr); df(this.ldrF); this.ldr = this.ldrF = null;
     dt(this.shT); df(this.shF); this.shT = this.shF = null;
     dt(this.shT2); df(this.shF2); this.shT2 = this.shF2 = null;
@@ -30342,6 +30457,17 @@ export class Renderer {
       gl.disable(gl.BLEND);
       bloomK = 0.09;
     }
+    // 制圧のふちのぼけ: 4 分の 1 に縮めて、少し広げる（2 回で 1 点あたり 0.5 回の読み）
+    const soft = p.press > 0 ? this.softT : null;
+    if (soft) {
+      if (!soft.length) for (let i = 0; i < 2; i++) { const w = Math.max(1, W >> 2), h = Math.max(1, H >> 2), t = tex2D(gl, w, h, { internal: gl.hdr ? gl.RGBA16F : gl.RGBA8, format: gl.RGBA, type: gl.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE }); soft.push({ t, f: fbo(gl, t, null), w, h }); }
+      const [a, b] = soft;
+      gl.activeTexture(gl.TEXTURE6); gl.viewport(0, 0, a.w, a.h);
+      gl.useProgram(P.down.p); gl.bindFramebuffer(gl.FRAMEBUFFER, a.f); gl.bindTexture(gl.TEXTURE_2D, this.hdr);
+      gl.uniform2f(P.down.u.uTexel, 1 / W, 1 / H); gl.uniform1f(P.down.u.uThresh, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.useProgram(P.up.p); gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.bindTexture(gl.TEXTURE_2D, a.t);
+      gl.uniform2f(P.up.u.uTexel, 1 / a.w, 1 / a.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     // 仕上げ
     const toLdr = this.q.fxaa && this.ldrF;
     gl.bindFramebuffer(gl.FRAMEBUFFER, toLdr ? this.ldrF : null);
@@ -30358,7 +30484,8 @@ export class Renderer {
     if (C.u.uThermal) gl.uniform1f(C.u.uThermal, p.thermal ? 1 : 0);
     gl.uniform1f(C.u.uFlashW, p.flash || 0);
     gl.uniform1f(C.u.uDamage, p.damage || 0);
-    gl.uniform1f(C.u.uSupp, p.supp || 0); gl.uniform1f(C.u.uPress, p.press || 0);
+    gl.uniform1f(C.u.uSupp, p.supp || 0); gl.uniform1f(C.u.uPress, soft ? p.press : 0);
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, soft ? soft[1].t : this.blank); gl.activeTexture(gl.TEXTURE6);
     gl.uniform1f(C.u.uGas, p.gas || 0);
     gl.uniform1f(C.u.uTime2, this.time);
     gl.uniform1f(C.u.uSat, p.sat ?? 1.08);
@@ -30433,7 +30560,7 @@ function wireMesh() {
   return B;
 }
 
-@@@@ FILE src/render/shaders.js text 50188
+@@@@ FILE src/render/shaders.js text 49963
 // シェーダー。照らし方は全部同じ関数（光の格子＋太陽の影＋動く光＋もや）で、壁・人・銃・扉が同じ明るさになる。
 export const MAX_DL = 8;
 
@@ -31047,7 +31174,7 @@ export const COMP_FS = `
 uniform sampler2D uSrc; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uVig;
 uniform float uNVG; uniform float uFlashW; uniform float uDamage; uniform float uSupp; uniform float uGas; uniform float uTime2; uniform float uSat; uniform vec4 uGrade; uniform vec3 uLift; uniform vec3 uGain; uniform float uBlur; uniform vec2 uTexel2; uniform float uPeek; uniform float uSmoke;
 uniform sampler2D uPip; uniform vec4 uPipC; uniform float uThermal; uniform vec4 uSunG; uniform vec3 uSunGC;
-uniform vec4 uUW; uniform float uPress;
+uniform vec4 uUW; uniform float uPress; uniform sampler2D uSoft;
 in vec2 vUV; layout(location=0) out vec4 oCol;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main(){
@@ -31066,12 +31193,8 @@ void main(){
   // 制圧（0.1.160）: まん中はそのまま、ふちだけをぼかして色を少し抜く（視野が狭まる）。暗くはしない。スコープの像は、この後に描くのでぼけない
   if (uPress > 0.0) {
     vec2 dq = uv - 0.5; float e = smoothstep(0.075 - 0.04 * uPress, 0.34, dot(dq, dq)) * uPress;
-    if (e > 0.02) {
-      float t = 2.0 + 7.0 * e; vec2 s = uTexel2 * t, d = s * 0.7; vec3 b = c;
-      b += texture(uSrc, uv + vec2(s.x, 0.0)).rgb + texture(uSrc, uv - vec2(s.x, 0.0)).rgb + texture(uSrc, uv + vec2(0.0, s.y)).rgb + texture(uSrc, uv - vec2(0.0, s.y)).rgb;
-      b += texture(uSrc, uv + d).rgb + texture(uSrc, uv - d).rgb + texture(uSrc, uv + vec2(d.x, -d.y)).rgb + texture(uSrc, uv + vec2(-d.x, d.y)).rgb;
-      c = mix(c, b / 9.0, min(1.0, e * 1.5)); c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.35 * e);
-    }
+    // ぼけた絵は、縦横 4 分の 1 の大きさで先に作っておく（uSoft）。ここで 8 回ずつ読むより、塗りが軽い（0.1.161）
+    c = mix(c, texture(uSoft, uv).rgb, min(1.0, e * 1.5) * 0.82); c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.35 * e);
   }
   // スコープの中の像（倍率の低いスコープ）: レンズの丸の中だけ、拡大して描いた世界。縁はレンズの筒の影で暗く
   float pipIn = 0.0;
@@ -32001,7 +32124,7 @@ export class WarVehicles {
   }
 }
 
-@@@@ FILE src/render/viewmodel.js text 81140
+@@@@ FILE src/render/viewmodel.js text 86859
 // 一人称の腕と銃: 腰だめ↔ADS（照準の線を目に合わせる）、揺れ（向きの慣性・歩き・呼吸）、撃った跳ね、リロード・ポンプ・持ち替え・ローレディ・ダッシュ・投げ物
 import { MeshBuilder, hex, mulc } from './build.js';
 import { LAYER } from './textures.js';
@@ -32014,6 +32137,7 @@ import { GEAR } from '../engine/data/equipment.js';
 import { MELEE_W, MELEE_SLOT } from '../engine/data/melee.js';
 import { curWeapon } from '../engine/actor.js';
 import { consolAt } from '../engine/weapon.js';
+import { RLOAD, rocketAt } from '../engine/rocket.js';
 import { handMag, addRound, ROUND } from './handmag.js';
 import { WV } from './build.js';
 import { ACT_POSE, FREE_HANDS } from '../engine/data/acts.js';
@@ -32264,6 +32388,8 @@ export class ViewModel {
     const freeOn = !!(ap && (FREE_HANDS.has(ap) || ap === 'swim'));
     this.freeK = lerp(this.freeK || 0, freeOn ? 1 : 0, 1 - Math.exp(-dt * 9));
     const cs = this._consol(ws, wi, dt);
+    // RPG を込めている（やめて戻す間も）: 手と筒の進み。込める間は、構えるボタンを入れていても、筒は同じ所へ下ろす（手が届く所）
+    const rk = P.rocket ? this._rocketView(a, ws, dt) : null, adsG = rk ? ads * (1 - rk.k) : ads;
     // 位置（カメラ空間: x右 y上 z前）と回転
     // 腰だめ: 画面の右下に収まり、銃口が画面の中央の少し下へ向く（スマホの小さい画面で大きすぎないよう、少し遠く・低く）
     // RPG-7 は右の肩に載せる（筒は照準の線の右下。腰だめでも筒の先と弾頭が画面の右に見える）
@@ -32276,8 +32402,8 @@ export class ViewModel {
     // スコープの中の像: 後ろのレンズ（半径 rr）が画面の縦の半分の PIP_LENS になる距離まで目を寄せる
     const tv = Math.tan((o.vmFov || 54 * Math.PI / 180) / 2);
     if (pip) adsP[2] = P.optic.rr / (PIP_LENS * tv) - P.optic.zb;
-    let px = lerp(hip[0], adsP[0], ads), py = lerp(hip[1], adsP[1], ads) - bell(a.ads) * 0.012, pz = lerp(hip[2], adsP[2], ads);
-    let yaw = lerp(pistol ? 0.03 : 0.05, 0, ads), pitch = 0, roll = 0;
+    let px = lerp(hip[0], adsP[0], adsG), py = lerp(hip[1], adsP[1], adsG) - bell(a.ads) * 0.012, pz = lerp(hip[2], adsP[2], adsG);
+    let yaw = lerp(pistol ? 0.03 : 0.05, 0, adsG), pitch = 0, roll = 0;
     // 破城槌は体の前で斜めに抱える
     if (P.heavy) { yaw = 0.5; pitch = -0.1; roll = 0.22; }
     // 歩き・呼吸
@@ -32329,18 +32455,20 @@ export class ViewModel {
     // RPG: 込めていない（撃った後・予備がない）間は弾頭を描かない
     let rocketHide = !!(P.rocket && a.inv.rpg && !a.inv.rpg.in);
     const longRl = ws.slot === 3 && ws.lt > 0 && ws.rd > 0;
+    if (rk) {
+      // RPG（0.1.161）: 筒を肩から下ろし、先を左手の前へ向ける。左手は腰の後ろの袋から弾頭を出し、支えたまま筒の先へ運んで、奥まで差し込み、回して止める（進みは engine/rocket.js の rocketAt）
+      const k = rk.k, q = ROCKET_REST; px += q[0] * k; py += q[1] * k; pz += q[2] * k; yaw += q[3] * k; pitch += q[4] * k; roll += q[5] * k;
+      // 奥まで入った時に、筒が少し後ろへ押される
+      const seat = rk.u >= 0 ? bell((rk.u - 0.7) / 0.12) : 0; pz -= 0.02 * seat; pitch += 0.02 * seat;
+      rocketHide = !(rk.u >= 0.85);
+    }
     if ((ws.st === 'reload' || longRl) && ws.rd > 0) {
       rel = 1 - (longRl ? ws.lt : ws.t) / ws.rd;
       const b = bell(rel);
       // 11-20: 銃を画面の中ほどへ寄せて、少し下げ・遠くする（前は右へ大きく持ち上がって画面をふさぎ、手が見えなかった）
-      roll -= 0.5 * b; pitch += 0.1 * b; px -= 0.045 * b; py -= 0.01 * b; pz += 0.03 * b;
+      if (!P.rocket) { roll -= 0.5 * b; pitch += 0.1 * b; px -= 0.045 * b; py -= 0.01 * b; pz += 0.03 * b; }
       if (P.revolver || P.breakAction) { roll -= 0.4 * b; }
-      else if (P.rocket) {
-        // RPG: 筒の先を少し上げて左へ寄せ、左手でポーチから弾頭を出して前から差し込む（0.55〜0.85）
-        roll += 0.2 * b; pitch += 0.14 * b; px -= 0.02 * b; pz += 0.06 * b;
-        if (rel < 0.55) rocketHide = true;
-        else if (rel < 0.85) pumpOff = 0.28 * (1 - sm((rel - 0.55) / 0.3));
-      } else {
+      else if (!P.rocket) {
         if (rel > 0.12 && rel < 0.35) magOff = -0.3 * sm((rel - 0.12) / 0.23);
         else if (rel >= 0.35 && rel < 0.58) magHide = true;
         else if (rel >= 0.58 && rel < 0.75) magOff = -0.22 * (1 - sm((rel - 0.58) / 0.17));
@@ -32396,7 +32524,7 @@ export class ViewModel {
     M[4] = gU[0]; M[5] = gU[1]; M[6] = gU[2]; M[7] = 0;
     M[8] = gF[0]; M[9] = gF[1]; M[10] = gF[2]; M[11] = 0;
     M[12] = org[0]; M[13] = org[1]; M[14] = org[2]; M[15] = 1;
-    this.gm = nade ? null : gm; this.magOff = magOff; this.magHide = magHide; this.pumpOff = pumpOff; this.pumpRot = pumpRot; this.pumpHide = rocketHide && !(rel >= 0.55);
+    this.gm = nade ? null : gm; this.magOff = magOff; this.magHide = magHide; this.pumpOff = pumpOff; this.pumpRot = pumpRot; this.pumpHide = rocketHide; this.rkOn = false; this._rkH = null;
     const toW = (p) => [org[0] - gR[0] * p[0] + gU[0] * p[1] + gF[0] * p[2], org[1] - gR[1] * p[0] + gU[1] * p[1] + gF[1] * p[2], org[2] - gR[2] * p[0] + gU[2] * p[1] + gF[2] * p[2]];
     const camP = (x, y, z) => [cx + R[0] * x + U[0] * y + F[0] * z, cy + R[1] * x + U[1] * y + F[1] * z, cz + R[2] * x + U[2] * y + F[2] * z];
     this.out.muzzle = toW([0, 0, P.muzzle]); this.out.fwd = gF; this.out.right = gR; this.out.up = gU;
@@ -32568,14 +32696,24 @@ export class ViewModel {
           holdL = P.tube && rel >= 0 ? 0 : 1 - rk;
         }
       }
-      if (rel >= 0 && P.rocket) {
-        // 左手: 前の握り → ポーチ（左下）→ 弾頭を持って筒の先へ → 押し込む → 前の握りへ
-        const pouch = camP(-0.14, -0.4, 0.16), tip = toW([P.rocketX || 0, -0.01, 0.6 + pumpOff]);
-        if (rel < 0.18) hL = lerpV(hL, pouch, sm(rel / 0.18));
-        else if (rel < 0.32) hL = pouch;
-        else if (rel < 0.55) hL = lerpV(pouch, tip, sm((rel - 0.32) / 0.23));
-        else if (rel < 0.85) hL = tip;
-        else hL = lerpV(tip, toW(GL), sm((rel - 0.85) / 0.15));
+      if (rk) {
+        // 左手: 前の握り → 腰の後ろの袋（画面の外）→ 弾頭の太い所を下から支えて筒の先へ → 差し込む → 回して止める → 前の握りへ。
+        //  弾頭の置き場所は手から決める（手を離れて浮くことがない）
+        const t = clamp(rk.h - 1, 0, 1), G = RLOAD.grip, X = RLOAD.x;
+        const d3 = (x, y, z) => norm3([R[0] * x + U[0] * y + F[0] * z, R[1] * x + U[1] * y + F[1] * z, R[2] * x + U[2] * y + F[2] * z]);
+        const f0 = d3(0.3, 0.72, 0.62), u0 = d3(0.1, 0.6, -0.78), rf = norm3(lerpV(f0, gF, t)), q0 = lerpV(u0, gU, t), dq = q0[0] * rf[0] + q0[1] * rf[1] + q0[2] * rf[2], ru = norm3([q0[0] - rf[0] * dq, q0[1] - rf[1] * dq, q0[2] - rf[2] * dq]);
+        const rl = [ru[1] * rf[2] - ru[2] * rf[1], ru[2] * rf[0] - ru[0] * rf[2], ru[0] * rf[1] - ru[1] * rf[0]]; // 左
+        const bag = camP(-0.2, -0.46, 0.08), tip = toW([X, 0, G + rk.off]), c = lerpV(bag, tip, t), arc = bell(t), sink = this.freeK > 0.01 ? 0.42 * sm(clamp(this.freeK / 0.85, 0, 1)) : 0; for (let i = 0; i < 3; i++) c[i] += (U[i] * 0.03 - R[i] * 0.05) * arc - U[i] * sink; // sink: 両手を使う動作（手当て・置く・泳ぐ）に入ったら、弾頭は支えている手と一緒に画面の下へ
+        // 弾頭の真ん中 c を、手のひらで下から（少し左から）支える。回す時は、手も弾頭と一緒に回る
+        const th = -0.5 + 0.7 * rk.r, cu = Math.cos(th), su = Math.sin(th), hu = [0, 1, 2].map(i => ru[i] * cu + rl[i] * su), hx = [0, 1, 2].map(i => ru[i] * su - rl[i] * cu);
+        const wristAt = (c, u, x, f) => [0, 1, 2].map(i => c[i] - u[i] * 0.066 - x[i] * 0.052 - f[i] * 0.012);
+        const w = wristAt(c, hu, hx, rf);
+        if (rk.b > 0) hL = lerpV(w, toW(GL), rk.b); else hL = rk.h < 1 ? lerpV(hL, bag, rk.h) : w;
+        if (rk.on && this.freeK < 0.85) {
+          this.rkOn = true; const M3 = this.Mr || (this.Mr = new Float32Array(16)), o = [0, 1, 2].map(i => c[i] - rf[i] * G - rl[i] * X);
+          M3.set([rl[0], rl[1], rl[2], 0, ru[0], ru[1], ru[2], 0, rf[0], rf[1], rf[2], 0, o[0], o[1], o[2], 1]);
+          this._rkH = { c, f: rf, u: hu, x: hx };
+        }
       } else if (rel >= 0 && !P.tube) {
         const well = toW(P.magWell || [0, -0.08, 0.04]);
         const pouch = camP(-0.12, -0.42, 0.18);
@@ -32663,17 +32801,18 @@ export class ViewModel {
         tool = { k: 'bandage', p, ax, wc, roll, n1, n2, f: F, u: U, r: R };
       }
       const kk = this.freeK * (ap === 'peek' ? 1 : reachK);
-      hL = lerpV(hL, tL, kk); hR = lerpV(hR, tR, kk);
+      hL = lerpV(hL, tL, rk && rk.on ? kk * clamp((this.freeK - 0.85) / 0.15, 0, 1) : kk); hR = lerpV(hR, tR, kk); // 弾頭を持つ左手は、弾頭が見えなくなってから動作へ
       if (this.freeK > 0.9) this.gm = null; // 銃は吊った（画面の外）
     }
     if (cs) { const H = this._csHands(cs, camP, R, U, F, amp, ph); hL = lerpV(hL, H.hL, cs.k); hR = lerpV(hR, H.hR, cs.k); holdL *= 1 - cs.k; holdR *= 1 - cs.k; }
-    if (ap === 'radio') { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
+    const held = !!this._rkH; // 弾頭を支えている左手は、無線・扉へ伸ばさない
+    if (ap === 'radio' && !held) { const r = sm(actT / 0.2) * (1 - sm((actT - 0.85) / 0.15)); hL = lerpV(hL, camP(-0.17, -0.15, 0.22), r); holdL *= 1 - r; }
     // 蹴る: ひざを上げ、かかとから扉へ（当たる瞬間に画面の下へブーツが入る）
     if (ap === 'kick') { const e = Math.sin(Math.PI * clamp((actT - 0.3) / 0.38, 0, 1)); tool = { k: 'boot', at: camP(0.08, -0.6 + 0.38 * e, 0.4 + 0.36 * e), f: F, u: U, r: R }; }
     // ノブへ左手を伸ばす → 扉を押す・引く
-    if (ap === 'knob') { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
-    if (a.gest && a.gest.k === 'push') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
-    if (a.gest && a.gest.k === 'grab') { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
+    if (ap === 'knob' && !held) { const g = sm(actT / 0.8); hL = lerpV(hL, tgtW ? at(tgtW, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'push' && !held) { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0, -0.02) : camP(-0.07, -0.07, 0.58), g); holdL *= 1 - g; }
+    if (a.gest && a.gest.k === 'grab' && !held) { const g = Math.sin(Math.PI * clamp(a.gest.t / a.gest.dur, 0, 1)); hL = lerpV(hL, a.gest.tgt ? at(a.gest.tgt, 0, 0.03, -0.03) : camP(-0.04, -0.45, 0.5), g); holdL *= 1 - g; }
     // 手を離す動作では、握りに合わせる重みを各動作と一緒に戻す。
     holdR *= 1 - this.freeK;
     holdL *= 1 - this.freeK;
@@ -32830,6 +32969,7 @@ export class ViewModel {
       B.tube(wr, hd, 0.032, 0.03, 8, LAYER.rubber, this.glove);
       // 手: 手のひら（平たい箱）・握った指（下へ巻く）・親指（銃の横へ）。手袋の縫い目の濃い帯
       const hold = side === 1 ? holdR : holdL;
+      if (this._rkH && side === -1) { this._rocketHand(B, hd, this._rkH, gloveD); continue; }
       if (this._csB && this._csB.k > 0.5) { this._magHand(B, hd, this._csB.hand[side === 1 ? 0 : 1], side, gloveD); side = -1; continue; }
       const fore = norm3([hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]]);
       const f = hold === 1 ? gF : hold ? norm3(lerpV(fore, gF, hold)) : fore;
@@ -32891,6 +33031,29 @@ export class ViewModel {
     B.tube(at(0.012, -0.004, 0.036), at(0.042 + p * 0.5, -w * 0.8, 0.036), 0.0135, 0.0118, 8, LAYER.rubber, dark, { caps: true });
     B.tube(at(0.042 + p * 0.5, -w * 0.8, 0.036), at(0.088 + p, -w, 0.012), 0.0118, 0.0092, 8, LAYER.rubber, gl, { caps: true });
   }
+  // RPG を込める動きの、今の形（進みは engine/rocket.js）。u: 込めている間の進み（やめて戻す間は -1）。なければ null
+  //  途中でやめた時は、手に持った弾頭を腰の後ろの袋へ戻し、筒を構えへ戻す（0.28 秒。弾頭が宙で消えない。決まりの上では、やめた瞬間に終わっている）
+  _rocketView(a, ws, dt) {
+    const o = this._rk || (this._rk = {}), q = a.inv.rpg, lt = ws.slot === 3 && ws.lt > 0;
+    if (ws.rd > 0 && (ws.st === 'reload' || lt)) { this._rkU = o.u = 1 - (lt ? ws.lt : ws.t) / ws.rd; this._rkX = 0; return rocketAt(o.u, o); }
+    if (!(this._rkU > 0)) return null;
+    const e = (this._rkX += dt) / 0.28; if (e >= 1 || !q || q.in) { this._rkU = -1; return null; }
+    rocketAt(Math.min(this._rkU, 0.845), o); o.u = -1; o.b = 0; o.k *= 1 - sm(e);
+    if (!o.on) o.h *= 1 - sm(e); else if (e < 0.6) o.h = lerp(o.h, 1, sm(e / 0.6)); else { o.on = false; o.h = 1 - sm((e - 0.6) / 0.4); }
+    return o;
+  }
+  // ロケットの弾頭を支える左手（0.1.161）: 手のひらを太い所の下に当て、4 本の指を向こう側へ、親指を手前へ回す。
+  //  c 弾頭の真ん中（軸の上）・f 弾頭の向き・u 手のひらから弾頭へ・x 指が回る側
+  _rocketHand(B, hd, H, dark) {
+    const { c, f, u, x } = H, G = this.glove, gl = [G[0] * 0.8 + 0.022, G[1] * 0.8 + 0.023, G[2] * 0.8 + 0.026]; dark = [gl[0] * 0.62, gl[1] * 0.62, gl[2] * 0.62];
+    const at = (a, r, z) => [0, 1, 2].map(i => c[i] + (x[i] * Math.cos(a) + u[i] * Math.sin(a)) * r + f[i] * z), D = Math.PI / 180, r0 = 0.0425;
+    // 手のひら: 太い所の下（-90 度）から少し手前
+    const a0 = -100 * D, pc = at(a0, r0 + 0.014, 0), pu = [0, 1, 2].map(i => -(x[i] * Math.cos(a0) + u[i] * Math.sin(a0))), px = [0, 1, 2].map(i => x[i] * Math.sin(a0) - u[i] * Math.cos(a0));
+    B.xf = [px[0], px[1], px[2], pu[0], pu[1], pu[2], f[0], f[1], f[2], pc[0], pc[1], pc[2]]; B.bbox(-0.036, -0.013, -0.042, 0.04, 0.011, 0.042, 0.01, LAYER.rubber, gl); B.xf = null;
+    B.tube(hd, at(-135 * D, r0 + 0.02, -0.004), 0.03, 0.029, 8, LAYER.rubber, dark, { caps: true });
+    for (let i = 0; i < 4; i++) { const z = 0.03 - i * 0.0195, R = r0 + 0.0095, S = [-66, -30, 4, [26, 32, 28, 16][i]].map(d => at(d * D, R, z)); for (let k = 0; k < 3; k++) B.tube(S[k], S[k + 1], 0.0102 - k * 0.0006, 0.0098 - k * 0.0008, 7, LAYER.rubber, k ? gl : dark, { caps: true }); }
+    const T = [[-140, 0.03], [-176, 0.044], [-206, 0.052]].map(([d, z]) => at(d * D, r0 + 0.012, z)); B.tube(T[0], T[1], 0.0138, 0.0122, 8, LAYER.rubber, dark, { caps: true }); B.tube(T[1], T[2], 0.0122, 0.0098, 8, LAYER.rubber, gl, { caps: true });
+  }
   magMesh(h) { return this.magMeshes[h.key] || (this.magMeshes[h.key] = makeWorldMesh(this.gl, h.B)); }
 
   draw(f) {
@@ -32920,6 +33083,8 @@ export class ViewModel {
         gl.uniformMatrix4fv(P.u.uModel, false, M2);
         drawMesh(gl, this.gm.pump);
       }
+      // 左手が支えているロケット（0.1.161）
+      if (this.rkOn && this.gm.pump) { gl.uniformMatrix4fv(P.u.uModel, false, this.Mr); drawMesh(gl, this.gm.pump); }
       // バイポッドの脚（11-27 16:35）: 立てると留め金のまわりで下へ開く（0.2 秒ほど）
       if (this.gm.legs) {
         gl.uniformMatrix4fv(P.u.uModel, false, bipodMatrix(this.M, this.Mm, sm(this.bipK || 0), this.gm.g.pts.bipPivot));
@@ -32960,6 +33125,8 @@ export class ViewModel {
 }
 function lerpV(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function norm3(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+// RPG を込める間の筒の置き場所（同じ並び）
+const ROCKET_REST = [-0.085, -0.155, -0.12, -0.36, 0.28, -0.1];
 // 弾倉をまとめる間の銃の置き場所（腰だめからの差: 右・上・前・横の向き・縦の向き・傾き）
 const GUN_REST = [0.0, -0.03, 0.12, 1.08, -0.1, 0.4], PISTOL_REST = [0.06, -0.035, 0.1, 0.95, -0.15, 0.35];
 // 口の向き u・弾の先の向き f・口の真ん中 p から、描く行列（X=左・Y=上・Z=前）
@@ -33754,7 +33921,7 @@ export class DeployScreen {
   }
 }
 
-@@@@ FILE src/ui/hud.js text 114833
+@@@@ FILE src/ui/hud.js text 116360
 // HUD: ボタン、ミニマップ、方位、目的、出来事、隊員、体力、弾、字幕、照準、命中、被弾の向き、円形メニュー、HUDの編集
 import { STICK_DEF, BTN, INFO, ICONS, VEH_BTNS, DRIVE_BTNS, DRIVE_HIDE_INFO, VBTN, VEH_PROFILES, SYNC_KEYS, isCommon, isSynced, isVSynced, VALL, infOv, vehOv, editIds, copyLayout, syncAllLayouts } from './hudlayout.js';
 import { VEH } from '../war/vehicles.js';
@@ -34129,7 +34296,7 @@ export class Hud {
   }
   radial(r) {
     const e = this.radialEl;
-    if (!r) { this._wheel = null; e.classList.remove('on'); e.innerHTML = ''; return; }
+    if (!r) { this._wheel = null; e.classList.remove('on'); e.innerHTML = ''; this._wheelUnder(null); return; }
     const rs = this.S.radialScale || 1, k = this.k(), R = 92 * k * rs;
     r.scale = k * rs;
     const { safe } = this.stage;
@@ -34137,6 +34304,7 @@ export class Hud {
     // 開いている間の指移動では札を作り直さず、選択状態だけを更新する。
     if (fixed && this._wheel === r && this._wheelTitle === r.title && this._wheelSafe === safe) {
       for (const item of e.querySelectorAll('.ri, .pk')) item.classList.toggle('sel', +item.dataset.index === r.sel);
+      this._wheelUnder(r);
       return;
     }
     e.classList.add('on');
@@ -34145,7 +34313,7 @@ export class Hud {
     //  タップで選ぶ円（ボタン以外から開く）は今までどおり円ごと画面の内へ
     if (!r.anchor) { cx = Math.max(R + 40, Math.min(this.stage.w - R - 40, cx)); cy = Math.max(R + 30, Math.min(this.stage.h - R - 30, cy)); if (r.x !== cx || r.y !== cy) { r.x = cx; r.y = cy; } }
     const n = r.items.length, W = this.stage.w, Hh = this.stage.h;
-    let h = `<div class="rc" style="left:${cx}px;top:${cy}px;width:${R * 2}px;height:${R * 2}px;--rs:${(k * rs).toFixed(3)}">${r.anchor && r.dz ? `<i class="dz" style="width:${r.dz * 2}px;height:${r.dz * 2}px"></i>` : ''}<div class="mid">${r.title || ''}</div>`;
+    let h = `<div class="rc" style="left:${cx}px;top:${cy}px;width:${R * 2}px;height:${R * 2}px;--rs:${(k * rs).toFixed(3)}">${r.anchor && r.dz ? `<i class="dz" style="width:${r.dz * 2}px;height:${r.dz * 2}px"></i>` : ''}<div class="mid"></div>`; // mid: 円の真ん中の点（札を並べる基準）。見出しの文字は出さない（01-02 03:57）
     // 投げ物・道具の絵（0.1.158）: ふだんのボタンに出る絵と同じ物を、名前の上に出す
     const pic = (it) => it.icon ? `<svg viewBox="0 0 24 24" aria-hidden="true">${ITEM_ICONS[it.icon] || ICONS[BTN[r.btn] ? BTN[r.btn].icon : 'gear'] || ''}</svg>` : '';
     let pk = '';
@@ -34159,7 +34327,7 @@ export class Hud {
     });
     h += pk + '</div>';
     e.innerHTML = h;
-    if (!fixed) return;
+    if (!fixed) { this._wheelUnder(r, true); return; }
     this._wheel = r; this._wheelTitle = r.title; this._wheelSafe = safe;
     // 4・6方向の札を実寸で配置。円と指の起点には触れず、札のまとまりを安全領域に収める。
     const labels = [...e.querySelectorAll('.mid,.ri')].map(node => {
@@ -34186,7 +34354,7 @@ export class Hud {
     }
     // 選んでいる物の札（絵・名前・数。0.1.158）: 指と手のひらに隠れない所に、もう 1 つ出す。親指は近い方の画面の端から伸びるので、画面の真ん中の側へ。
     //  上の札のとなり → 下の札のとなり → 横の札の外 → 上の札の上 の順に、安全領域に入って、ほかの札と重ならない所。入る所がなければ出さない（円の札はそのまま）
-    const P = [...e.querySelectorAll('.pk')]; if (!P.length) return;
+    const P = [...e.querySelectorAll('.pk')]; if (!P.length) { this._wheelUnder(r, true); return; }
     const pw = Math.max(...P.map(q => q.offsetWidth)), ph = Math.max(...P.map(q => q.offsetHeight)), d = cx > W / 2 ? -1 : 1, G = 6 * k * rs;
     const B = labels.map(q => ({ x0: cx + q.x + sx - q.rx, x1: cx + q.x + sx + q.rx, y0: cy + q.y + sy - q.ry, y1: cy + q.y + sy + q.ry, up: !q.col && q !== mid && q.row < 0, dn: !q.col && q !== mid && q.row > 0, far: q.col === d }));
     const up = B.find(q => q.up), dn = B.find(q => q.dn), far = B.find(q => q.far), x0 = (q) => d < 0 ? (q ? q.x0 : cx) - G - pw : (q ? q.x1 : cx) + G, my = (q, s) => (q ? (q.y0 + q.y1) / 2 : cy + s * dy + sy) - ph / 2;
@@ -34194,6 +34362,19 @@ export class Hud {
     const spot = [[x0(up), my(up, -1)], [x0(dn), my(dn, 1)], [x0(far), cy + sy - ph / 2], [cx - pw / 2 + (d < 0 ? Math.min(0, W - safe.r - 2 - cx - pw / 2) : Math.max(0, safe.l + 2 - cx + pw / 2)), top - G - ph]]
       .find(([x, y]) => x >= safe.l + 2 && x + pw <= W - safe.r - 2 && y >= safe.t + 2 && y + ph <= Hh - safe.b - 2 && !B.some(q => x < q.x1 + 2 && x + pw > q.x0 - 2 && y < q.y1 + 2 && y + ph > q.y0 - 2));
     for (const q of P) { if (!spot) { q.remove(); continue; } q.style.left = R - cx + spot[0] + (d < 0 ? pw - q.offsetWidth : 0) - 1 + 'px'; q.style.top = R - cy + spot[1] + (ph - q.offsetHeight) / 2 - 1 + 'px'; }
+    this._wheelUnder(r, true);
+  }
+  // 選ぶ円の札の下に来たボタン（0.1.161）: 札が半透明になったので、下の絵が透けて名前・数と重ならないよう、絵だけ薄くする（.hb.under）。
+  //  ボタンの働き・大きさ・場所は変えない。read: 札を並べ直した（重なりを測り直す）。選んでいる物の大きい札は、出ている間だけ数える
+  _wheelUnder(r, read) {
+    const U = this._under || (this._under = []);
+    if (!r || read) { for (const q of U) q.b.classList.remove('under'); U.length = 0; }
+    if (!r) return;
+    if (read) {
+      const R = (q) => q.getBoundingClientRect(), ri = [...this.radialEl.querySelectorAll('.ri')].map(R), pk = [...this.radialEl.querySelectorAll('.pk')].map(q => [+q.dataset.index, R(q)]), hit = (p, q) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+      for (const b of Object.values(this.btn)) { const v = b.firstElementChild, g = R(v && v.tagName === 'svg' ? v : b); if (!g.width) continue; const on = ri.some(q => hit(g, q)), by = pk.filter(q => hit(g, q[1])).map(q => q[0]); if (on || by.length) U.push({ b, on, by }); }
+    }
+    for (const q of U) q.b.classList.toggle('under', q.on || q.by.includes(r.sel));
   }
 
   // ---- 毎こま
@@ -34369,7 +34550,7 @@ export class Hud {
       let akey = '';
       if (p.ws.slot === 2 && v.gearId) { const g = p.inv.gear.find(x => x.id === v.gearId); akey = 'g|' + v.gearId + '|' + (g ? g.n : 0) + '|' + (p.ws.c4m || '') + '|' + (v.c4n || 0); }
       else if (p.ws.slot === MELEE_SLOT && p.inv.mel) akey = 'M|' + p.inv.mel;
-      else if (p.ws.slot === 3 && p.inv.long) { const m = p.inv.m320, rp = p.inv.rpg; akey = 'L|' + p.inv.long + '|' + (m ? [m.sel, m.flash, m.stinger, m.cs].join(',') : rp ? rp.in + ',' + rp.n : '') + '|' + (p.ws.lt > 0 ? 1 : 0); }
+      else if (p.ws.slot === 3 && p.inv.long) { const m = p.inv.m320, rp = p.inv.rpg; akey = 'L|' + p.inv.long + '|' + (m ? [m.sel, m.flash, m.stinger, m.cs].join(',') : rp ? rp.in + ',' + rp.n : '') + '|' + (p.ws.lt > 0 || p.ws.st === 'reload' ? 1 : 0); }
       else if (wi && W) { const [m, r] = ammoCount(wi); akey = wi.id + '|' + m + '|' + r + '|' + wi.mode + '|' + (wi.zi || 0) + '|' + (wi.mags ? wi.mags.join(',') : '') + '|' + p.ws.st; }
       if (this.cache.ammo !== akey) {
         this.cache.ammo = akey;
@@ -34384,7 +34565,7 @@ export class Hud {
           } else if (L === 'rpg' && p.inv.rpg) {
             // RPG-7: 込めた弾（0/1）と予備
             const rp = p.inv.rpg;
-            am.querySelector('.mode').textContent = 'RPG-7' + (p.ws.lt > 0 ? '・装填中' : '');
+            am.querySelector('.mode').textContent = 'RPG-7' + (p.ws.lt > 0 || p.ws.st === 'reload' ? '・装填中' : '');
             am.querySelector('.cnt').innerHTML = `<b class="${rp.in ? '' : 'empty'}">${rp.in}</b><span>/${rp.n}</span>`;
             am.querySelector('.mags').innerHTML = '';
           } else {
@@ -36024,7 +36205,7 @@ export function srcIcon(id) { return id === 'veh' ? svg('0 0 24 24', SRC_VEH) : 
 // 分隊長の印（兵科ではなく役職なので、分隊の欄で兵科の絵の上に重ねて出す）
 export const leadIcon = '<svg class="ldm" viewBox="3 4.5 18 15" role="img" aria-label="分隊長"><path d="M4 18h16M6 18l-1-9 4 3 3-6 3 6 4-3-1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 
-@@@@ FILE src/ui/input.js text 47345
+@@@@ FILE src/ui/input.js text 47654
 // 入力: タッチ（スティック・視点・ボタン、2本指以上の同時操作）、長押し、円形メニュー、ジャイロ、キーボードとマウス
 // タップは pointerup で判定し、続く click は捨てる（iPhoneは2本目の指に click が来ない）
 import { sprintZone } from './stick.js';
@@ -36305,6 +36486,8 @@ export class Input {
         if (!cancel && !p.off && p.moved <= 7 && el) { const sub = p.sub, b = el.dataset.btn || el.dataset.no || p.btn; this.edges.push({ b, k: 'down', sub, el }); if (this.onBtn) this.onBtn(b, 'down', p); this.edges.push({ b, k: 'tap', sub, dur: evT(e) - p.t0, moved: p.moved, el }); if (this.onBtn) this.onBtn(b, 'tap', p); }
         return;
       }
+      // 構えるボタンから外へ出た指が離れた: 押してからの長さを渡す（短ければ、短く押したのと同じ。game.js の _adsOut）
+      if (p.kind === 'slid' && p.btn === 'ads') { this.edges.push({ b: 'ads', k: 'offup', dur: cancel ? Infinity : evT(e) - p.t0 }); return; }
       if (p.kind !== 'btn') return;
       this._releaseHold(p);
       // 下投げ: 投げ物を持って押した射撃の指を、一定の距離より外へずらして離した（取り消しは除く）
@@ -37829,7 +38012,7 @@ export function sprintZone(dx, dy, spr, armed) {
   return armed ? (dy < -(spr - SPRINT_ZONE.drop) && ang <= SPRINT_ZONE.keep) : (dy < -spr && ang <= SPRINT_ZONE.start);
 }
 
-@@@@ FILE src/ui/style.css text 118138
+@@@@ FILE src/ui/style.css text 117925
 /* STRONGPOINT — 見た目の決まり（色・枠・書体）。12-10 18:48「作風、グラフィックに合わせて…より硬派かつ洗練されたものに。もちろん利便性と視認性は保ちながら」:
    色は戦場の物から: 暗いスレート（つや消しの鋼・野戦の板）・骨の白（文字）・苔の灰（補足）・カーキ（押す所・選んだ物）・オリーブ（線）。
    味方は水色・敵は橙（12-10 20:51）。押す所のカーキは敵の橙と見分けやすい低い彩度。飾りは面取りした角（ロゴの文字と同じ）を大事な所だけに。
@@ -38486,26 +38669,30 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hud-under b { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap; font: 800 11px var(--f-body); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); background: rgba(12,15,13,.55); padding: 1px 6px; border-radius: 4px; }
 .hud-under.arm b { color: #ffb36b; }
 .hud-radial { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 30; }
-/* 選ぶ円（0.1.159）: 開いている間も、ゲームの画面を暗くしない（前は全体に黒を 38%、円の中はほぼ黒を敷いていた）。札は明るい地に濃い字。選んでいる物は、明るい色と光る枠と大きい絵で示す */
+/* 選ぶ円（0.1.159）: 開いている間も、ゲームの画面を暗くしない。
+   見た目（0.1.161。01-02 03:40「光って見えるほど強くしない」「通常HUDと同じ半透明の面、線、角丸、文字、アイコンの質感にそろえる」）: 札は、下に並ぶ武器の枠（.hb.hb-wpn）と同じ面・線・角丸。
+   選んでいる物は、同じ面に、持っている武器の枠（.cur）と同じカーキを 25% 重ねて少し明るくし、細いカーキの線を付けるだけ。光・白い地・絵の拡大は使わない */
 .hud-radial.on { display: block; }
-.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(255,255,255,.62); box-shadow: 0 0 0 1px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.1); }
-.hud-radial .mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: max(12px, calc(12px * var(--rs, 1))); font-weight: 800; font-family: var(--f-body); text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 4px rgba(0,0,0,.9); }
-.hud-radial .mid small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #f0f2ea; font-weight: 600; white-space: nowrap; }
-.hud-radial .ri { position: absolute; transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 5px; background: rgba(250,251,246,.9); color: #171a14; border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; font-family: var(--f-body); white-space: nowrap; text-align: center; }
-.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #454c3f; font-weight: 600; }
-.hud-radial .ri.sel { background: #ffe08a; color: #171307; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); z-index: 1; } .hud-radial .ri.sel small { color: #55430f; }
-/* 数が 0・今は使えない物: 地を薄く、枠を点線に（暗くはしない） */
-.hud-radial .ri.dis { background: rgba(250,251,246,.56); border: 1px dashed #5b6154; color: #33382e; } .hud-radial .ri.dis small { color: #8a330a; }
-.hud-radial .ri.dis.sel { background: #ffd0a4; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
-/* 投げ物・道具の札（0.1.158）: ふだんのボタンと同じ絵を、名前の上に。選んでいる物は、色と絵の大きさの両方で分かる */
+.hud-radial .rc { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(255,255,255,.55); }
+.hud-radial .ri, .hud-radial .pk { color: #fff; font-family: var(--f-body); white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.hud-radial .mid { position: absolute; left: 50%; top: 50%; }
+.hud-radial .ri, .hud-radial .pk { position: absolute; border-radius: 6px; background: rgba(14,17,15,.55); border: 1px solid rgba(255,255,255,.55); }
+.hud-radial .ri { transform: translate(-50%, -50%); padding: calc(4px * var(--rs, 1)) calc(8px * var(--rs, 1)); font-size: max(11.5px, calc(11.5px * var(--rs, 1))); font-weight: 700; text-align: center; }
+.hud-radial .ri small { display: block; font-size: max(11px, calc(11px * var(--rs, 1))); color: #e8edf2; font-weight: 600; }
+.hud-radial .ri.sel, .hud-radial .pk { background: linear-gradient(rgba(var(--accent-rgb), .25), rgba(var(--accent-rgb), .25)), rgba(14,17,15,.55); border-color: var(--accent2); }
+.hud-radial .ri.sel { z-index: 1; }
+/* 数が 0・今は使えない物: 線を点線に、字と絵を補足の灰に（面は同じ。薄くも暗くもしない） */
+.hud-radial .ri.dis, .hud-radial .pk.dis { border-style: dashed; } .hud-radial .ri.dis svg, .hud-radial .pk.dis svg { color: var(--sub); } .hud-radial .ri.dis small, .hud-radial .pk.dis small { color: var(--warn); }
+/* 投げ物・道具の札（0.1.158）: ふだんのボタンと同じ絵を、名前の上に */
 .hud-radial .ri.ic { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .hud-radial .ri.ic svg { order: -1; width: calc(23px * var(--rs, 1)); height: calc(23px * var(--rs, 1)); margin-bottom: calc(1px * var(--rs, 1)); }
-.hud-radial .ri.ic.sel svg { transform: scale(1.22); }
 /* 選んでいる物の札（指と手のひらに隠れない所に出す。hud.js radial） */
-.hud-radial .pk { position: absolute; visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); border-radius: 6px; background: #ffe08a; color: #171307; border: 1px solid #fff; box-shadow: 0 0 0 2px #ffc53d, 0 0 14px 3px rgba(255,205,84,.85); font-family: var(--f-body); white-space: nowrap; line-height: 1.2; }
-.hud-radial .pk.sel { visibility: visible; } .hud-radial .pk.dis { background: #ffd0a4; color: #5c2205; box-shadow: 0 0 0 2px #ff9a3d, 0 0 12px 2px rgba(255,154,61,.75); }
+.hud-radial .pk { visibility: hidden; display: grid; grid-template-columns: auto auto; column-gap: calc(8px * var(--rs, 1)); align-items: center; padding: calc(5px * var(--rs, 1)) calc(11px * var(--rs, 1)) calc(5px * var(--rs, 1)) calc(8px * var(--rs, 1)); line-height: 1.2; }
+.hud-radial .pk.sel { visibility: visible; }
 .hud-radial .pk svg { grid-row: 1 / span 2; width: calc(30px * var(--rs, 1)); height: calc(30px * var(--rs, 1)); }
-.hud-radial .pk b { font-size: max(14px, calc(15px * var(--rs, 1))); font-weight: 800; } .hud-radial .pk small { font-size: max(11px, calc(12px * var(--rs, 1))); font-weight: 700; opacity: .8; }
+.hud-radial .pk b { font-size: max(14px, calc(15px * var(--rs, 1))); font-weight: 800; } .hud-radial .pk small { font-size: max(11px, calc(12px * var(--rs, 1))); font-weight: 700; color: #e8edf2; }
+/* 札の下に来たボタンの絵: 札が半透明なので、透けて名前や数と重ならないよう、使えない時と同じ濃さに（ボタンの働きは変えない。hud.js radial） */
+.hb.under > svg, .hb.under > .ct, .hb.under > .lb { opacity: .35; }
 .hud-radial .dz { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed rgba(255,255,255,.45); pointer-events: none; }
 .hud-editbar { position: absolute; left: 50%; top: calc(var(--st) + 6px); transform: translateX(-50%); display: none; align-items: center; gap: 8px; background: rgba(12,15,13,.95); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 10px; pointer-events: auto; font-family: var(--f-body); font-size: 11px; z-index: 5; white-space: nowrap; }
 #hud.editing .hud-editbar { display: flex; }
@@ -39080,7 +39267,7 @@ export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
 }
 
-@@@@ FILE src/war/ai.js text 166591
+@@@@ FILE src/war/ai.js text 168633
 // 大規模戦のボット
 // 分隊: 目標の拠点へ、2人組ごとに少しずつ違う道で進む（ときどき横へ回り込む道）。仲間と 3m より近づかない。
 // 撃ち合い: 見えた敵へ、近くの遮蔽物の後ろへ移りながら撃つ。遮蔽物の後ろでは「のぞいて撃つ・隠れる」をくり返す
@@ -39464,7 +39651,7 @@ function think(S, w, a, dt, ctx) {
   // 地雷を置いた: 銃へ戻す
   if (ai.mineBack && S.t >= ai.mineBack) { ai.mineBack = 0; pushAct(inp, { a: 'switch', slot: 0 }); }
   // RPG を持ったまま（撃ち終えた・敵を見失った）: 銃へ戻す
-  if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
+  if (a.ws.slot === 3 && !(ai.rpgUntil && S.t < ai.rpgUntil) && !(ai.rpgLd && S.t < ai.rpgLd && ai.tgt == null && a.inv.rpg && !a.inv.rpg.in) && a.ws.st !== 'holster' && a.ws.st !== 'draw' && (!ai.selT || S.t - ai.selT > SEC(S, 1))) { ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
   // 見回す（交代で）
   if ((S.t + a.id) % SCAN_EVERY === 0) scan(S, w, a, ctx, sk);
   // 医療キット・弾薬箱などを手にしている時に敵が見えた: 銃へ戻す（主の銃が空で敵が遠い時の弾薬箱は、置き終えるまで持つ）
@@ -39537,6 +39724,7 @@ function think(S, w, a, dt, ctx) {
     if ((a.hp < a.maxHp * 0.5 || a.bleed > 0) && S.t - (ai.seenT ?? -1e9) > SEC(S, 3) && a.inv.gear.some(g => g.id === 'bandage' && g.n > 0) && a.ws.st === 'ready' && !ai.reviving && !a.swim) { pushAct(inp, { a: 'gear', id: 'bandage' }); inp.stance = 1; return inp; } // 水の中では使えない（前は、断られ続けて水の中で止まった）
     if (toPlace(S, a, inp, ctx)) return inp;
     if (lowMag && a.ws.st === 'ready') pushAct(inp, { a: 'reload' });
+    else loadRpg(S, a, inp);
     if ((S.t - (ai.seenT ?? -1e9) > SEC(S, 3) || noAmmo(a)) && toAmmo(S, w, a, inp, ctx, sk, dt)) return inp;
     if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && toRepair(S, w, a, inp, ctx, sk, dt)) return inp;
   } else if (ai.repV != null) { ai.repV = null; ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); }
@@ -39879,7 +40067,7 @@ function fight(S, w, a, inp, tgt0, ctx, sk, dt, rEff, rMax) {
   // 工兵の RPG
   if (rpgAt(S, w, a, inp, tgt, d, visible && ready, sk, dt)) return true;
   // 撃つ・のぞく（戦車・装甲車の中の人へは、銃では撃たない）
-  let canShoot = visible && ready && !(tgt.veh && hardVeh(S, tgt));
+  let canShoot = visible && ready && a.ws.slot !== 3 && !(tgt.veh && hardVeh(S, tgt));
   if (inCover) {
     const kind = cvNow || covKind(ctx, ai.cov, tgt.x, tgt.z);
     // のぞく（撃つ）と隠れるをくり返す。撃たれている（制圧）と隠れる時間が長い
@@ -39945,11 +40133,21 @@ function rocketBlocked(S, w, a, yaw, pitch) {
   }
   return false;
 }
+// 落ち着いて込められるか: 離れた乗り物が相手で、押さえ込まれていない
+const rpgCalm = (a, tgt, d) => !!tgt.veh && d > 40 && !((a.supp || 0) > 0.5);
+// 撃った後: 敵が見えていない間に、持ち替えて次を込め、銃へ戻す（0.1.161）
+function loadRpg(S, a, inp) {
+  const ai = a.ai, rp = a.inv && a.inv.rpg;
+  if (!rp || rp.in || !(rp.n > 0) || a.veh || a.swim) { ai.rpgLd = 0; return; }
+  if (a.ws.slot === 3) { if (a.ws.st === 'long' && ai.rpgLd) pushAct(inp, { a: 'reload' }); return; }
+  if (S.t - (ai.seenT ?? -1e9) > SEC(S, 4) && !((a.supp || 0) > 0.1) && a.ws.slot === 0 && a.ws.st === 'ready' && !ai.glass && !(S.t - (ai.selT ?? -1e9) < SEC(S, 1))) { ai.rpgLd = S.t + SEC(S, 9); ai.selT = S.t; pushAct(inp, { a: 'long' }); }
+}
 function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
   const ai = a.ai, rp = a.inv && a.inv.rpg;
   if (!rp) return false;
   if (!(ai.rpgUntil && S.t < ai.rpgUntil)) {
     if (S.t < (ai.rpgT || 0) || rp.in + rp.n <= 0 || !canShoot || d < 15 || d > (tgt.veh ? 200 : 150)) return false;
+    if (!rp.in && !rpgCalm(a, tgt, d)) return false; // 空: 敵の前で込め始めるのは、落ち着いて込められる時だけ（0.1.161。前は、構えれば勝手に込められていた）
     ai.rpgT = S.t + SEC(S, tgt.veh ? 1 : 4);
     let crowd = 0, ally = false;
     for (const b of S.actors) {
@@ -39961,14 +40159,19 @@ function rpgAt(S, w, a, inp, tgt, d, canShoot, sk, dt) {
     if (rocketBlocked(S, w, a, yawTo(tgt.x - a.x, tgt.z - a.z), Math.atan2(tgt.y + 1 - eyeAI(S, a)[1], d))) return false;
     ai.rpgUntil = S.t + SEC(S, 7); ai.rpgShot = false;
   }
+  // 撃った（空になった）: 乗り物がまだ相手で、落ち着いて込められるなら次の 1 発を込める。ほかは銃へ
+  if (!rp.in && a.ws.slot === 3 && (ai.rpgShot || !(rp.n > 0) || !rpgCalm(a, tgt, d))) {
+    if (!(ai.rpgShot && rp.n > 0 && rpgCalm(a, tgt, d))) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
+    ai.rpgShot = false; ai.rpgUntil = S.t + SEC(S, 12);
+  }
+  // 込める: 人と同じボタン・同じ時間・同じ決まり。込めている間は、ふだんどおり隠れる・動く（走れない・撃てない）
+  if (!rp.in && a.ws.slot === 3) { if (a.ws.st === 'long') pushAct(inp, { a: 'reload' }); return false; }
   inp.mx = 0; inp.mz = 0; inp.stance = a.st > 1.5 ? 2 : a.st > 0.5 ? 1 : 0;
   // 体のまん中へ（aimAtTgt は胸か頭）・ロケットの落ちる分（弾の分は aimAtTgt が足している）・走る車の先（弾の分は aimAtTgt が足している）
   const tofR = d / 170, tofB = d / 800, up = Math.atan2(0.5 * G * ROCKET.g * tofR * tofR - 0.5 * G * tofB * tofB - 0.35, d);
   const side = tgt.veh ? Math.atan2(((tgt.vx || 0) * (tgt.z - a.z) - (tgt.vz || 0) * (tgt.x - a.x)) / d * (tofR - tofB), d) : 0;
   const err = aimAtTgt(S, a, inp, tgt, sk, dt, true, { up, side });
   if (a.ws.slot !== 3) { if (!ai.selT || S.t - ai.selT > SEC(S, 1)) { ai.selT = S.t; pushAct(inp, { a: 'long' }); } return true; }
-  // 撃った（空になった）: 銃へ
-  if (ai.rpgShot && !rp.in) { ai.rpgUntil = 0; ai.rpgT = S.t + (tgt.veh ? SEC(S, 3) : SEC(S, 20 + 15 * hrand(a.id, S.t, 62))); ai.selT = S.t; pushAct(inp, { a: 'switch', slot: 0 }); return true; }
   inp.ads = true;
   if (rp.in && a.ws.st === 'long' && !(a.ws.lt > 0) && a.ads > 0.8 && err < 0.035) {
     // 構えている間に、前がふさがった: 撃たずに銃へ戻す
@@ -40852,7 +41055,8 @@ function scan(S, w, a, ctx, sk) {
   const E = eyesOf(S, a), sighted = a.veh ? seatLens(S, a) : null, Ls = sighted || lensOf(a), gaze = ai.tgt != null || (ai.look && S.t - ai.lookT < SEC(S, 1.5)) || (a.ads || 0) > 0.7 || Ls.half ? 0 : gazeOf(S, a), busy = (a.spd || 0) > 3.5 ? 0.75 : 1; // 走りながらは、遠くを見つけにくい
   const cand = [];
   for (const b of foes) {
-    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    const bx = b.x - a.x, bz = b.z - a.z; if (bx > maxD || bx < -maxD || bz > maxD || bz < -maxD) continue; // 遠すぎる人は、距離を測る前に飛ばす（0.1.161。結果は同じ）
+    const d = Math.hypot(bx, bz);
     if (d > maxD) continue;
     // 出撃した直後で守られている人（base.js）は狙わない。見つけている時間もためない（保護が切れる瞬間を待ち構えない）
     if (b.spawnProt > 0 || (b.veh && (vehById(S, b.veh.id) || {}).prot)) { if (ai.seen) delete ai.seen[b.id]; if (ai.tgt === b.id) ai.tgt = null; continue; }
@@ -40973,9 +41177,9 @@ function concealK(w, e, b, by) {
   if (T && T.length) {
     const gi = treeGrid(w), dx = b.x - e[0], dy = by - e[1], dz = b.z - e[2], L = Math.hypot(dx, dz);
     const n = Math.max(1, Math.ceil(L / 8));
-    const seen = new Set();
+    const seen = new Set(); let last = null;
     for (let s = 0; s <= n; s++) {
-      const key = Math.floor((e[0] + dx * s / n) / 16) + ',' + Math.floor((e[2] + dz * s / n) / 16);
+      const key = Math.floor((e[0] + dx * s / n) / 16) * 8192 + Math.floor((e[2] + dz * s / n) / 16); if (key === last) continue; last = key; // 同じマスを続けて調べない（0.1.161。結果は同じ）
       const L2 = gi.get(key); if (!L2) continue;
       for (const q of L2) {
         if (seen.has(q)) continue; seen.add(q);
@@ -40995,9 +41199,9 @@ function concealK(w, e, b, by) {
   if (B && B.length) {
     const gi = bushGrid(w), dx = b.x - e[0], dz = b.z - e[2], L = Math.hypot(dx, dz);
     const n = Math.ceil(L / 8);
-    const seen = new Set();
+    const seen = new Set(); let last = null;
     for (let s = 0; s <= n; s++) {
-      const x = e[0] + dx * s / n, z = e[2] + dz * s / n, key = Math.floor(x / 16) + ',' + Math.floor(z / 16);
+      const x = e[0] + dx * s / n, z = e[2] + dz * s / n, key = Math.floor(x / 16) * 8192 + Math.floor(z / 16); if (key === last) continue; last = key;
       const L2 = gi.get(key); if (!L2) continue;
       for (const q of L2) {
         if (seen.has(q)) continue; seen.add(q);
@@ -41029,7 +41233,7 @@ function treeGrid(w) {
     if (q.cyl != null && w.cyls && w.cyls[q.cyl] && !w.cyls[q.cyl].alive) continue; // 倒れた木の葉は隠さない
     const c = crownOf(q);
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const key = Math.floor((c[0] + ox * c[3]) / 16) + ',' + Math.floor((c[2] + oz * c[3]) / 16);
+      const key = Math.floor((c[0] + ox * c[3]) / 16) * 8192 + Math.floor((c[2] + oz * c[3]) / 16);
       if (!m.has(key)) m.set(key, new Set());
       m.get(key).add(q);
     }
@@ -41043,7 +41247,7 @@ function bushGrid(w) {
   const m = new Map();
   for (const q of w.bushes || []) {
     for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const key = Math.floor((q.x + ox * q.r) / 16) + ',' + Math.floor((q.z + oz * q.r) / 16);
+      const key = Math.floor((q.x + ox * q.r) / 16) * 8192 + Math.floor((q.z + oz * q.r) / 16);
       if (!m.has(key)) m.set(key, new Set());
       m.get(key).add(q);
     }
@@ -42403,7 +42607,7 @@ export function classLoadout(cls, gun, sec, att, gad, mel) {
   return { war: true, primary: prim, secondary: secW, long: C.long || 'none', gear, melee: mel && MELEE_W[mel] ? mel : 'knife', vest: 'light', plate: 'ceramic', helmet: C.noHelmet ? 'none' : 'helmet', head: 'none' };
 }
 
-@@@@ FILE src/war/destruct.js text 37465
+@@@@ FILE src/war/destruct.js text 38453
 // 大規模戦の壁と床を壊す。
 // 爆発の点のまわり（R）にある薄い壁（kind 'wall'・厚み 0.5m まで）と床（kind 'floor'）に、四角い穴を開ける。
 //   壁: 幅 1.5m・高さ 1.6m（爆発の高さが中心）。床: 1.4m 四方。穴は箱を最大4つに分けて作る（元の箱は alive=false で残す）。
@@ -42449,6 +42653,8 @@ const grounded = (ww, e) => { let h = -1e9; for (const x of [e.x0, (e.x0 + e.x1)
 const nextTo = (ww, e) => nearBoxes(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.3).filter(b => b.alive && b !== e && hits(b, e));
 const onCyl = (ww, e) => cylsNear(ww, (e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2, Math.hypot(e.x1 - e.x0, e.z1 - e.z0) / 2 + 0.4).some(c => hits({ x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r, y0: c.y0, y1: c.y1 }, e));
 const onRamp = (ww, e) => (ww.ramps || []).some(r => !r.dead && e.x0 <= r.x1 + TOUCH && e.x1 >= r.x0 - TOUCH && e.z0 <= r.z1 + TOUCH && e.z1 >= r.z0 - TOUCH && e.y0 <= Math.max(r.y0, r.y1) + TOUCH && e.y1 >= Math.min(r.y0, r.y1) - 0.5);
+// 飾りの 1 つ目の点の x・z（形のない物は NaN）。飾りの形は試合の間に変わらない
+function decoAt(ww) { const D = ww.decos || []; if (ww._decoP && ww._decoP.length === D.length * 2) return ww._decoP; const P = ww._decoP = new Float64Array(D.length * 2); D.forEach((d, i) => { P[2 * i] = d.pts ? d.pts[0][0] : NaN; P[2 * i + 1] = d.pts ? d.pts[0][2] : NaN; }); return P; }
 function dropLoose(ww, areas, ks) {
   const m = mods(ww), seen = new Set(), lost = [], hid = [];
   for (const g of areas) for (const b0 of nearBoxes(ww, (g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2, Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / 2 + 0.5)) {
@@ -42464,8 +42670,11 @@ function dropLoose(ww, areas, ks) {
   }
   // 消えた物だけに付いていた、描くだけの面
   const all = [...areas, ...lost];
-  for (const d of ww.decos || []) {
-    if (d.hide || !d.pts) continue;
+  let ux0 = 1e9, ux1 = -1e9, uz0 = 1e9, uz1 = -1e9; for (const g of all) { ux0 = Math.min(ux0, g.x0 - 3); ux1 = Math.max(ux1, g.x1 + 3); uz0 = Math.min(uz0, g.z0 - 3); uz1 = Math.max(uz1, g.z1 + 3); }
+  const D = ww.decos || [], P = decoAt(ww); // 地図じゅうの飾りを見るので、全部をまとめた四角の外は、並べた場所だけで先に飛ばす（0.1.161。結果は同じ）
+  for (let i = 0; i < D.length; i++) {
+    if (!(P[2 * i] > ux0 && P[2 * i] < ux1 && P[2 * i + 1] > uz0 && P[2 * i + 1] < uz1)) continue;
+    const d = D[i]; if (d.hide || !d.pts) continue;
     const p0 = d.pts[0]; if (!all.some(g => p0[0] > g.x0 - 3 && p0[0] < g.x1 + 3 && p0[2] > g.z0 - 3 && p0[2] < g.z1 + 3)) continue;
     const r = aabb(d); if (!all.some(g => hits(r, g, 0.06)) || grounded(ww, r) || nextTo(ww, r).length || onRamp(ww, r) || onCyl(ww, r)) continue;
     d.hide = true; m.decos.push(d); hid.push(d); ks.add(chunkOf(ww, p0[0], p0[2]));
@@ -42607,9 +42816,10 @@ export function carve(ww, x, y, z, R = 1.2, o = {}) {
     const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, mz = (b.z0 + b.z1) / 2;
     if (holes.some(h => inside(mx, my, mz, h))) { b.alive = false; mods(ww).dead.push(b); gone.push(b); changed.add(chunkOf(ww, mx, mz)); }
   }
-  for (const d of ww.decos || []) {
-    if (d.hide) continue;
-    const p0 = d.pts[0]; if (Math.abs(p0[0] - x) > R + 3 || Math.abs(p0[2] - z) > R + 3) continue;
+  const D = ww.decos || [], P = decoAt(ww);
+  for (let i = 0; i < D.length; i++) {
+    if (Math.abs(P[2 * i] - x) > R + 3 || Math.abs(P[2 * i + 1] - z) > R + 3) continue;
+    const d = D[i], p0 = d.pts[0]; if (d.hide) continue;
     if (holes.some(h => d.pts.every(p => inside(p[0], p[1], p[2], h)))) { d.hide = true; mods(ww).decos.push(d); hid.push(d); changed.add(chunkOf(ww, p0[0], p0[2])); }
   }
   fixItems(ww, gone, made, hid);
@@ -46312,7 +46522,7 @@ export function fuelTank(ww, cx, cz, rot = 0, o = {}) {
 export function trough(ww, cx, cz, rot = 0) { const y = ground(ww, cx, cz, 1.3, 0.4); part(ww, cx, cz, rot, y, -1.3, 0, -0.4, 1.3, 0.6, 0.4, { mat: M.METAL, kind: 'cover', col: '#8a9096', layer: 19, far: true }); }
 export function dungHeap(ww, cx, cz) { const y = ground(ww, cx, cz, 2.5, 2); addBox(ww, { x0: cx - 2.5, z0: cz - 2, x1: cx + 2.5, z1: cz + 2, y0: y - 0.3, y1: y + 0.8, mat: M.FABRIC, kind: 'cover', col: '#4f3f2c', layer: 12, far: true, bev: 0.4 }); addBox(ww, { x0: cx - 1.6, z0: cz - 1.2, x1: cx + 1.4, z1: cz + 1.3, y0: y + 0.8, y1: y + 1.4, mat: M.FABRIC, kind: 'cover', col: '#57452f', layer: 12, far: true, bev: 0.35 }); }
 
-@@@@ FILE src/war/render.js text 76230
+@@@@ FILE src/war/render.js text 76555
 // 大規模戦 の世界の形（描く物）。64m の塊ごとに:
 //   遠い形（いつも持つ）: 地形 8m ごと＋すそ（つなぎ目のすき間を隠す）・簡単な木・箱（建物・塀・岩）
 //   近い形（近づいたときだけ作る）: 地形 2m ごと・道の帯（アスファルトと中央線）・細かい木・箱・階段
@@ -46368,8 +46578,8 @@ function insideBld(q, x, y, z) {
 }
 // その場所の日の当たり方（外 1・建物の中 0.25）。人や手元の銃の明るさに使う
 export function sunVisAt(ww, x, y, z) {
-  const m = bldTops(ww);
-  for (const q of m.values()) if (insideBld(q, x, y + 1.0, z)) return 0.25;
+  const m = bldTops(ww), L = m.list || (m.list = [...m.values()].map(q => ({ q, x0: q.rect[0], z0: q.rect[1], x1: q.rect[2], z1: q.rect[3] }))); // 並べておき、四角の外の建物はすぐ飛ばす（0.1.161。写っている人の数だけ、毎こま調べる）
+  for (let i = 0; i < L.length; i++) { const b = L[i]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && insideBld(b.q, x, y + 1.0, z)) return 0.25; }
   return 1;
 }
 
@@ -47588,7 +47798,7 @@ export function leaveSquad(S, a, ev) {
   return next;
 }
 
-@@@@ FILE src/war/state.js text 2018
+@@@@ FILE src/war/state.js text 2041
 // 大規模戦の試合を 1 つのデータ（JSON にそのまま書ける）にして、元に戻す（T82 の前半）。
 // 戻した試合は、同じ入力なら元の試合とまったく同じに続く（tests/stage4.mjs 1.5 で確かめる）。
 //  S: 試合の状態（人・銃・弾・乗り物・投げ物・置いた物・拠点・チケット・ボットの記憶）
@@ -47602,7 +47812,7 @@ import { restoreWorld, packWorld, applyWorld } from './destruct.js';
 import { warPrep, packMem, unpackMem } from './ai.js';
 
 const FORM = 1; // この保存の形の番号
-const SKIP = { byId: null, _caps: null, _eye: null, _capT: -1, _inp: null, _shieldF: null, _wr: null };
+const SKIP = { byId: null, _caps: null, _eye: null, _capT: -1, _inp: null, _shieldF: null, _wr: null, _pin: null, _pinT: -1 };
 
 export function dumpWar(G) {
   const { S, w } = G;
@@ -47622,7 +47832,7 @@ export function loadWar(o) {
   return { S, w };
 }
 
-@@@@ FILE src/war/suppress.js text 11463
+@@@@ FILE src/war/suppress.js text 12308
 // 制圧（0.1.160）: 弾がそばを通る・そばに当たる・近くで爆発すると、a.supp（0〜1）が上がり、しばらくして下がる。人もボットも同じ決まり・同じ値
 //  上がると、構えた銃の照準が震える（weapon.js。腕で合わせ直せる。弾の散りはほとんど増やさない）・遠くの敵に気づきにくい。人には、画面のふちのぼけ・耳のこもり・通過音。
 //  ボットには、同じ照準の震えに加えて、反応の遅れと、隠れる・姿勢を下げる・撃つのをやめる判断（ai.js）
@@ -47645,7 +47855,8 @@ export const SUPP = {
   half: 1.0, low: 0.75,       // 半分になる秒・しゃがむ / 伏せると早く落ち着く
   z0: 8, z1: 45,              // 爆発: 火薬 1kg に直した距離（m）。z0 までは最大、z1 で 0（間は対数）
   shade: 0.5, room: 1.25,     // 物の陰・同じ建物の中
-  sway: 0.62,                 // 照準の震えの大きさ（度。構えて立っている時の最大）
+  sway: 0.34,                 // 照準の震えの大きさ（度。構えて立っている時の最大）
+  ease: [0.22, 0.35],         // 震えが、強さに付いていく秒（大きくなる時・小さくなる時）。弾 1 発ごとに、照準が跳ばない
   spread: 0.15,               // 弾の散りが増える割合（最大）
 };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -47690,7 +47901,10 @@ export function suppBullet(S, w, b, x0, y0, z0, go, ev, n0) {
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz), v = Math.hypot(b.vx, b.vy, b.vz), p = powerOf(b.wid, b.cal, v);
   if (b.less || (L < 1e-6 && !hit && !own)) return;
   const ux = L ? dx / L : 0, uy = L ? dy / L : 0, uz = L ? dz / L : 0, far = L + p.R;
+  // 線のまわりの四角の外にいる人は、先に飛ばす（0.1.161。下の判定より広いので、結果は同じ）
+  const M = 2 * p.R + 2.3, bx0 = Math.min(x0, x1) - M, bx1 = Math.max(x0, x1) + M, bz0 = Math.min(z0, z1) - M, bz1 = Math.max(z0, z1) + M;
   for (const a of S.actors) {
+    if (!own && (a.x < bx0 || a.x > bx1 || a.z < bz0 || a.z > bz1)) continue;
     if (a.team === b.team || !a.alive) continue;
     if (own && own.includes(a.id)) { if (feels(S, a, b.team, b.owner)) suppress(S, a, SUPP.pass * p.k * p.loud * p.pellet, p.cap, b.owner); continue; }
     const ox = a.x - x0, oz = a.z - z0, oy = a.y + 1 - y0, t = ox * ux + oy * uy + oz * uz; if (t < -p.R - 1 || t > far + 1) continue;
@@ -47738,11 +47952,13 @@ export function suppCrew(S, v, d, by, ev) {
 // ボットの肝の太さ（0.8〜1.25。人ごと）と、押さえ込まれている度合い（制圧 ÷ 肝の太さ）
 export const nerveOf = (S, a) => 0.8 + 0.45 * hrand((S.seed | 0) + a.id * 11, 5, 351);
 export const pressOf = (S, a) => (a.supp || 0) / nerveOf(S, a);
-// 照準の震え（度）: 構えている時だけ。しゃがむ・伏せる・二脚で小さい。息を止めても半分は残る。速さは 1 秒に 1〜2 回で、指で合わせ直せる
-export function shiver(a, t, hold) {
-  const s = a.supp || 0; if (s < 0.05) return null;
+// 照準の震え（度）: 構えている時だけ。しゃがむ・伏せる・二脚で小さい。息を止めても半分は残る
+//  速さは 2 秒に 1 回ほど（0.1.161。0.1.160 は 1 秒に 1〜2 回で、強さが弾 1 発ごとに跳んでいた。1 こまの動きが、ゆっくり狙う指の動きより大きく、照準が引っ掛かって見えた）
+export function shiver(a, t, hold, dt) {
+  const ws = a.ws, to = a.supp || 0, k0 = ws.sk || 0; ws.sk = to < 0.05 && k0 < 0.02 ? 0 : k0 + (to - k0) * (1 - Math.exp(-dt / SUPP.ease[to > k0 ? 0 : 1]));
+  const s = ws.sk; if (s < 0.02) return null;
   const A = SUPP.sway * Math.pow(s, 1.3) * a.ads * (a.bip ? 0.35 : a.st > 1.5 ? 0.55 : a.st > 0.5 ? 0.75 : 1) * (1 - 0.5 * hold);
-  return [A * (0.6 * Math.sin(t * 7.1 + a.id) + 0.4 * Math.sin(t * 11.3 + 2.2)), A * (0.6 * Math.sin(t * 8.3 + 0.7) + 0.4 * Math.sin(t * 12.9 + a.id * 1.7))];
+  return [A * (0.6 * Math.sin(t * 2.7 + a.id) + 0.4 * Math.sin(t * 4.3 + 2.2)), A * (0.6 * Math.sin(t * 3.1 + 0.7) + 0.4 * Math.sin(t * 4.9 + a.id * 1.7))];
 }
 
 @@@@ FILE src/war/vehicles.js text 118509
@@ -49878,7 +50094,7 @@ export function touch(ww, ax, ay, az, bx, by, bz) {
 }
 const _losHits = [];
 
-@@@@ FILE tests/README.md text 78093
+@@@@ FILE tests/README.md text 79414
 # STRONGPOINT の試験
 
 リポジトリのルートで実行する。Node.js 22.12 以上と npm を使用し、検証版は Node.js 24.22.3、npm 11.19.1、Playwright 1.62.1。Playwright は開発依存としてロックしている。子プロセスの起動、ループバック通信、Chromium の実行が必要。表示検査には Noto Sans CJK JP と Inter を使用する。
@@ -50314,6 +50530,14 @@ MacのSafariのWebインスペクタで当該ホーム画面版を検査でき�
 `node tests/stage4.mjs 24` は画面なし（約20秒）。「修理を頼む」の相手の選び方、工兵1人だけが向かうこと、行けない理由、連投、消える時、ボットが運転する乗り物。
 
 `node tests/stage4.mjs 24u` は本物の指（約1分）。円の「ありがとう」の場所が入れ替わること、欄の返事、乗り物の上の印、ミニマップの輪、人の工兵に届く言葉（8つの向き）。
+
+### 第4段階 作業23・24
+
+`node tests/stage4.mjs 25` は画面なし（約10秒）。RPGの手動リロード。小銃と同じ入力で動かし、始め方・時間・弾が減る時・走る・跳ぶ・しゃがむ・伏せる・構える・持ち替え・近接・乗り越え・泳ぐ・倒れる・乗り物・両手の動作・予備がない時・入った直後の射撃が、銃と同じかを比べる（違ってよいのは、時間と歩く速さだけ）。ほかの人から見た動きは、姿勢・向き・傾き・体格の組で、手と弾頭のすき間・弾頭と筒の軸・腕の長さ・飛びを測る。ボットの込め方も見る。
+
+`node tests/stage4.mjs 25u` は画面（約1分半。3つの画面の大きさ）。本物の指で撃ち、リロードを押し、途中でやめる。一人称で、左手と弾頭のすき間を描いた形から測る。
+
+`node tests/stage4.mjs 25m` は画面（約2分）。選ぶ円の見た目。4つの背景・5つの円・2つの画面の向きの40通りで、札の面・線・角丸が武器の枠と同じか、光る影がないか、選ぶと少しだけ明るくなるか、字が読めるか、札の外が暗くならないかを、同じ背景の絵どうしで測る。背景は、描いた1枚の絵を写して止める。
 
 @@@@ FILE tests/aim-40.mjs text 9482
 // 当て直しの時刻境界と、同じ角度に対するWebGLの投影誤差を別々に測る。
@@ -57204,7 +57428,7 @@ const file = path.join(here, 'test-results/stage4-state.json');
 fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out, null, 1));
 
-@@@@ FILE tests/stage4.mjs text 2534
+@@@@ FILE tests/stage4.mjs text 2694
 // 第4段階の独立試験（標準の115項目・単体381件には数えない）。作業ごとに、決めた仕様の境目を調べる。
 //   node tests/stage4.mjs 1.5        作業番号を指定（いくつでも）
 //   node tests/stage4.mjs all        全部
@@ -57214,7 +57438,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
-const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs', '18': './stage4/field18.mjs', '18u': './stage4/field18-ui.mjs', '19': './stage4/field19.mjs', '19u': './stage4/field19-ui.mjs', '20': './stage4/press.mjs', '20u': './stage4/press-ui.mjs', '21': './stage4/far.mjs', '21u': './stage4/wheel-ui.mjs', '22': './stage4/float.mjs', '23': './stage4/supp.mjs', '23u': './stage4/supp-ui.mjs', '24': './stage4/fix.mjs', '24u': './stage4/fix-ui.mjs' };
+const PARTS = { '1.5': './stage4/state.mjs', '2': './stage4/squad.mjs', '2u': './stage4/squad-ui.mjs', '3': './stage4/down.mjs', '3u': './stage4/down-ui.mjs', '4': './stage4/medic.mjs', '4u': './stage4/medic-ui.mjs', '5': './stage4/supply.mjs', '5u': './stage4/supply-ui.mjs', '6': './stage4/reload.mjs', '6u': './stage4/reload-ui.mjs', '6.3u': './stage4/death-ui.mjs', '6.5': './stage4/sync.mjs', '6.8': './stage4/bots.mjs', '6.9': './stage4/base.mjs', '6.9u': './stage4/base-ui.mjs', '6.10': './stage4/veh.mjs', '6.10u': './stage4/veh-ui.mjs', '7.5': './stage4/ending.mjs', '7.5u': './stage4/ending-ui.mjs', '9': './stage4/phone.mjs', '9v': './stage4/phone-view.mjs', '9u': './stage4/phone-ui.mjs', '10': './stage4/cover.mjs', '10u': './stage4/cover-ui.mjs', '11': './stage4/wall.mjs', '12': './stage4/sight.mjs', '13': './stage4/throw.mjs', '14': './stage4/handling.mjs', '15': './stage4/ways.mjs', '16': './stage4/steady.mjs', '17': './stage4/route.mjs', '18': './stage4/field18.mjs', '18u': './stage4/field18-ui.mjs', '19': './stage4/field19.mjs', '19u': './stage4/field19-ui.mjs', '20': './stage4/press.mjs', '20u': './stage4/press-ui.mjs', '21': './stage4/far.mjs', '21u': './stage4/wheel-ui.mjs', '22': './stage4/float.mjs', '23': './stage4/supp.mjs', '23u': './stage4/supp-ui.mjs', '24': './stage4/fix.mjs', '24u': './stage4/fix-ui.mjs', '25': './stage4/rocket.mjs', '25u': './stage4/rocket-ui.mjs', '25m': './stage4/wheel-look.mjs', '26': './stage4/aimfeel.mjs', '26u': './stage4/aimfeel-ui.mjs' };
 if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const want = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = !want.length || want.includes('all') ? Object.keys(PARTS) : want;
   let ng = 0;
@@ -57225,6 +57449,86 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     ng += await (await import(PARTS[id])).default();
   }
   process.exit(ng ? 1 : 0);
+}
+
+@@@@ FILE tests/stage4/aimfeel-ui.mjs text 5760
+// 作業25（0.1.161）の画面の試験: 構えるボタン（本物の指）と、近くの爆発の画面の揺れ
+//   node tests/stage4.mjs 26u
+// 期待値は、本人の指示（01-02 03:52）から: 構えるボタンの反応を悪くしない・押した物を受け取る仕組みはそのまま。狙う指がボタンの上を通っただけで、構えが解けない
+import { setTimeout as delay } from 'node:timers/promises';
+import { suite } from './lib.mjs';
+import { launch, openPage, waitTitle, touchControls, INIT } from '../lib/browser.mjs';
+
+const SIZES = [['iphone17pro-横', 874, 402, { l: 62, r: 62, b: 20 }, 90], ['小さい-横', 568, 320, {}, 90]];
+export default async function run() {
+  const { check, attempt, done } = suite('26u', '構えるボタンと、構えている間の揺れ（画面）'); const env = await launch(['--disable-gpu-compositing']);
+  try {
+    for (const [name, w, h, ins, orient] of SIZES) await attempt(name, async () => {
+      const { page, logs, ctx } = await openPage(env, 'dist/claude/preview.html', { w, h, touch: true, mobile: true, init: INIT }); await waitTitle(page, 240000);
+      await page.evaluate(([ins, o]) => { window.__testInsets = ins; window.__testOrient = o; window.__app._seed = () => 7; window.__app.startWar({ wmode: 'range' }); }, [ins, orient]);
+      await page.waitForFunction(() => window.__app.game && window.__app.game.p && window.__app.game.p.alive && +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 240000 }); const { touch, center } = await touchControls(page); await page.evaluate(() => { window.__app.stage.layout(); window.__app.hud.layout(); }); await delay(900);
+      const ads = () => page.evaluate(() => !!window.__app.game.adsOn), set = (v) => page.evaluate((v) => { const g = window.__app.game; g.adsOn = v; }, v), c = await center('#hud [data-btn="ads"]'), nope = () => page.evaluate(() => { const g = window.__app.game; if (!g.__np) { g.__np = { n: 0 }; const f = g._nope; g._nope = function (...a) { g.__np.n++; return f.apply(this, a); }; } const n = g.__np.n; g.__np.n = 0; return n; }); await nope();
+      // 指: 押して、dx だけ動かし（ms ごと）、hold 待って離す
+      const go = async (dx, hold) => { await touch('touchStart', [{ x: c.x, y: c.y, id: 61 }]); await delay(30); for (let k = 1; k <= 4 && dx; k++) { await touch('touchMove', [{ x: c.x + dx * k / 4, y: c.y, id: 61 }]); await delay(12); } await delay(hold); const mid = await ads(); await touch('touchEnd', []); await delay(200); return [mid, await ads()]; };
+      // 払う: 待たずに続けて送る（重い試験機では、1 つずつ待つと 0.36 秒を超える）。押していた長さは、受け取った出来事の時刻で確かめる
+      const flk = async (dx) => { await page.evaluate(() => { const L = window.__tm = []; if (!window.__tw) { window.__tw = 1; for (const t of ['pointerdown', 'pointerup']) window.addEventListener(t, e => window.__tm.push(e.timeStamp), true); } }); const P = [touch('touchStart', [{ x: c.x, y: c.y, id: 62 }])]; await delay(25); P.push(touch('touchMove', [{ x: c.x + dx / 2, y: c.y, id: 62 }])); await delay(15); P.push(touch('touchMove', [{ x: c.x + dx, y: c.y, id: 62 }])); await delay(15); P.push(touch('touchEnd', [])); await Promise.all(P); await delay(300); return [await page.evaluate(() => window.__tm.at(-1) - window.__tm[0]), await ads()]; };
+      await set(false); await delay(150); const on = await go(0, 40); check(`${name}: 構えていない時に短く押すと、押している間に構え、離しても構えたまま`, on[0] && on[1], on.join('→')); await delay(300);
+      let off; for (let t = 0; t < 5; t++) { await set(true); await delay(200); off = await flk(0); if (off[0] < 330) break; } check(`${name}: 構えている時に短く押すと、離した時に構えをやめる`, off[0] < 360 && !off[1], `押していた ${off[0].toFixed(0)}ms → 構え ${off[1]}`); await set(true); await delay(400); await nope();
+      const drag = await go(-90, 700), n1 = await nope(); check(`${name}: 構えている時に、狙う指がボタンに触れてそのまま動いても、構えは解けない`, drag[0] && drag[1] && n1 === 0, `${drag.join('→')}・できない合図 ${n1}`);
+      await set(true); await delay(300); let flick; for (let t = 0; t < 5; t++) { await set(true); await delay(200); await nope(); flick = await flk(-90); if (flick[0] < 330) break; } const n2 = await nope(); check(`${name}: 押してすぐ外へ払って離すと、短く押したのと同じ（構えをやめる。0.1.158 のまま）`, flick[0] < 360 && !flick[1] && n2 === 0, `押していた ${flick[0].toFixed(0)}ms → 構え ${flick[1]}・できない合図 ${n2}`);
+      await set(true); await delay(300); const long = await go(0, 700); check(`${name}: 押し続けるのは息止めで、構えは解けない（今までどおり）`, long[0] && long[1], long.join('→'));
+      // 近くの爆発: 同じ強さの出来事を、構えている時と構えていない時に
+      const sh = await page.evaluate(() => { const g = window.__app.game, p = g.p, one = (v) => { p.ads = v; g.shake = 0; g._events([{ e: 'press', id: p.id, k: 0.9, d: 20, x: p.x + 20, y: p.y, z: p.z, see: 1 }]); const r = g.shake; g.shake = 0; return r; }; return [one(0), one(1)]; }); check(`${name}: 近くの爆発の画面の揺れは、構えていない時だけ`, sh[0] > 0.2 && sh[1] === 0, sh.map(v => v.toFixed(2)).join('・'));
+      const err = logs.filter(l => l.startsWith('pageerror')); check(`${name}: 画面の誤りがない`, err.length === 0, err.slice(0, 2).join(' ')); await ctx.close();
+    });
+  } finally { await env.close(); }
+  return done();
+}
+
+@@@@ FILE tests/stage4/aimfeel.mjs text 5743
+// 作業25（0.1.161）: 撃たれている間の照準。震えは残すが、指の動きを打ち消さない
+//   node tests/stage4.mjs 26
+// 期待値は、本人の指示（01-02 03:52）から: エイムの細かさの低下と引っ掛かりをなくす・人もボットも同じ。
+//  制圧で照準が震えること（01-01 14:38）は、そのまま。震えの 1 こま（1/60 秒）の動きは、ゆっくり狙う指（1 秒に 1.5 度 = 1 こまに 0.025 度）より小さい
+import { suite } from './lib.mjs';
+import { createGame, step } from '../../src/engine/engine.js';
+import { makeInventory } from '../../src/engine/actor.js';
+import { classLoadout } from '../../src/war/classes.js';
+import { heightAt } from '../../src/war/world.js';
+import { suppress } from '../../src/war/suppress.js';
+import { stepWeapon } from '../../src/engine/weapon.js';
+
+const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: 0.3, pitch: 0, stance: 0, lean: 0, sprint: false, fire: false, ads: true, low: false, act: null }, o);
+const q = (A, p) => [...A].sort((a, b) => a - b)[Math.min(A.length - 1, Math.floor(A.length * p))], f3 = (v) => v.toFixed(3), f4 = (v) => v.toFixed(4);
+const SLOW = 0.025;
+
+export default function run() {
+  const { check, attempt, done } = suite('26', '撃たれている間の照準のなめらかさ');
+  const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 5, bots: true, roster: [{ pid: 'p1', name: 'P', team: 0 }] }), { S, w } = G; step(G, {});
+  const me = S.actors.find(a => a.pid != null), bot = S.actors.find(a => a.pid == null && a.team === 0); for (const a of S.actors) { if (a !== me) a.ai = null; a.alive = a === me; a.dead = a !== me; } for (const v of S.veh) { v.dead = true; v.x = -900; }
+  const R = S.m.rect, P = [(R[0] + R[2]) / 2, (R[1] + R[3]) / 2], y = heightAt(w, P[0], P[1]) + 60;
+  const arm = (a, gun, cls, sight) => { a.warCls = cls; a.warLo = classLoadout(cls, gun); a.inv = makeInventory(a.warLo); if (sight) a.inv.w[0].att.sight = sight; a.ws.slot = 0; a.ws.st = 'ready'; a.ws.t = 0; };
+  // 構えて止まったまま、gap ステップごとに、弾が 1 発そばを通る（強さ I）。sec 秒。1 こまごとの照準の動き（度）
+  const fire = (a, gap, I, sec, until = sec) => {
+    a.supp = 0; a.supT = null; a.ws.sk = 0; S.t += 600; const d = [], j = [], r = [], lv = []; let p = null, v = null;
+    for (let i = 0; i < sec * 60 + 60; i++) { Object.assign(a, { alive: true, dead: false, deployed: true, down: false, x: P[0], y, z: P[1], vx: 0, vz: 0, vy: 0, hp: 100, bleed: 0, spawnProt: 0, hqProt: 0, st: 0, stance: 0, veh: null, spd: 0, fat: 0 }); S.m.respawn.length = 0; if (i >= 60 && i < 60 + until * 60 && (i - 60) % gap === 0) suppress(S, a, I, 1, null); step(G, { [a.id]: idle(a) }); if (i < 60) continue; const n = [a.ws.sx, a.ws.sy]; if (p) { const m = [n[0] - p[0], n[1] - p[1]]; d.push(Math.hypot(...m)); if (v) j.push(Math.hypot(m[0] - v[0], m[1] - v[1])); v = m; } p = n; r.push(Math.hypot(...n)); lv.push(a.supp); }
+    return { d, j, r, lv };
+  };
+  return Promise.resolve().then(async () => {
+    await attempt('人', () => {
+      arm(me, 'm4a1', 'assault'); const calm = fire(me, 1e9, 0, 8), mg = fire(me, 5, 0.15, 12), one = fire(me, 60, 0.25, 12);
+      check('静かな時より震える（制圧の効き目は残っている）。大きさは 0.5 度まで', q(mg.r, 0.5) > q(calm.r, 0.5) * 2 && q(mg.r, 1) < 0.5 && q(mg.r, 1) > 0.15, `静か まん中${f3(q(calm.r, 0.5))}度・撃たれ続けて まん中${f3(q(mg.r, 0.5))}・最大${f3(q(mg.r, 1))}度（強さ ${f3(q(mg.lv, 0.5))}）`);
+      for (const [n, o] of [['撃たれ続けて', mg], ['1 秒に 1 発', one]]) { check(`${n}も、1 こまの照準の動きは、ゆっくり狙う指（${SLOW} 度）より小さい`, q(o.d, 1) < SLOW, `最大 ${f4(q(o.d, 1))}・P95 ${f4(q(o.d, 0.95))} 度`); check(`${n}も、弾が通った瞬間に照準が跳ねない（前のこまとの動きの差が 0.004 度まで）`, q(o.j, 1) < 0.004, `最大 ${f4(q(o.j, 1))} 度`); }
+      const end = fire(me, 5, 0.15, 14, 5); check('撃たれなくなると、6 秒までに静かな時の震えへ戻る', q(end.d.slice(-120), 1) < q(calm.d, 1) * 1.5, `最後の 2 秒の最大 ${f4(q(end.d.slice(-120), 1))}・静かな時 ${f4(q(calm.d, 1))} 度`);
+    });
+    await attempt('倍率の高い照準器', () => { arm(me, 'at308', 'recon', 'sniper'); const c = fire(me, 1e9, 0, 8), o = fire(me, 5, 0.15, 12); check('狙撃の照準器でも、震えの分は等倍より小さい角度で、跳ねない', q(o.j, 1) < 0.004 && q(o.d, 1) < SLOW, `1 こま 最大 ${f4(q(o.d, 1))}・差 ${f4(q(o.j, 1))} 度（静かな時 ${f4(q(c.d, 1))}）`); });
+    await attempt('ボット', () => {
+      // 試合の中のボットは自分で考えて動くので、銃の 1 ステップ（人もボットも通る所）へ、同じ構え・同じ押さえ込まれ方を入れる。番号で波のずれが変わるので、大きさだけを比べる
+      const rms = (a) => { arm(a, 'm4a1', 'assault'); Object.assign(a, { alive: true, dead: false, deployed: true, down: false, act: null, sprint: false, st: 0, ads: 1, spd: 0, fat: 0, supp: 0, supT: null }); a.ws.sk = 0; let n = 0, t = 0; for (let i = 0; i < 1500; i++) { S.t++; if (i % 5 === 0) suppress(S, a, 0.15, 1, null); a.ads = 1; stepWeapon(S, w, a, idle(a), S.dt, []); if (i > 300) { n++; t += a.ws.sx ** 2 + a.ws.sy ** 2; } } return Math.sqrt(t / n); }, ra = rms(me), rb = rms(bot);
+      check('ボットの震えも、人と同じ大きさ（差 15% まで）', bot.pid == null && ra > 0.1 && Math.abs(rb / ra - 1) < 0.15, `人 ${f3(ra)}・ボット ${f3(rb)} 度`);
+    });
+    return done();
+  });
 }
 
 @@@@ FILE tests/stage4/base-ui.mjs text 24919
@@ -61116,6 +61420,241 @@ export default async function () {
   return done();
 }
 
+@@@@ FILE tests/stage4/rocket-ui.mjs text 11905
+// 作業23（0.1.161）の画面の試験: RPG の手動リロード。本物の指で、射撃場で撃って込める
+//   node tests/stage4.mjs 25u
+// 期待値は、本人の指示（引き継ぎ 11）から: 自動で込めない・銃と同じリロードのボタンで込める・「弾頭と手が離れて宙に浮く」をなくす（一人称でも三人称でも、手が弾頭を支えたまま）
+//  手と弾頭の近さは、実際に描いた形（腕の頂点と、弾頭の置かれた場所）から測る。ゲームの中の計算の値は読まない
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { suite } from './lib.mjs';
+import { launch, openPage, waitTitle, touchControls, INIT, ROOT } from '../lib/browser.mjs';
+
+const dir = path.join(ROOT, 'test-results/stage4/rocket');
+const SIZES = [['iphone17pro-横', 874, 402, { l: 62, r: 62, b: 20 }, 90], ['小さい-横', 568, 320, {}, 90], ['iphone17pro-縦', 402, 874, { t: 62, b: 34 }, 0]];
+const AMMO = () => document.querySelector('#hud .hud-ammo').innerText.replace(/\s+/g, ' ');
+
+// 描いた弾頭の太い所（筒の座標で前 0.455〜0.53m・右 4.2cm・半径 4.25cm）と、腕の頂点の近さ。描いた時の行列は、WebGL への命令から取る
+export const WATCH = () => {
+  const g = window.__app.game, vm = g.vm, gl = g.r.gl; if (window.__seen) return;
+  const S = window.__seen = { m: null, at: null }, um = gl.uniformMatrix4fv.bind(gl), bv = gl.bindVertexArray.bind(gl); let last = null;
+  gl.uniformMatrix4fv = (l, t, m, ...r) => { if (m && m.length === 16) last = m; return um(l, t, m, ...r); };
+  gl.bindVertexArray = (v) => { if (v && vm.gm && vm.gm.pump && v === vm.gm.pump.vao && vm.gm.g && vm.gm.g.long === 'rpg') S.m = Array.from(last); return bv(v); };
+  S.measure = () => {
+    S.m = null; g.redraw(); const M = S.m; if (!M || !vm.armN) return { rocket: !!M };
+    const V = new Float32Array(vm.armVN / 4), I = new Uint16Array(vm.armN); bv(null); gl.bindBuffer(gl.ARRAY_BUFFER, vm.armVB); gl.getBufferSubData(gl.ARRAY_BUFFER, 0, V); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vm.armIB); gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, I); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    const P = (z) => [0, 1, 2].map(k => M[k] * -0.042 + M[8 + k] * z + M[12 + k]), A = P(0.455), B = P(0.53), d = [0, 1, 2].map(k => B[k] - A[k]), L2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]; let near = 9, n = 0; const used = new Set(I);
+    for (const i of used) { const q = [V[i * 15], V[i * 15 + 1], V[i * 15 + 2]], t = Math.max(0, Math.min(1, ((q[0] - A[0]) * d[0] + (q[1] - A[1]) * d[1] + (q[2] - A[2]) * d[2]) / L2)), D = Math.hypot(...q.map((v, k) => v - A[k] - d[k] * t)) - 0.0425; if (D < near) near = D; if (Math.abs(D) < 0.022) n++; }
+    // 弾頭の太い所の画面の位置（一人称の画角で）
+    const c = g.cam, cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), F = [sy * cp, sp, cy * cp], R = [-cy, 0, sy], U = [F[1] * R[2] - F[2] * R[1], F[2] * R[0] - F[0] * R[2], F[0] * R[1] - F[1] * R[0]], m = [0, 1, 2].map(k => (A[k] + B[k]) / 2 - [c.x, c.y, c.z][k]), dot = (a) => a[0] * m[0] + a[1] * m[1] + a[2] * m[2];
+    return { rocket: true, near, n, z: dot(F), x: dot(R), y: -dot(U) };
+  };
+};
+
+export default async function run() {
+  const { check, attempt, done } = suite('25u', 'RPG の手動リロード（画面）');
+  fs.mkdirSync(dir, { recursive: true });
+  const env = await launch(['--disable-gpu-compositing']);
+  try {
+    for (const [name, w, h, ins, orient] of SIZES) await attempt(name, async () => {
+      const { page, logs, ctx } = await openPage(env, 'dist/claude/preview.html', { w, h, touch: true, mobile: true, init: INIT }); await waitTitle(page, 240000);
+      await page.evaluate(([ins, o]) => { window.__testInsets = ins; window.__testOrient = o; window.__app._seed = () => 7; window.__app.startWar({ wmode: 'range' }); }, [ins, orient]);
+      await page.waitForFunction(() => window.__app.game && window.__app.game.p && window.__app.game.p.alive && +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 240000 }); const { tapAt, holdAt, center } = await touchControls(page); await page.evaluate(() => { window.__app.stage.layout(); window.__app.hud.layout(); }); await delay(500);
+      await tapAt(await center('#hud [data-btn="loadout"]'), 69); await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 60000 }); await delay(400);
+      await tapAt(await center('#hud .dps-c[data-sub="engineer"]'), 70); await page.waitForFunction(() => window.__app.game.dcls === 'engineer', null, { timeout: 30000 }); await tapAt(await center('#hud .dps-go'), 71);
+      await page.waitForFunction(() => window.__app.game.p.alive && window.__app.game.p.ws.st === 'ready', null, { timeout: 180000 }); await page.evaluate(() => { const g = window.__app.game; window.__app.stage.layout(); window.__app.hud.layout(); g.gadSel = '@long'; g.pitch = 0.05; }); await delay(900); await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.02, null, { timeout: 60000 });
+      const btn = (b) => center(`#hud [data-btn="${b}"]`), ws = () => page.evaluate(() => { const p = window.__app.game.p; return { slot: p.ws.slot, st: p.ws.st, in: p.inv.rpg.in, n: p.inv.rpg.n, rem: p.ws.t, dur: p.ws.rd }; });
+      // 出来事と、できない合図を数える
+      await page.evaluate(() => { const g = window.__app.game, E = window.__ev = [], f = g._events; g._events = function (L) { for (const e of L) if (e.id === g.p.id && /^(reload|reloaded|reloadx|dry|launch)$/.test(e.e)) E.push(e.e); return f.call(this, L); }; });
+      const ev = () => page.evaluate(() => window.__ev.splice(0).join());
+      await tapAt(await btn('gad'), 72); await page.waitForFunction(() => { const p = window.__app.game.p; return p.ws.slot === 3 && p.ws.st === 'long'; }, null, { timeout: 60000 }); await delay(300);
+      await holdAt(await btn('fire'), 260, 73); await page.waitForFunction(() => window.__app.game.p.inv.rpg.in === 0, null, { timeout: 60000 }); const t0 = await page.evaluate(() => window.__app.game.S.t); await page.waitForFunction((t) => window.__app.game.S.t > t + 90, t0, { timeout: 120000 });
+      const a = await ws(), am0 = await page.evaluate(AMMO), e0 = await ev(); check(`${name}: 撃っても、1.5 秒たっても、勝手には込めない。弾の欄は 0 のまま`, a.st === 'long' && a.in === 0 && a.n === 2 && e0 === 'launch' && /RPG-7/.test(am0) && !/装填中/.test(am0) && /\b0\b/.test(am0), `${e0}・${am0}`);
+      await holdAt(await btn('fire'), 200, 74); await delay(500); const b = await ws(), e1 = await ev(); check(`${name}: 空で引き金を引くと、空撃ちの音だけ（銃と同じ）`, /^dry/.test(e1) && !/reload/.test(e1) && b.st === 'long', e1);
+      // リロードのボタンを押し、途中で銃へ持ち替える
+      const loading = () => page.waitForFunction(() => window.__app.game.p.ws.st === 'reload', null, { timeout: 60000 }), hold = () => page.waitForFunction(() => { const p = window.__app.game.p; return p.ws.slot === 3 && p.ws.st === 'long'; }, null, { timeout: 60000 }), w1 = await btn('wpn1'), gd = await btn('gad'), r0 = await btn('reload');
+      await tapAt(r0, 75); await loading(); await tapAt(w1, 76); await page.waitForFunction(() => window.__app.game.p.ws.slot === 0, null, { timeout: 60000 }); const e3 = await ev(); await tapAt(gd, 77); await hold(); await delay(400); const d = await ws(); check(`${name}: 途中で銃へ持ち替えると、弾は減らず、戻っても勝手には続かない`, e3 === 'reload' && d.in === 0 && d.n === 2 && d.st === 'long', `${e3}・${d.in}/${d.n}・${d.st}`);
+      // すばやく 2 回押す
+      await ev(); await tapAt(r0, 78); await delay(60); await tapAt(r0, 79); await loading(); await delay(200); const e2 = await ev(), c = await ws(), am1 = await page.evaluate(AMMO); const ring = await page.evaluate(() => { const q = document.querySelectorAll('#hud [class*="rl"]'); return [...q].some(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.display !== 'none' && +s.opacity > 0.2 && r.width > 4; }); });
+      check(`${name}: リロードのボタンで込め始める（すばやく 2 回押しても、1 回だけ）。弾の欄に「装填中」と、進みが出る`, e2 === 'reload' && c.st === 'reload' && Math.abs(c.dur - 4.2) < 0.01 && /装填中/.test(am1) && ring, `${e2}・${am1}・進みの印 ${ring}`);
+      // 込めている間の手と弾頭（こまを止めて、進みを決めて描く）
+      await page.evaluate(WATCH);
+      const rows = await page.evaluate(() => { const g = window.__app.game, p = g.p, f = g.frame, keep = [p.ws.t]; g.frame = () => {}; const out = []; for (let u = 0.02; u < 1; u += 0.02) { p.ws.t = p.ws.rd * (1 - u); for (let k = 0; k < 2; k++) g._render(1 / 60, {}); out.push({ u: +u.toFixed(2), ...window.__seen.measure() }); } p.ws.t = keep[0]; window.__f0 = f; return out; });
+      const pics = []; for (const u of [0.1, 0.4, 0.5, 0.64, 0.8, 0.94]) { await page.evaluate((u) => { const g = window.__app.game, p = g.p; p.ws.t = p.ws.rd * (1 - u); for (let k = 0; k < 3; k++) g._render(1 / 60, {}); }, u); await delay(120); const q = await page.screenshot(); pics.push(q.length); fs.writeFileSync(path.join(dir, `${name}-${String(Math.round(u * 100)).padStart(2, '0')}.png`), q); }
+      const vis = rows.filter(r => r.rocket && r.u < 0.85), far = vis.filter(r => !(r.near < 0.012 && r.n >= 20)), none = rows.filter(r => !r.rocket && r.u >= 0.24);
+      check(`${name}: 弾頭が見えている間は、いつも手が弾頭に触れている（描いた形で測る）`, vis.length >= 25 && !far.length, `${vis.length} 枚・手と弾頭の表面のすき間 最大 ${(Math.max(...vis.map(r => r.near ?? 9)) * 1000).toFixed(0)}mm・触れている点 ${Math.min(...vis.map(r => r.n ?? 0))} 個から${far.length ? '・離れた所 ' + far.slice(0, 4).map(r => r.u + ':' + (r.near * 100).toFixed(1) + 'cm').join(' ') : ''}`);
+      check(`${name}: 左手が弾頭を取ってからは、最後まで弾頭が消えない`, !none.length, none.length ? none.map(r => r.u).join() : '途切れなし');
+      // 差し込む所が画面に入っているか
+      const fov = await page.evaluate(() => { const c = document.querySelector('#hud'), s = window.__app.stage; return { a: s.w / s.h }; }); const th = Math.tan(54 * Math.PI / 360), P = rows.filter(r => r.u > 0.5 && r.u < 0.8).map(r => [r.x / (r.z * th * fov.a), r.y / (r.z * th)]); const inx = P.every(q => Math.abs(q[0]) < 0.9 && Math.abs(q[1]) < 0.95); check(`${name}: 差し込む所は、画面の中に見える`, P.length > 10 && inx, `画面の真ん中から 横 ${P.map(q => q[0]).sort((x, y) => x - y)[P.length >> 1].toFixed(2)}・縦 ${P.map(q => q[1]).sort((x, y) => x - y)[P.length >> 1].toFixed(2)}（端が ±1）`);
+      await page.evaluate(() => { const g = window.__app.game; g.frame = window.__f0; }); await page.waitForFunction(() => window.__app.game.p.inv.rpg.in === 1, null, { timeout: 120000 }); await delay(150); const f = await ws(), am2 = await page.evaluate(AMMO); check(`${name}: 終わると、込めた弾が 1、予備が 1`, f.in === 1 && f.n === 1 && f.st === 'long' && /\b1\b/.test(am2) && !/装填中/.test(am2), am2);
+      await ev(); await tapAt(await btn('reload'), 80); await delay(400); check(`${name}: 込めてある時に押しても、何も始まらない`, (await ws()).st === 'long' && (await ev()) === '');
+      const err = logs.filter(l => l.startsWith('pageerror')); check(`${name}: 画面の誤りがない`, err.length === 0, err.slice(0, 2).join(' ')); await ctx.close();
+    });
+  } finally { await env.close(); }
+  return done();
+}
+
+@@@@ FILE tests/stage4/rocket.mjs text 27174
+// 作業23（0.1.161）: RPG を、通常の銃と同じ手動リロードへ
+//   node tests/stage4.mjs 25
+// 期待値は、本人の指示（引き継ぎ 11・01-01 02:29・01-02 03:33）から: 自動装填をやめ、通常の銃と同じ手動リロードにする／歩く・走る・跳ぶ・持ち替える・構える・撃つ・倒れる・乗るなどで
+//  続くか、やめるかを、ほかの武器とそろえる／装填 4.2 秒を出発点に、重さを反映する／ボットも同じ決まりで、ボットだけの例外は作らない／一人称でも三人称でも、手が弾頭を支えたまま装填する。
+//  「銃と同じか」は、小銃・拳銃を同じ入力で動かした結果と比べる（決まりの定数は読まない）
+import { suite } from './lib.mjs';
+import { createGame, step } from '../../src/engine/engine.js';
+import { makeInventory, curWeapon } from '../../src/engine/actor.js';
+import { classLoadout } from '../../src/war/classes.js';
+import { computePose, NBONE } from '../../src/engine/pose.js';
+import { heightAt } from '../../src/war/world.js';
+import { makeVehicle, vehEnter } from '../../src/war/vehicles.js';
+import { fatal } from '../../src/engine/combat.js';
+import { already } from '../../src/app/press.js';
+
+const idle = (a, o = {}) => Object.assign({ mx: 0, mz: 0, yaw: a.yaw, pitch: a.pitch || 0, stance: 0, lean: 0, sprint: false, fire: false, ads: false, act: null }, o);
+const RL = { act: [{ a: 'reload' }] }, KINDS = [['小銃', 'assault', 0], ['拳銃', 'engineer', 1], ['RPG', 'engineer', 3]];
+
+// 射撃場に 1 人。武器を空にして手に持つ
+function one([, cls, slot], o = {}) {
+  const G = createGame({ map: 'range', mode: 'war', wmode: 'range', seed: 3, bots: false }); step(G, {});
+  const S = G.S, me = S.actors[0]; me.warCls = cls; me.warLo = classLoadout(cls); me.inv = makeInventory(me.warLo); me.ws.slot = 0; me.ws.st = 'ready'; me.ws.t = 0; me.yaw = 0;
+  const ev = [], run = (n, q = {}, each) => { let i = 0; for (; i < n; i++) { for (const e of step(G, { [me.id]: idle(me, typeof q === 'function' ? q(i) : q) }) || []) if (e.id === me.id) ev.push({ ...e, t: S.t }); if (each && each(i) === false) break; } return i; };
+  run(30); if (slot === 3) run(1, { act: [{ a: 'long' }] }); else if (slot) run(1, { act: [{ a: 'switch', slot }] }); run(120);
+  const r = slot === 3; if (!o.full) { if (r) { run(1, { fire: true }); run(2); } else { const w = curWeapon(me); w.mag = 0; w.ch = 0; run(1); } }
+  const X = { G, S, me, run, ev, slot, r, on: () => me.ws.st === 'reload' || me.ws.lt > 0, loaded: () => r ? me.inv.rpg.in : curWeapon(me) ? curWeapon(me).mag + (curWeapon(me).ch ? 1 : 0) : 0, spare: () => r ? me.inv.rpg.n : curWeapon(me).mags.length };
+  ev.length = 0; return X;
+}
+// 1 つの入力の並びに、何が起きたか（銃とくらべるための短い言葉）
+const TRY = {
+  '空のまま待つ（1 秒）': (X) => { X.run(60); return X.on() || X.loaded() ? '勝手に込める' : '込めない'; },
+  '空で引き金': (X) => { X.run(1, { fire: true }); X.run(30); return (X.ev.some(e => e.e === 'dry') ? '空撃ちの音' : '音なし') + (X.on() || X.loaded() ? '・勝手に込める' : '・込めない'); },
+  'リロードを押す': (X) => { X.run(1, RL); X.run(2); return X.on() ? '始まる' : '始まらない'; },
+  '走っている時に押す': (X) => { X.run(70, { mz: 1, sprint: true }); const s = X.me.sprint; X.run(1, { mz: 1, sprint: true, ...RL }); X.run(12, { mz: 1, sprint: true }); return `${s ? '走っていた' : '走っていない'}→${X.on() ? '込める' : '込めない'}・${X.me.sprint ? '走り続ける' : '走るのをやめる'}`; },
+  'ダッシュを押したまま込め続ける': (X) => { X.run(1, RL); X.run(60, { mz: 1, sprint: true }); return X.on() && !X.me.sprint ? '走らずに込め続ける' : 'ちがう'; },
+  'ダッシュを入れ直す': (X) => { X.run(1, RL); X.run(30, { mz: 1, sprint: true }); X.run(1, { mz: 1, sprint: true, act: [{ a: 'sprint' }] }); X.run(25, { mz: 1, sprint: true }); return `${X.on() ? '続ける' : 'やめる'}・${X.me.sprint ? '走る' : '走らない'}・${X.loaded() ? '入った' : '入っていない'}`; },
+  '引き金': (X) => { X.run(1, RL); X.run(30); const n = X.ev.filter(e => e.e === 'shot' || e.e === 'launch').length; X.run(24, (i) => ({ fire: i % 6 < 3 })); return `${X.ev.filter(e => e.e === 'shot' || e.e === 'launch').length > n ? '撃てる' : '撃てない'}・${X.on() ? '続く' : 'やめる'}`; },
+  '跳ぶ': (X) => { X.run(1, RL); X.run(30); X.run(1, { act: [{ a: 'jump' }] }); let up = false; X.run(20, {}, () => { up = up || !X.me.ground; }); return `${up ? '跳べる' : '跳べない'}・${X.on() ? '続く' : 'やめる'}`; },
+  'しゃがむ・伏せる': (X) => { X.run(1, RL); X.run(40, { stance: 1 }); const c = X.me.st > 0.9; X.run(55, { stance: 2 }); return `${c ? 'しゃがめる' : 'しゃがめない'}・${X.me.st > 1.9 ? '伏せられる' : '伏せられない'}・${X.on() ? '続く' : 'やめる'}`; },
+  '持ち替える': (X) => { const n = X.spare(); X.run(1, RL); X.run(60); X.run(1, { act: [{ a: 'switch', slot: X.slot === 1 ? 0 : 1 }] }); X.run(90); X.run(1, { act: [X.r ? { a: 'long' } : { a: 'switch', slot: X.slot }] }); X.run(100); return `${X.on() ? '自動で続きから' : '始めから押し直す'}・${X.spare() === n && !X.loaded() ? '弾は減らない' : '弾が減る'}`; },
+  '近接': (X) => { X.run(1, RL); X.run(30); X.run(1, { act: [{ a: 'melee' }] }); X.run(60); return X.on() ? '続く' : 'やめる'; },
+  '倒れる': (X) => { const n = X.spare(), a = X.me; X.run(1, RL); X.run(30); a.down = true; a.hp = 1; X.run(5); const d = X.loaded() === 0 && X.spare() === n; return d ? '弾は減らない' : '弾が減る'; },
+};
+export const tries = TRY, person = one;
+
+export default async function () {
+  const { check, attempt, done } = suite('25', 'RPG の手動リロード');
+
+  await attempt('決まりを銃とくらべる', () => {
+    for (const [name, f] of Object.entries(TRY)) { const R = KINDS.map(k => f(one(k))); check(`${name}: RPG は、小銃・拳銃と同じ`, R[2] === R[0] && R[0] === R[1], KINDS.map((k, i) => `${k[0]} ${R[i]}`).join('｜')); }
+  });
+
+  await attempt('時間と弾', () => {
+    const T = KINDS.map(k => { const X = one(k), n = X.spare(), t0 = X.S.t; let used = -1, end = -1; X.run(1, RL); X.run(900, {}, () => { if (used < 0 && X.r && X.spare() < n) used = X.S.t; if (!X.on()) { end = X.S.t; return false; } }); return { k: k[0], s: (end - t0) / 60, used: (used - t0) / 60, in: X.loaded(), dn: n - X.spare(), X }; });
+    const R = T[2]; check('RPG は、リロードを押してから 4.2 秒で入る（小銃・拳銃より長い）', Math.abs(R.s - 4.2) < 0.06 && R.in === 1 && R.s > T[0].s && R.s > T[1].s, T.map(t => `${t.k} ${t.s.toFixed(2)} 秒`).join('・'));
+    check('予備が減るのは、入った時に 1 発だけ', R.dn === 1 && Math.abs(R.used - R.s) < 0.05, `押してから ${R.used.toFixed(2)} 秒で ${R.dn} 発`);
+    const Y = one(KINDS[2]); Y.me.inj.arm = 1; const t0 = Y.S.t; Y.run(1, RL); Y.run(900, {}, () => Y.on()); const s = (Y.S.t - t0) / 60; const Z = one(KINDS[0]), u0 = Z.S.t; Z.me.inj.arm = 1; Z.run(1, RL); Z.run(900, {}, () => Z.on()); check('腕のけがで遅くなる割合も、銃と同じ', Math.abs(s / R.s - ((Z.S.t - u0) / 60) / T[0].s) < 0.03 && s > R.s * 1.1, `RPG ${(s / R.s).toFixed(2)} 倍・小銃 ${(((Z.S.t - u0) / 60) / T[0].s).toFixed(2)} 倍`);
+    const E = one(KINDS[2]); for (let i = 0; i < 2; i++) { E.run(1, RL); E.run(260); E.run(1, { fire: true }); E.run(3); } const last = E.loaded() + E.spare(); E.run(1, RL); E.run(60); check('持っている 3 発を撃ち切ると、リロードを押しても始まらない', last === 0 && !E.on(), `残り ${last}`);
+    const F = one(KINDS[2]); F.me.inv.rpg.n = 0; F.run(60); F.me.inv.rpg.n = 2; F.run(120); check('弾薬箱などで予備が増えても、勝手には込めない', F.loaded() === 0 && !F.on());
+  });
+
+  await attempt('重い武器としての制限', () => {
+    const V = KINDS.map(k => { const A = one(k), dist = (X, o) => { const x = X.me.x, z = X.me.z; X.run(60, o); return Math.hypot(X.me.x - x, X.me.z - z); }; A.run(60, { mz: 1 }); const w = dist(A, { mz: 1 }); const B = one(k); B.run(1, RL); B.run(45, { mz: 1 }); const l = dist(B, { mz: 1 }); const C = one(k); C.run(1, RL); C.run(45, { mz: 1, stance: 1 }); const c = dist(C, { mz: 1, stance: 1 }); return { k: k[0], w, l, c, on: B.on() }; });
+    const [g, p, r] = V; check('込めながらの歩きは、銃では遅くならず、RPG では遅くなる（止まりはしない）', Math.abs(g.l / g.w - 1) < 0.02 && Math.abs(p.l / p.w - 1) < 0.02 && r.l < r.w * 0.85 && r.l > 1.5 && r.on, V.map(v => `${v.k} ${v.w.toFixed(2)}→${v.l.toFixed(2)}m/s（しゃがみ ${v.c.toFixed(2)}）`).join('・'));
+    const A = KINDS.map(k => { const X = one(k); X.run(1, RL); X.run(60, { ads: true }); const a = X.me.ads, on = X.on(); X.run(900, { ads: true }, () => X.on()); X.run(2, { ads: true }); return { k: k[0], a, on, b: X.me.ads, in: X.loaded() }; });
+    check('構えながら込められる（銃と同じ）。込め終わった時も、構えたまま', A.every(q => q.a > 0.95 && q.on && q.b > 0.95 && q.in > 0), A.map(q => `${q.k} 込めている間 ${q.a.toFixed(2)}・後 ${q.b.toFixed(2)}`).join('・'));
+    const M = one(KINDS[2]); M.run(1, RL); M.run(30); M.run(1, { act: [{ a: 'melee' }] }); M.run(80); M.run(45, { ads: true }); check('近接で途中でやめた後も、ふつうに構えられる（込めている扱いが残らない）', !M.on() && M.me.ads > 0.95, `構え ${M.me.ads.toFixed(2)}`);
+    const fresh = one(KINDS[2], { full: true }); fresh.run(40, { ads: true }); check('込めてある時の構え・歩き・走りは、今までどおり', fresh.me.ads > 0.95);
+  });
+
+  await attempt('途中でほかの事が起きた時', () => {
+    // 大きな地図で、低い壁を乗り越える・深い川で泳ぐ・倒れる・乗る・味方を起こす・引きずる。込めている途中から始めて、続くか・やめるかが、銃と同じか
+    const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 5, bots: true, roster: [{ pid: 'p1', name: 'P', team: 0 }] }), { S, w } = G; step(G, {}); const me = S.actors.find(a => a.pid != null); for (const a of S.actors) if (a !== me) { a.alive = false; a.dead = true; a.ai = null; } S.veh.length = 0;
+    const run = (n, o = {}, each) => { for (let i = 0; i < n; i++) { S.m.respawn.length = 0; me.spawnProt = 0; step(G, { [me.id]: idle(me, o) }); if (each && each(i) === false) break; } }, on = () => me.ws.st === 'reload';
+    const put = (x, y, z, yaw, k) => { Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, alive: true, dead: false, deployed: true, down: false, hp: 100, bleed: 0, veh: null, vault: null, swim: 0, st: 0, stance: 0, act: null }); me.warCls = k[1]; me.warLo = classLoadout(k[1]); me.inv = makeInventory(me.warLo); me.ws.slot = k[2]; me.ws.st = 'ready'; me.ws.t = 0; me.ws.rk = null; if (k[2] === 3) me.inv.rpg = { in: 0, n: 2, n0: 2 }; else { const g = curWeapon(me); g.mag = 0; g.ch = 0; } run(2); };
+    const left = (k) => k[2] === 3 ? me.inv.rpg.in === 0 && me.inv.rpg.n === 2 : (curWeapon(me).mag || 0) === 0;
+    // 低い壁: 高さ 0.6〜1.0m・厚み 0.5m まで・長さ 2m から
+    let wall = null, tries = 0; for (const b of w.boxes) { const gy = heightAt(w, (b.x0 + b.x1) / 2, b.z0 - 0.8), hh = b.y1 - gy; if (wall || tries > 400 || !(hh > 0.6 && hh < 1) || b.x1 - b.x0 < 2 || b.z1 - b.z0 > 0.5) continue; tries++; put((b.x0 + b.x1) / 2, gy, b.z0 - 0.45, 0, KINDS[0]); run(1, { mz: 1, act: [{ a: 'vault', jump: 1 }] }); let v = false; run(20, { mz: 1 }, () => { v = v || !!me.vault; return !v; }); if (v) wall = [(b.x0 + b.x1) / 2, gy, b.z0 - 0.45]; }
+    let deep = null; const R = S.m.rect; for (let z = R[1]; z < R[3] && !deep; z += 6) for (let x = R[0]; x < R[2] && !deep; x += 6) { const wl = w.waterAt && w.waterAt(x, z); if (wl != null && wl - heightAt(w, x, z) > 1.9) deep = [x, wl - 1.3, z]; }
+    const h0 = (S.m.hq || [])[0], P0 = h0 ? [h0[0], heightAt(w, h0[0], h0[1]), h0[1]] : [R[0] + 60, heightAt(w, R[0] + 60, R[1] + 60), R[1] + 60];
+    const T = KINDS.map(k => { const o = { k: k[0] };
+      if (wall) { put(wall[0], wall[1], wall[2], 0, k); run(1, RL); run(5); let v = false; run(1, { mz: 1, act: [{ a: 'vault', jump: 1 }] }); run(20, { mz: 1 }, () => { v = v || !!me.vault; return !v; }); run(3, { mz: 1 }); o.v = [v, on(), left(k)]; }
+      if (deep) { put(P0[0], P0[1], P0[2], 0, k); let s = false; run(1, RL); run(5); const was = on(); Object.assign(me, { x: deep[0], y: deep[1], z: deep[2] }); run(30, {}, () => { s = s || !!me.swim; }); o.s = [s, was, on(), left(k)]; }
+      put(P0[0], P0[1], P0[2], 0, k); run(1, RL); run(30); fatal(S, me, null, 'chest', 0, 1, [], 'bullet'); o.down = me.down; run(30, {}, () => { me.dbno = 60; }); o.d = [on(), left(k)]; run(600, {}, () => { me.dbno = 60; return on(); }); o.d2 = !left(k); me.down = false; me.dbno = 0; me.hp = 100;
+      for (const [key, type, seat] of [['r1', 'humvee', 1], ['r2', 'quad', 1], ['r3', 'humvee', 0]]) { put(P0[0], P0[1], P0[2], 0, k); run(1, RL); run(20); const v = makeVehicle(S, type, me.team, P0[0] + 2, P0[2], 0, w); v.noB = 1e12; const ok = vehEnter(S, w, me, [], { id: v.id, seat, spawn: true }); run(20); const a = on(), l = left(k); run(600, {}, () => on()); o[key] = [!!ok && !!me.veh, a, l, !left(k)]; me.veh = null; S.veh.length = 0; }
+      const mate = S.actors.find(b => b !== me && b.team === me.team), down = () => Object.assign(mate, { alive: true, dead: false, deployed: true, down: true, dbno: 60, hp: 1, x: P0[0], z: P0[2] + 1.1, y: P0[1], veh: null, st: 0 });
+      for (const [key, op] of [['a', 'revive'], ['g', 'drag']]) { put(P0[0], P0[1], P0[2], 0, k); down(); run(1, RL); run(10); run(1, { act: [{ a: 'op', k: 'person', op, id: mate.id }] }); run(3); const in2 = op === 'drag' ? me.drag != null : !!me.act; run(20); o[key] = [in2, on(), left(k)]; if (me.drag != null) run(1, { act: [{ a: 'op', k: 'person', op: 'drag', id: mate.id }] }); me.act = null; mate.alive = false; mate.dead = true; mate.down = false; mate.x = -500; run(2); }
+      return o; });
+    const K = T[2], same = (q) => T.every(t => JSON.stringify(t[q]) === JSON.stringify(T[0][q])), say = (q) => T.map(t => `${t.k} ${t[q] ? t[q].join('/') : '試せない'}`).join('・');
+    check('乗り越えても続く（銃と同じ）', !!wall && K.v[0] && K.v[1] && same('v'), say('v'));
+    check('深い水で泳ぎ始めても続く（銃と同じ）', !!deep && K.s[0] && K.s[1] && K.s[2] && same('s'), say('s'));
+    check('倒れても続き、倒れたまま入る（銃と同じ）', T.every(t => t.down) && K.d[0] && K.d2 && same('d') && same('d2'), T.map(t => `${t.k} 倒れて ${t.d[0] ? '続く' : 'やめる'}・${t.d2 ? '入る' : '入らない'}`).join('・'));
+    check('乗り物に乗っても続き、席で入る（助手席・荷台・運転席。銃と同じ）', ['r1', 'r2', 'r3'].every(q => K[q][0] && K[q][1] && K[q][3] && same(q)), ['r1', 'r2', 'r3'].map(say).join(' ／ '));
+    check('味方を起こす・引きずるのを始めても続く（銃と同じ）', ['a', 'g'].every(q => K[q][0] && K[q][1] && same(q)), ['a', 'g'].map(say).join(' ／ '));
+  });
+
+  await attempt('込め終わった直後に撃つ', () => {
+    // 引き金: 込め終わる前に引いて押し続けた・終わった次のステップで引いた。拳銃（1 発ずつ）とくらべる
+    const Q = [KINDS[1], KINDS[2]].map(k => { const shot = (X) => X.ev.filter(e => e.e === 'shot' || e.e === 'launch').length, A = one(k); A.run(1, RL); A.run(30); let n = 0; A.run(900, { fire: true }, () => { n++; return A.on(); }); A.run(20, { fire: true }); const held = shot(A); A.run(2); A.run(3, { fire: true }); const B = one(k), t0 = B.S.t; B.run(1, RL); B.run(900, {}, () => B.on()); const t1 = B.S.t; B.run(1, { fire: true }); B.run(2); return { k: k[0], held, again: shot(A), now: shot(B), wait: (t1 - t0) / 60 }; });
+    check('込めている間から引き金を押し続けても、終わった瞬間に勝手には出ない。離して引き直すと撃てる（拳銃と同じ）', Q.every(q => q.held === 0 && q.again === 1), Q.map(q => `${q.k} 押し続け ${q.held} 発・引き直し ${q.again} 発`).join('・'));
+    check('入った次のステップで引けば、すぐ撃てる', Q.every(q => q.now === 1), Q.map(q => `${q.k} ${q.now} 発（押してから ${q.wait.toFixed(2)} 秒）`).join('・'));
+    const C = one(KINDS[2], { full: true }), L = []; let prev = C.me.inv.rpg.in; C.run(2400, () => { const r = C.me.inv.rpg; return r.in ? { fire: C.S.t % 2 === 0, ads: true } : { ads: true, ...(C.on() ? {} : RL) }; }, () => { if (prev && !C.me.inv.rpg.in) L.push(C.S.t); prev = C.me.inv.rpg.in; }); const g = L.slice(1).map((v, i) => (v - L[i]) / 60);
+    check('いちばん早く押し続けても、次の 1 発までは 4.2 秒より短くならない', L.length === 3 && g.every(v => v >= 4.2 && v < 4.5), `${L.length} 発・間 ${g.map(v => v.toFixed(2)).join('・')} 秒`);
+  });
+
+  await attempt('ボタンの受け取り', () => {
+    const X = one(KINDS[2]), q = (f, o = {}) => already(X.me, { a: 'reload', ...o }); const empty = q(); X.run(1, RL); const doing = q(), dbl = q(0, { fast: true }); X.run(300); const full = q(); X.me.inv.rpg = { in: 0, n: 0, n0: 2 }; const none = q();
+    check('空なら受け取る・込めている途中（2 回押しても）は「している」・込めてある・予備がない時は「することがない」', empty === null && doing === 'doing' && dbl === 'doing' && full === 'idle' && none === 'idle', [empty, doing, dbl, full, none].join('・'));
+    const Y = one(KINDS[2]); Y.run(1, RL); Y.run(20); Y.run(1, { act: [{ a: 'consol', hold: true }] }); Y.run(5); check('押し続けても（銃では弾倉をまとめる操作）、込めるのは続く', Y.on());
+  });
+
+  await attempt('手と弾頭（三人称の体）', () => {
+    const B = new Float32Array(NBONE * 12), bone = (i) => [B[i * 12], B[i * 12 + 1], B[i * 12 + 2]], tip = (i, L) => [0, 1, 2].map(k => B[i * 12 + k] + B[i * 12 + 6 + k] * L), D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let n = 0, far = 0, hand = 0, axis = 0, arm = 0, seen = 0, jump = 0; const bad = [];
+    for (const h of [1.68, 1.8, 1.9]) for (const stance of [0, 1, 2]) for (const pitch of [-1, 0, 0.9]) for (const lean of [-1, 0, 1]) for (const mz of [0, 2.3]) {
+      let pc = null;
+      for (let t = 0; t <= 4.2; t += 1 / 30) {
+        const u = Math.min(0.999, t / 4.2), r = computePose({ x: 3, y: 1, z: -2, yaw: 0.7, pitch, h, stance, lean, moveX: 0, moveZ: mz, phase: 1.3, hold: 'rifle', rocket: true, ads: 0, low: 0, reload: u, state: 'normal', stateT: 0 }, B); n++;
+        // 弾頭の太い所（筒の座標で前 0.455〜0.53m・右 0.042m）から、左手（手首〜指先）までの近さ。太い所の半径は 4.25cm
+        const q = r.gun.rk, w = bone(7), e = bone(6), s = bone(5); arm = Math.max(arm, D(s, e) - 0.291 * h / 1.8, D(e, w) - 0.261 * h / 1.8);
+        if (!q) { pc = null; continue; } seen++; const P = (z) => [0, 1, 2].map(k => q.p[k] - q.l[k] * 0.042 + q.f[k] * z), A = P(0.455), C = P(0.53); let m = 9; for (let i = 0; i <= 8; i++) { const H = tip(7, 0.17 * h / 1.8 * i / 8); for (let j = 0; j <= 6; j++) m = Math.min(m, D(H, [0, 1, 2].map(k => A[k] + (C[k] - A[k]) * j / 6))); }
+        hand = Math.max(hand, m); if (m > 0.085) { far++; bad.push([h, stance, pitch, lean, mz, u.toFixed(2), m.toFixed(3)].join('/')); }
+        if (pc) jump = Math.max(jump, D(A, pc)); pc = A;
+        if (u > 0.5) { const d = [0, 1, 2].map(k => q.p[k] - r.gun.p[k]), al = d[0] * r.gun.f[0] + d[1] * r.gun.f[1] + d[2] * r.gun.f[2]; axis = Math.max(axis, Math.hypot(...d.map((v, k) => v - r.gun.f[k] * al)) + Math.max(0, -al)); }
+      }
+    }
+    // ほかの動作が重なった時: 弾頭を描くなら、手に触れている。両手が別の事をしている時は、筒を吊るので描かない
+    let on2 = 0, off2 = 0; const bad2 = []; for (const [nm, o, show] of [['乗り越え', { vaultU: 0.3, vaultP: [0, 0.9, 0.5] }, 1], ['無線', { act: 'radio', actT: 0.5 }, 1], ['扉', { act: 'knob', actT: 0.8, actP: [0.2, 1, 0.6] }, 1], ['扉を押す', { gest: 'push', gestT: 0.5, gestP: [0, 1.2, 0.7] }, 1], ['走りかけ', { moveZ: 5, air: 0.6 }, 1], ['引きずる', { act: 'drag', actT: 0.5, actP: [0.1, 0.3, 0.6], low: 1 }, 0], ['手当て', { act: 'kneel', actT: 0.5 }, 0], ['包帯', { act: 'bandage', actT: 0.5 }, 0], ['泳ぐ', { act: 'swim', actT: 0.3, hold: 'none' }, 0]]) for (const u of [0.25, 0.4, 0.55, 0.7, 0.8]) {
+      const r = computePose({ x: 3, y: 1, z: -2, yaw: 0.7, pitch: 0, h: 1.8, stance: 0, lean: 0, moveX: 0, moveZ: 0, phase: 1.3, hold: 'rifle', rocket: true, ads: 0, low: 0, reload: u, state: 'normal', stateT: 0, ...o }, B), q = r.gun && r.gun.rk; if (!!q !== !!show) bad2.push(`${nm} ${u} ${q ? '描く' : '描かない'}`); if (!q) { off2++; continue; } on2++;
+      const P = (z) => [0, 1, 2].map(k => q.p[k] - q.l[k] * 0.042 + q.f[k] * z), A = P(0.455), C = P(0.53); let m = 9; for (let i = 0; i <= 8; i++) { const H = tip(7, 0.17 * i / 8); for (let j = 0; j <= 6; j++) m = Math.min(m, D(H, [0, 1, 2].map(k => A[k] + (C[k] - A[k]) * j / 6))); } if (m > 0.085) bad2.push(`${nm} ${u} 手から ${(m * 100).toFixed(0)}cm`);
+    }
+    check('ほかの動作が重なっても、弾頭は手から離れない（乗り越え・無線・扉・跳ぶ）。両手を別に使う間は描かない（起こす・包帯・泳ぐ・引きずる）', !bad2.length, bad2.slice(0, 4).join('・') || `持っている ${on2}・描かない ${off2}`);
+    check(`弾頭が見えている間、左手は弾頭に触れている（${n.toLocaleString()} 通り。姿勢・向き・体格・歩き）`, seen > n * 0.5 && far === 0, `弾頭の軸と手のいちばん遠い時 ${(hand * 100).toFixed(1)}cm（太い所の半径 4.25cm）${bad.length ? '・外れ ' + bad.slice(0, 3).join(' ') : ''}`);
+    check('差し込む間、弾頭は筒の軸の上を動き、筒の後ろへ突き抜けない', axis < 0.01, `ずれ 最大 ${(axis * 1000).toFixed(1)}mm`);
+    check('腕は伸びすぎない（骨の長さのまま届く）', arm < 0.005, `長すぎ 最大 ${(arm * 1000).toFixed(1)}mm`); check('弾頭が急に飛ばない（1/30 秒に 15cm まで）', jump < 0.15, `最大 ${(jump * 100).toFixed(1)}cm`);
+  });
+
+  await attempt('ボット', () => {
+    const G = createGame({ map: 'riverbend', mode: 'war', size: 'medium', seed: 5, bots: true, roster: [] }), { S, w } = G; step(G, {});
+    const E = S.actors.find(a => a.team === 0 && a.ai), foe = S.actors.find(a => a.team === 1 && a.ai); for (const a of S.actors) if (a !== E && a !== foe) { a.alive = false; a.dead = true; a.ai = null; } S.m.respawn.length = 0; S.veh.length = 0;
+    const R = S.m.rect; let P = null; for (let z = R[1] + 120; z < R[3] - 220 && !P; z += 17) for (let x = R[0] + 120; x < R[2] - 120 && !P; x += 19) { let ok = !(S.m.hq || []).some(h => Math.hypot(h[0] - x, h[1] - z) < 170); for (let d = 0; d <= 110 && ok; d += 5) { const y = heightAt(w, x, z + d); if (Math.abs(y - heightAt(w, x, z)) > 1.2 || (w.waterAt && w.waterAt(x, z + d) != null)) ok = false; } if (ok && !w.boxes.some(b => b.x1 > x - 12 && b.x0 < x + 12 && b.z1 > z - 12 && b.z0 < z + 115 && b.y1 > heightAt(w, x, z) + 0.4)) P = [x, z]; }
+    check('試す場所がある', !!P, P && P.join('/')); if (!P) return;
+    const put = (a, x, z, yaw) => Object.assign(a, { x, z, y: heightAt(w, x, z), vx: 0, vz: 0, vy: 0, alive: true, dead: false, deployed: true, down: false, hp: 100, bleed: 0, spawnProt: 0, hqProt: 0, veh: null, yaw, pitch: 0, st: 0 });
+    put(E, P[0], P[1], 0); E.warCls = 'engineer'; E.warLo = classLoadout('engineer'); E.inv = makeInventory(E.warLo); E.ws.slot = 0; E.ws.st = 'ready'; E.ws.t = 0; foe.ai = null; foe.alive = false; foe.dead = true;
+    const log = []; let loadV = 0, loadN = 0, early = 0, prev = E.inv.rpg.in, t0 = -1; const run = (sec, each) => { for (let i = 0; i < sec * 60; i++) { E.hp = 100; E.bleed = 0; S.m.respawn.length = 0; for (const e of step(G, {}) || []) if (e.id === E.id && (e.e === 'launch' || e.e === 'reload' && e.k === 'rocket' || e.e === 'reloaded' && E.ws.slot === 3 || e.e === 'dry')) log.push([e.e, S.t / 60]); if (E.ws.st === 'reload' && E.ws.slot === 3) { if (t0 < 0) t0 = S.t; loadV = Math.max(loadV, S.t - t0 > 40 ? E.spd || 0 : 0); loadN++; } else if (t0 >= 0) { if (E.inv.rpg.in > prev && (S.t - t0) / 60 < 4.1) early++; t0 = -1; } if (E.inv.rpg.in > prev && !log.some(q => q[0] === 'reload')) early++; prev = E.inv.rpg.in; if (each && each(i) === false) break; } };
+    // 敵が見えない: 空の RPG を、自分で持ち替えて込め、銃へ戻す
+    E.inv.rpg = { in: 0, n: 2, n0: 2 }; prev = 0; run(25, () => !(E.inv.rpg.in && E.ws.slot === 0 && E.ws.st === 'ready')); check('空のまま戦いが静かになると、ボットは持ち替えてリロードを押し、込めてから銃へ戻す', E.inv.rpg.in === 1 && E.inv.rpg.n === 1 && E.ws.slot === 0 && log.filter(q => q[0] === 'reload').length === 1 && loadN >= 245, log.map(q => q[0] + ' ' + q[1].toFixed(1)).join('・') + `・込めていた ${(loadN / 60).toFixed(1)} 秒・その間の速さ 最大 ${loadV.toFixed(2)}m/s`);
+    check('込めている間のボットの速さは、人と同じ（走らない）', loadV < 2.6, loadV.toFixed(2) + 'm/s');
+    // 離れた乗り物が相手: 撃つ → その場で込める → また撃つ
+    log.length = 0; put(E, P[0], P[1], 0); E.inv.rpg = { in: 1, n: 2, n0: 2 }; prev = 1; const v = makeVehicle(S, 't90', 1, P[0], P[1] + 90, Math.PI / 2, w); v.noB = 1e12; v.prot = 0; foe.alive = true; foe.dead = false; put(foe, v.x, v.z, 0); const inV = vehEnter(S, w, foe, [], { id: v.id, seat: 0, spawn: true }); v.hp = v.hp0 = 1e6;
+    // 相手がどこにいるかは、知っていることにする（気づく早さは、ここでは試さない）
+    const know = () => { if (E.ai.tgt !== foe.id) { E.ai.tgt = E.ai.tgtId = foe.id; E.ai.seenT = S.t; E.ai.tgtPos = [foe.x, foe.y, foe.z]; E.yaw = Math.atan2(foe.x - E.x, foe.z - E.z); } }; know();
+    run(60, (i) => { if (i % 30 === 0) know(); return log.filter(q => q[0] === 'launch').length < 3; }); const f = log.filter(q => q[0] === 'launch').map(q => q[1]), ld = log.filter(q => q[0] === 'reload').length;
+    check('離れた乗り物には、撃つたびに自分で込めて、3 発を撃つ。人がいちばん早く撃つ時（4.2 秒）より早くはならない', f.length === 3 && ld === 2 && f[1] - f[0] >= 4.2 && f[2] - f[1] >= 4.2 && f[2] - f[0] < 30, log.map(q => q[0] + ' ' + q[1].toFixed(1)).join('・') + `・相手は乗っている ${!!inV}・見つけた ${E.ai.tgt === foe.id}`);
+    check('ボットも、押さずに入ったり、4.2 秒より早く入ったりしない', early === 0);
+  });
+  return done();
+}
+
 @@@@ FILE tests/stage4/route.mjs text 8172
 // 作業17。実際の入力を作る所まで通し、敵と用事を別方向に置いて行き先を区別する。
 import { suite } from './lib.mjs';
@@ -63691,11 +64230,107 @@ export default async function () {
   return done();
 }
 
-@@@@ FILE tests/stage4/wheel-ui.mjs text 15668
+@@@@ FILE tests/stage4/wheel-look.mjs text 17733
+// 作業24（0.1.161）: ドラッグして選ぶ円（投げ物・道具・要請・呼ぶ）の見た目を、ふだんの HUD とそろえる
+//   node tests/stage4.mjs 25m
+// 期待値は、本人の指示（01-02 03:40）から: 選んでいると分かるが、光って見えるほど強くしない（光・強い明るさ・大きな拡大は使わない）・面を少しだけ明るくして細い枠・
+//  面、線、角丸、字はふだんの HUD と同じ（下に並ぶ武器の枠とくらべる）・背景は暗くしない・名前と絵の両方・指で隠れない・屋外、暗い室内、空、地面のどれでも見分けられる・選ぶ、やめる反応は変えない
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { suite } from './lib.mjs';
+import { launch, openPage, waitTitle, touchControls, INIT, ROOT } from '../lib/browser.mjs';
+
+const dir = path.join(ROOT, 'test-results/stage4/wheel-look'), f0 = (v) => v.toFixed(0), f1 = (v) => v.toFixed(1);
+const SIZES = [['iphone17pro-横', 874, 402, { l: 62, r: 62, b: 20 }, 90], ['iphone17pro-縦', 402, 874, { t: 62, b: 34 }, 0]];
+const WHEELS = [['投げ物', 'nade', [0, -1], 1], ['投げ物（数が 0）', 'nade', [-1, 0], 1], ['道具', 'gad', [0, -1], 1], ['要請', 'comm', [0, 1], 0], ['呼ぶ', 'call', [0, 1], 0]];
+const TURN = ([x, y]) => { const t = window.__app.stage, o = t.toStage(0, 0), a = t.toStage(1, 0), b = t.toStage(0, 1); return [x * (a[0] - o[0]) + y * (a[1] - o[1]), x * (b[0] - o[0]) + y * (b[1] - o[1])]; };
+// 開いた円と、くらべるふだんの HUD（持っていない方の武器の枠・ふつうのボタン）の形
+const READ = () => {
+  const e = document.querySelector('#hud .hud-radial'); if (!e.querySelector('.rc')) return null; const R = (q) => { const r = q.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const look = (q) => { const s = getComputedStyle(q), v = q.querySelector('svg'); return { face: s.backgroundColor, img: s.backgroundImage, line: s.borderTopColor, lw: parseFloat(s.borderTopWidth), ls: s.borderTopStyle, r: parseFloat(s.borderTopLeftRadius), glow: s.boxShadow, filter: s.filter, op: +s.opacity, color: s.color, font: s.fontFamily, sel: q.classList.contains('sel'), dis: q.classList.contains('dis'), name: (q.querySelector('b') || q.firstChild).textContent.trim(), sub: (q.querySelector('small') || { textContent: '' }).textContent, icon: v ? v.getBoundingClientRect().width : 0, pic: v ? v.innerHTML : '', rect: R(q) }; };
+  const wp = [...document.querySelectorAll('#hud .hb.hb-wpn')], B = (q) => { const s = getComputedStyle(q); return { face: s.backgroundColor, line: s.borderTopColor, lw: parseFloat(s.borderTopWidth), r: parseFloat(s.borderTopLeftRadius), font: getComputedStyle(q.querySelector('.lb')).fontFamily }; };
+  return { ri: [...e.querySelectorAll('.ri')].map(look), pk: [...e.querySelectorAll('.pk.sel')].map(look), wpn: B(wp.find(q => !q.classList.contains('cur'))), cur: B(wp.find(q => q.classList.contains('cur'))), ring: R(e.querySelector('.rc')), mid: [e, ...e.querySelectorAll('*')].filter(q => !q.closest('.ri, .pk')).flatMap(q => [...q.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).map(n => n.data.trim())).join(' '), skip: [...document.querySelectorAll('#hud .hud-radial .mid, #hud .hud-radial .dz, #hud [data-btn], #hud .hud-mm, #hud canvas')].map(R).filter(q => q[2] - q[0] < innerWidth * 0.8), sel: window.__app.input.radial ? window.__app.input.radial.sel : null };
+};
+// 2 枚の絵の、札ごとの面の明るさ（まん中の値）と、線の所の平均の色。out: 札とボタンの外で、暗くなった点の割合
+const PIX = async ([a64, b64, chips, skip, ring]) => {
+  const px = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); return { w: im.width, h: im.height, d: x.getImageData(0, 0, im.width, im.height).data }; };
+  const A = await px(a64), B = await px(b64), L = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2], med = (q) => q.sort((x, y) => x - y)[q.length >> 1];
+  const one = (P, R) => { const f = []; for (let y = Math.ceil(R[1]) + 3; y < R[3] - 3; y++) for (let x = Math.ceil(R[0]) + 3; x < R[2] - 3; x++) { if (x < 0 || y < 0 || x >= P.w || y >= P.h) continue; f.push(L(P.d, (y * P.w + x) * 4)); } return med(f); };
+  const edge = (P, R) => { const s = [0, 0, 0]; let n = 0; const add = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= P.w || y >= P.h) return; const i = (y * P.w + x) * 4; s[0] += P.d[i]; s[1] += P.d[i + 1]; s[2] += P.d[i + 2]; n++; }; for (let x = R[0] + 8; x < R[2] - 8; x++) { add(x, R[1]); add(x, R[3] - 1); } for (let y = R[1] + 8; y < R[3] - 8; y++) { add(R[0], y); add(R[2] - 1, y); } return s.map(v => v / (n || 1)); };
+  let n = 0, dark = 0; const c = [(ring[0] + ring[2]) / 2, (ring[1] + ring[3]) / 2], r = (ring[2] - ring[0]) / 2, hit = (x, y, M) => [...chips, ...skip].some(q => x >= q[0] - M && x <= q[2] + M && y >= q[1] - M && y <= q[3] + M);
+  for (let y = 0; y < A.h; y += 2) for (let x = 0; x < A.w; x += 2) { if (Math.abs(Math.hypot(x - c[0], y - c[1]) - r) < 5 || hit(x, y, 5)) continue; const i = (y * A.w + x) * 4; n++; if (L(B.d, i) < L(A.d, i) - 8) dark++; }
+  return { a: chips.map(R => one(A, R)), b: chips.map(R => one(B, R)), ea: chips.map(R => edge(A, R)), eb: chips.map(R => edge(B, R)), n, dark: dark / (n || 1) * 100 };
+};
+// 背景を 1 枚で止める: 描くのをやめるだけでは、画面の合成し直しで、止めた絵が変わることがある（2 回目の実行で、背景だけが全体に暗くなった）。描いた絵を写し、同じ場所へ置く
+const STILL = async () => {
+  const g = window.__app.game, c = g.r.gl.canvas; g._render = window.__r0; g._render(1 / 60, {}); const u = c.toDataURL('image/png'); g._render = () => {};
+  const im = new Image(), q = getComputedStyle(c); im.id = '__still'; im.src = u; im.style.cssText = `position:absolute;left:${c.offsetLeft}px;top:${c.offsetTop}px;width:${c.offsetWidth}px;height:${c.offsetHeight}px;transform:${q.transform};transform-origin:${q.transformOrigin};z-index:${q.zIndex};pointer-events:none`;
+  await im.decode(); c.parentNode.insertBefore(im, c.nextSibling);
+};
+const LUM = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return n / 4096; };
+
+export default async function run() {
+  const { check, attempt, done } = suite('25m', '選ぶ円の見た目を、ふだんの HUD とそろえる（画面）');
+  fs.mkdirSync(dir, { recursive: true }); const env = await launch(['--disable-gpu-compositing']), rows = [];
+  try {
+    for (const [name, w, h, ins, orient] of SIZES) await attempt(name, async () => {
+      const { page, logs, ctx } = await openPage(env, 'dist/claude/preview.html', { w, h, touch: true, mobile: true, init: INIT }); await waitTitle(page, 240000);
+      await page.evaluate(([ins, o]) => { window.__testInsets = ins; window.__testOrient = o; window.__app._seed = () => 7; window.__app.startWar({ wmode: 'conquest', size: 'medium', team: 0 }); }, [ins, orient]);
+      await page.waitForSelector('#hud .hud-deploy.on .dps-go', { timeout: 240000 }); await page.waitForFunction(() => +getComputedStyle(document.querySelector('#fade')).opacity < 0.05, null, { timeout: 120000 }); const { tapAt, center, touch } = await touchControls(page); await tapAt(await center('#hud .dps-go'), 70);
+      await page.waitForFunction(() => window.__app.game.p.alive, null, { timeout: 180000 }); await delay(2000);
+      await page.evaluate(() => { const g = window.__app.game, p = g.p; window.__app.stage.layout(); window.__app.hud.layout(); const keep = p.inv.gear.filter(q => q.id === 'bandage'); p.inv.gear = [...keep, { id: 'frag', n: 2 }, { id: 'impact', n: 1 }, { id: 'smoke', n: 2 }, { id: 'flash', n: 0 }, { id: 'ammobig', n: 1 }, { id: 'atmine', n: 2 }]; p.inv.long = 'rpg'; p.inv.rpg = { in: 1, n: 2 }; g.gadSel = g.nadeSel = null; g._fixSlots(); g._hud(0); for (const a of g.S.actors) if (a !== p) { a.ai = null; a.alive = false; a.dead = true; a.x = -500; } window.__r0 = g._render; });
+      // 4 つの背景: 屋外（前）・空・地面・屋根の下のいちばん暗い所。絵は 1 枚で止める
+      const shot = async () => (await page.screenshot()).toString('base64'), home = await page.evaluate(() => { const g = window.__app.game, p = g.p; return [p.x, p.y, p.z, g.yaw]; });
+      const hold = async ([x, y, z, yaw], pitch) => { let a; for (let t = 0; t < 5; t++) { await page.evaluate(([x, y, z, yaw, pitch]) => { const g = window.__app.game; const o = document.getElementById('__still'); if (o) o.remove(); g._render = window.__r0; Object.assign(g.p, { x, y, z, vx: 0, vy: 0, vz: 0, hp: 100 }); g.yaw = yaw; g.pitch = pitch; }, [x, y, z, yaw, pitch]); await delay(800); await page.evaluate(STILL); await delay(200); a = await shot(); if (await page.evaluate(LUM, a) > 20) break; } return a; };
+      const rooms = await page.evaluate(() => { const g = window.__app.game, w = g.w || g.G.w, R = []; for (const b of w.boxes) { if (b.x1 - b.x0 < 5 || b.z1 - b.z0 < 5 || b.y1 - b.y0 > 0.6) continue; const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; R.push([x, b.y0 - 2.6, z]); } const n = Math.max(1, Math.floor(R.length / 8)); return R.filter((q, i) => i % n === 0).slice(0, 8); });
+      let room = null, low = 1e9; for (const q of rooms) { const l = await page.evaluate(LUM, await hold([...q, 2.4], -0.05)); if (l < low) { low = l; room = [...q, 2.4]; } }
+      for (const [bg, at, pitch] of [['屋外', home, 0], ['暗い室内', room, -0.05], ['空', home, 0.75], ['地面', home, -0.75]]) {
+        const a = await hold(at, pitch), lum = await page.evaluate(LUM, a);
+        for (const [label, btn, dv, pics] of WHEELS) {
+          const c = await center(`#hud [data-btn="${btn}"]`); if (!c) throw new Error('ボタンがない ' + btn);
+          const u = await page.evaluate(TURN, dv), held = () => page.evaluate(() => { const g = window.__app.game; return [g.nadeSel, g.gadSel, g.p.ws.slot, g.p.ws.gear, !!g.app.input.radial, document.querySelectorAll('#hud .hb.under').length].join(); }), h0 = await held(), to = { x: c.x + u[0] * 56, y: c.y + u[1] * 56 };
+          const go = async (p, q) => { for (let k = 1; k <= 4; k++) { await touch('touchMove', [{ x: p.x + (q.x - p.x) * k / 4, y: p.y + (q.y - p.y) * k / 4, id: 31 }]); await delay(30); } await delay(350); };
+          await touch('touchStart', [{ x: c.x, y: c.y, id: 31 }]); await delay(60); await go(c, to); const S = await page.evaluate(READ); if (!S) { await touch('touchEnd', []); throw new Error('円が開かない ' + label); }
+          const on = await page.screenshot(); fs.writeFileSync(path.join(dir, `${name}-${bg}-${label}.png`), on);
+          // 指をボタンへ戻す（何も選んでいない）→ 同じ札の、選ぶ前の明るさ
+          await go(to, c); const N = await page.evaluate(READ), off = await shot(); await touch('touchEnd', []); await delay(150);
+          const i = S.ri.findIndex(q => q.sel), R = S.ri.map(q => q.rect), P = await page.evaluate(PIX, [off, on.toString('base64'), R, S.skip, S.ring]), D = await page.evaluate(PIX, [a, on.toString('base64'), [...R, ...S.pk.map(q => q.rect)], S.skip, S.ring]);
+          rows.push({ at: `${name}・${bg}・${label}`, bg, lum, pics, S, N, i, from: P.a[i], to: P.b[i], line: [P.ea[i], P.eb[i]], rest: P.b.filter((_, k) => k !== i && !S.ri[k].dis), dark: D.dark, n: D.n, same: h0 === await held(), finger: to, size: [w, h] });
+        }
+      }
+      const err = logs.filter(l => l.startsWith('pageerror')); if (err.length) check(`${name}: 画面の誤りがない`, false, err.slice(0, 2).join(' ')); await ctx.close();
+    });
+    const n = rows.length, sel = rows.map(r => ({ at: r.at, ...r.S.ri[r.i], from: r.from, to: r.to, line2: r.line })), chips = rows.flatMap(r => [...r.S.ri, ...r.S.pk].map(q => ({ at: `${r.at} ${q.name}`, ...q, wpn: r.S.wpn, cur: r.S.cur }))), worst = (L, f) => L.reduce((m, q) => !m || f(q) < f(m) ? q : m, null);
+    check('4 つの背景・5 通りの円・2 つの向きで開き、どれも 1 つだけ選ばれる', n === 40 && rows.every(r => r.i >= 0 && r.S.ri.filter(q => q.sel).length === 1 && r.N.ri.every(q => !q.sel)), `${n}通り・背景の明るさ ${[...new Set(rows.map(r => r.bg))].map(b => b + ' ' + f0(rows.find(r => r.bg === b).lum)).join('・')}`);
+    const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number), nose = chips.filter(q => q.glow !== 'none' || q.filter !== 'none');
+    check('光る影・光らせる効果が、どの札にもない', chips.length > 150 && !nose.length, nose.length ? nose[0].at + ' ' + nose[0].glow : `${chips.length}枚`);
+    check('札の面・角丸・線の太さは、ふだんの武器の枠と同じ。線の色も、選んでいない札は同じ', chips.every(q => q.face === q.wpn.face && q.r === q.wpn.r && Math.abs(q.lw - q.wpn.lw) < 0.3 && (q.sel || q.line === q.wpn.line)) && chips.every(q => rgb(q.face)[3] < 0.9), `面 ${chips[0].wpn.face}・角丸 ${chips[0].wpn.r}・線 ${chips[0].wpn.lw} ${chips[0].wpn.line}`);
+    check('選んでいる札に重ねる色は、持っている武器の枠の面と同じ 1 色だけ', sel.every((q, k) => { const c = rgb(rows[k].S.cur.face).join(), s = [...new Set((q.img.match(/rgba?\([^)]*\)/g) || []).map(v => rgb(v).join()))]; return s.length === 1 && s[0] === c; }), sel[0].img + ' ／ 武器の枠 ' + rows[0].S.cur.face);
+    const up = sel.map(q => ({ ...q, d: q.to - q.from })), lo = worst(up, q => q.d), hi = worst(up, q => -q.d);
+    check('選ぶと、面が少しだけ明るくなる（同じ札の前後で、255 のうち 10〜60）。どの背景でも', up.length === 40 && lo.d >= 10 && hi.d <= 60, `いちばん小さい ${f0(lo.d)}（${lo.at} ${f0(lo.from)}→${f0(lo.to)}）・大きい ${f0(hi.d)}（${hi.at}）`);
+    const far = (q) => Math.hypot(...q.line2[0].map((v, i) => v - q.line2[1][i])), ln = worst(up, far);
+    check('選ぶと、枠の色も変わる（細い線のまま）', up.every(q => far(q) >= 12 && q.lw <= 1.5), `色の違い いちばん小さくて ${f0(far(ln))}（${ln.at}）`);
+    const hot = worst(up, q => -q.to); check('選んでいる札も、光って見えるほど明るくない（明るい空の前でも、255 のうち 170 まで）', hot.to <= 170, `いちばん明るい ${f0(hot.to)}（${hot.at}）`);
+    const big = rows.filter(r => r.pics).map(r => ({ at: r.at, k: r.S.ri[r.i].icon / r.N.ri[r.i].icon })), sz = rows.map(r => { const a = r.S.ri[r.i].rect, b = r.N.ri[r.i].rect; return Math.max(...a.map((v, i) => Math.abs(v - b[i]))); }); check('選んでも、絵も札も大きくならない・動かない', big.length === 24 && big.every(q => q.k < 1.06) && Math.max(...sz) < 0.6, `絵の倍率 最大 ${Math.max(...big.map(q => q.k)).toFixed(2)}・札のずれ 最大 ${Math.max(...sz).toFixed(1)} 点`);
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, Y = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]), con = (c, g) => (Math.max(Y(rgb(c)), lin(g)) + 0.05) / (Math.min(Y(rgb(c)), lin(g)) + 0.05), txt = rows.flatMap(r => [{ at: r.at, c: con(r.S.ri[r.i].color, r.to) }, ...r.rest.map(g => ({ at: r.at + '（選んでいない札）', c: con('rgb(255,255,255)', g) }))]), tl = worst(txt, q => q.c);
+    check('字と面の明るさの比は、どの背景でも 3 倍より大きい（字には、ふだんの HUD と同じ影も付く）', txt.length > 100 && tl.c >= 3, `いちばん小さい ${f1(tl.c)} 倍（${tl.at}）`);
+    check('円のまん中に、字が出ない（見出しも、代わりの説明も。01-02 03:57）', rows.every(r => r.S.mid === '' && r.N.mid === ''), rows.filter(r => r.S.mid || r.N.mid).slice(0, 2).map(r => `${r.at} ${r.S.mid}`).join() || `${rows.length}通り`);
+    const dk = worst(rows, r => -r.dark); check('札とボタンの外は、暗くならない（暗くなった点は 1% まで）', rows.every(r => r.n > 5000 && r.dark <= 1), `いちばん多くて ${f1(dk.dark)}%（${dk.at}）`);
+    const P = rows.filter(r => r.pics), gap = (r) => { const [x0, y0, x1, y1] = r.S.pk[0] ? r.S.pk[0].rect : [0, 0, 0, 0], { x, y } = r.finger; return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); }, near = worst(P, gap);
+    check('投げ物と道具は、名前と、その物だけの絵の両方が出る。選んでいる物の大きい札は、指（半径 22 点）に隠れず、画面の中', P.every(r => r.S.ri.every(q => q.name && q.pic && q.icon >= 15) && new Set(r.S.ri.map(q => q.pic)).size === r.S.ri.length && r.S.pk.length === 1 && r.S.pk[0].name === r.S.ri[r.i].name && gap(r) >= 22 && r.S.pk[0].rect[0] >= 0 && r.S.pk[0].rect[1] >= 0 && r.S.pk[0].rect[2] <= r.size[0] && r.S.pk[0].rect[3] <= r.size[1]), near ? `指からいちばん近い ${f0(gap(near))}点（${near.at}）` : '');
+    check('ボタンへ戻して離すと、何も選ばずに閉じ、下のボタンの絵の濃さも元に戻る', rows.every(r => r.same), `${n}回`);
+  } finally { await env.close(); }
+  return done();
+}
+
+@@@@ FILE tests/stage4/wheel-ui.mjs text 17460
 // 作業21（0.1.159）の画面の試験: ボタンを長押し・ドラッグして選ぶ円（投げ物・道具・要請・呼ぶ）を開いても、ゲームの画面も選択肢も暗くならない
 //   node tests/stage4.mjs 21u
 // 期待値は、本人の指示（01-01 14:23）から: 開いている間も背景を暗転させない・選んでいる選択肢も暗くしない・選択中は、明るい枠・拡大・色で分かる・名前と固有の絵の両方・指で隠れない・
-//  選ぶ、やめる、ドラッグ中の反応は変えない。色の値は読まず、開く前と開いた後の画面の明るさを、点ごとに比べる
+//  選ぶ、やめる、ドラッグ中の反応は変えない。画面の明るさは、開く前と開いた後を点ごとに比べる
+//  0.1.161（本人の指示 01-02 03:40、期待値の変更の承認 01-02 14:45）: 札の 3 項目だけを、ふだんの HUD にそろえた見た目の条件へ変えた（前の条件は STAGE4-BUILD の 33.1）
+//   札は武器の枠と同じ面で、それより濃くしない・選んだ札は選ぶ前より 10 以上明るく 170 まで・面の明るさと枠の色で分かり、光と拡大はない
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -63728,8 +64363,8 @@ const TURN = ([x, y]) => { const t = window.__app.stage, o = t.toStage(0, 0), a 
 const LIGHT = async (s) => { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return n / 4096; };
 // 開いた円の形: 円・札・指の所
 const READ = () => {
-  const g = window.__app.game, e = document.querySelector('#hud .hud-radial'), R = (q) => { const r = q.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, rc = e.querySelector('.rc'); if (!rc) return null; const r = R(rc), cs = getComputedStyle(e), ri = [...e.querySelectorAll('.ri')], pk = [...e.querySelectorAll('.pk.sel')], look = (q) => { const s = getComputedStyle(q), v = q.querySelector('svg'); return { bg: s.backgroundColor, glow: s.boxShadow, op: +s.opacity, icon: v ? v.getBoundingClientRect().width : 0, pic: v ? v.innerHTML : '', name: (q.firstChild && q.firstChild.textContent || '').trim(), b: (q.querySelector('b') || { textContent: '' }).textContent.trim(), sel: q.classList.contains('sel'), dis: q.classList.contains('dis') }; };
-  return { full: cs.backgroundColor, ring: { c: [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], r: (r[2] - r[0]) / 2 }, chips: [...ri, ...pk].map(R), ri: ri.map(look), pk: pk.map(look), pkR: pk.map(R), skip: [...[...e.querySelectorAll('.mid, .dz')].map(R), ...[...document.querySelectorAll('#hud [data-btn], #hud .hud-mm, #hud canvas')].map(R).filter(q => q[2] - q[0] < innerWidth * 0.8)], sel: g.app.input.radial ? g.app.input.radial.sel : null };
+  const g = window.__app.game, e = document.querySelector('#hud .hud-radial'), R = (q) => { const r = q.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, rc = e.querySelector('.rc'); if (!rc) return null; const r = R(rc), cs = getComputedStyle(e), ri = [...e.querySelectorAll('.ri')], pk = [...e.querySelectorAll('.pk.sel')], wp = [...document.querySelectorAll('#hud .hb.hb-wpn')].find(q => !q.classList.contains('cur')), look = (q) => { const s = getComputedStyle(q), v = q.querySelector('svg'); return { bg: s.backgroundColor, over: s.backgroundImage, line: s.borderTopColor, glow: s.boxShadow, filter: s.filter + (v ? ' ' + getComputedStyle(v).filter : ''), op: +s.opacity, icon: v ? v.getBoundingClientRect().width : 0, pic: v ? v.innerHTML : '', name: (q.firstChild && q.firstChild.textContent || '').trim(), b: (q.querySelector('b') || { textContent: '' }).textContent.trim(), sel: q.classList.contains('sel'), dis: q.classList.contains('dis') }; };
+  return { full: cs.backgroundColor, wpn: getComputedStyle(wp).backgroundColor, ring: { c: [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], r: (r[2] - r[0]) / 2 }, chips: [...ri, ...pk].map(R), ri: ri.map(look), pk: pk.map(look), pkR: pk.map(R), skip: [...[...e.querySelectorAll('.mid, .dz')].map(R), ...[...document.querySelectorAll('#hud [data-btn], #hud .hud-mm, #hud canvas')].map(R).filter(q => q[2] - q[0] < innerWidth * 0.8)], sel: g.app.input.radial ? g.app.input.radial.sel : null };
 };
 
 export default async function run() {
@@ -63755,10 +64390,10 @@ export default async function run() {
         await touch('touchStart', [{ x: c.x, y: c.y, id: 31 }]); await delay(60); for (let k = 1; k <= 4; k++) { await touch('touchMove', [{ x: c.x + (to.x - c.x) * k / 4, y: c.y + (to.y - c.y) * k / 4, id: 31 }]); await delay(40); } await delay(450);
         const L = await page.evaluate(READ); if (!L) { await touch('touchEnd', []); throw new Error('円が開かない ' + label); }
         const buf = await page.screenshot(), o = await page.evaluate(COMPARE, [a, buf.toString('base64'), L]); fs.writeFileSync(path.join(dir, `${name}-${label}-${pitch > 0 ? '空' : '地面'}.png`), buf);
-        // やめる（ボタンへ戻して離す）: 何も変わらない
-        await touch('touchMove', [{ x: c.x, y: c.y, id: 31 }]); await delay(60); await touch('touchEnd', []); await delay(150);
+        // やめる（ボタンへ戻して離す）: 何も変わらない。離す前の、何も選んでいない絵で、同じ札の選ぶ前の明るさを測る
+        await touch('touchMove', [{ x: c.x, y: c.y, id: 31 }]); await delay(350); const off = await page.evaluate(COMPARE, [(await page.screenshot()).toString('base64'), buf.toString('base64'), L]), none = await page.evaluate(READ); await touch('touchEnd', []); await delay(150);
         const held1 = await page.evaluate(() => { const g = window.__app.game; return [g.nadeSel, g.gadSel, g.p.ws.slot, g.p.ws.gear].join() + (g.app.input.radial ? ' 開いたまま' : ''); });
-        rows.push({ at: `${name}・${label}・${pitch > 0 ? '空' : '地面'}`, L, o, pics, same: held0 === held1, held: `${held0} → ${held1}`, finger: to, size: [w, h] });
+        rows.push({ at: `${name}・${label}・${pitch > 0 ? '空' : '地面'}`, L, o, pics, off: off.chips, none: none && none.ri.every(q => !q.sel) ? none.ri : null, same: held0 === held1, held: `${held0} → ${held1}`, finger: to, size: [w, h] });
       }
       // 選ぶ: 円の上（1 つ目）へずらして離すと、その物を持つ
       await page.evaluate(() => { const g = window.__app.game; g._render = window.__r0; g.pitch = 0; }); const picks = [];
@@ -63769,11 +64404,11 @@ export default async function run() {
     const worst = (f) => rows.reduce((m, r) => !m || f(r) > f(m) ? r : m, null), n = rows.length, outs = worst(r => r.o.out.dark), mids = worst(r => r.o.mid.dark);
     check(`円を開いている間、ゲームの画面（円・札・ボタンの外）が暗くならない: ${n} 通り（3 つの画面の大きさ・空と地面）のどれでも、暗くなった点は 1% まで（前の版は、全体に黒を 38% 重ねていた）`, n >= 21 && outs.o.out.dark <= 1 && rows.every(r => r.o.out.n > 20000 && r.o.out.a > 50), n ? `いちばん多くて ${f1(outs.o.out.dark)}%（${outs.at}。明るさ ${f0(outs.o.out.a)} → ${f0(outs.o.out.b)}）・画面の明るさ ${f0(Math.min(...rows.map(r => r.o.out.a)))}〜${f0(Math.max(...rows.map(r => r.o.out.a)))}` : '測れない');
     check('円の中（札の間）も暗くならない: 暗くなった点は 6% まで（題の字の影と、細い輪の分）', n >= 21 && mids.o.mid.dark <= 6, n ? `いちばん多くて ${f1(mids.o.mid.dark)}%（${mids.at}。明るさ ${f0(mids.o.mid.a)} → ${f0(mids.o.mid.b)}）` : '測れない');
-    const chips = rows.flatMap(r => r.L.ri.map((q, i) => ({ at: `${r.at} ${q.name}`, ...q, ...r.o.chips[i] }))), low = chips.reduce((m, q) => !m || q.b - q.a < m.b - m.a ? q : m, null), sel = chips.filter(q => q.sel), lowS = sel.reduce((m, q) => !m || q.b < m.b ? q : m, null);
-    check('選択肢の札は、どれも（数が 0 の物も）、うしろの画面より暗くならない', chips.length >= 80 && chips.every(q => q.b >= q.a - 3 && q.op >= 0.99), low ? `${chips.length}枚・いちばん差が小さい札 ${low.at}: うしろ ${f0(low.a)} → 札 ${f0(low.b)}` : '');
-    check('選んでいる札は明るい（明るさ 255 のうち 150 より上）。大きい札（指に隠れない所の名前）も同じ', sel.length === n && sel.every(q => q.b > 150) && rows.every(r => r.o.chips.slice(r.L.ri.length).every(q => q.b > 150)), lowS ? `${sel.length}枚・いちばん暗い ${f0(lowS.b)}（${lowS.at}）` : '');
-    const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number), far = (p, q) => Math.hypot(...rgb(p).map((v, i) => v - rgb(q)[i])), diff = rows.flatMap(r => { const s = r.L.ri.find(q => q.sel); return r.L.ri.filter(q => !q.sel && q.dis === (s && s.dis)).map(q => ({ at: r.at, col: s ? far(s.bg, q.bg) : 0, glow: !!s && s.glow !== q.glow && s.glow !== 'none', big: !r.pics || (s && s.icon > q.icon * 1.1) })); });
-    check('選んでいることが、暗さではなく、色・光る枠・絵の大きさの違いで分かる', diff.length >= 30 && diff.every(q => q.col >= 50 && q.glow && q.big), diff.length ? `${diff.length}組・色の違い いちばん小さくて ${f0(Math.min(...diff.map(q => q.col)))}・枠が同じ ${diff.filter(q => !q.glow).length}・絵が同じ大きさ ${diff.filter(q => !q.big).length}` : '');
+    const chips = rows.flatMap(r => r.L.ri.map((q, i) => ({ at: `${r.at} ${q.name}`, ...q, wpn: r.L.wpn, pre: r.off[i].a, b0: r.none && r.none[i], ...r.o.chips[i] }))), big = rows.flatMap(r => r.L.pk.map((q, i) => ({ at: `${r.at} 大きい札`, ...q, wpn: r.L.wpn, b: r.o.chips[r.L.ri.length + i].b }))), sel = chips.filter(q => q.sel), min = (L, f) => L.reduce((m, q) => !m || f(q) < f(m) ? q : m, null), lowS = min(sel, q => q.b - q.pre), hotS = min([...sel, ...big], q => -q.b);
+    check('選択肢の札は、どれも（数が 0 の物も、大きい札も）、ふだんの武器の枠と同じ面を使い、それより不透明にしない（全体を薄くもしない）', chips.length >= 80 && big.length >= 18 && [...chips, ...big].every(q => q.bg === q.wpn && q.op >= 0.99) && chips.every(q => q.sel || q.over === 'none'), `${chips.length + big.length}枚・武器の枠の面 ${chips.length ? chips[0].wpn : '-'}・ちがう札 ${[...chips, ...big].filter(q => q.bg !== q.wpn || q.op < 0.99).length}`);
+    check('選んでいる札は、選ぶ前の同じ札より 10 以上明るく、170（255 のうち）以下。大きい札（指に隠れない所の名前）も 170 以下', sel.length === n && sel.every(q => q.b0 && !q.b0.sel && q.b - q.pre >= 10 && q.b <= 170) && big.every(q => q.b <= 170), lowS ? `${sel.length}枚・いちばん差が小さい ${f0(lowS.pre)} → ${f0(lowS.b)}（${lowS.at}）・いちばん明るい ${f0(hotS.b)}（${hotS.at}）` : '');
+    const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number), far = (p, q) => Math.hypot(...rgb(p).map((v, i) => v - rgb(q)[i])), diff = rows.flatMap(r => { const s = r.L.ri.find(q => q.sel); return r.L.ri.filter(q => !q.sel && q.dis === (s && s.dis)).map(q => ({ at: r.at, face: !!s && s.over !== q.over && s.over !== 'none', col: s ? far(s.line, q.line) : 0, glow: [s, q, ...r.L.pk].some(v => !v || v.glow !== 'none' || /blur|shadow|bright/.test(v.filter)), big: !s || (r.pics && s.icon > q.icon * 1.05) })); }), grow = Math.max(...sel.map(q => q.b0 && q.icon ? q.icon / q.b0.icon : 1));
+    check('選んでいることが、面の明るさと枠の色の違いで分かる。光る影と拡大は使わない', diff.length >= 30 && diff.every(q => q.face && q.col >= 50 && !q.glow && !q.big) && grow <= 1.05, diff.length ? `${diff.length}組・枠の色の違い いちばん小さくて ${f0(Math.min(...diff.map(q => q.col)))}・面が同じ ${diff.filter(q => !q.face).length}・光る ${diff.filter(q => q.glow).length}・選ぶ前と比べた絵の大きさ 最大 ${grow.toFixed(2)}倍` : '');
     const P = rows.filter(r => r.pics), names = P.every(r => r.L.ri.every(q => q.name && q.pic && q.icon >= 15) && new Set(r.L.ri.map(q => q.pic)).size === r.L.ri.length), gap = (r) => { const [x0, y0, x1, y1] = r.L.pkR[0] || [0, 0, 0, 0], { x, y } = r.finger; return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); }, near = P.reduce((m, r) => !m || gap(r) < gap(m) ? r : m, null);
     check('投げ物と道具: どの札にも名前と、その物だけの絵がある。選んでいる物の大きい札は、指（半径 22 点）に隠れず、画面の中にある', P.length >= 18 && names && P.every(r => r.L.pkR.length === 1 && r.L.pk[0].pic && r.L.pk[0].b && gap(r) >= 22 && r.L.pkR[0][0] >= 0 && r.L.pkR[0][1] >= 0 && r.L.pkR[0][2] <= r.size[0] && r.L.pkR[0][3] <= r.size[1]), near ? `${P.length}通り・指からいちばん近い ${f0(gap(near))}点（${near.at}）` : '');
     check('ボタンへ戻して離すと、何も選ばずに閉じる（今までどおり）', n >= 21 && rows.every(r => r.same), rows.filter(r => !r.same).slice(0, 3).map(r => `${r.at} ${r.held}`).join(' / ') || `${n}回`);
@@ -69178,7 +69813,7 @@ if(report.failures)process.exitCode=1;
 - **準備の変更（期待値は同じ）**: 操作する人が死んで出撃の画面にいたら、遊ぶ人と同じに「本陣」と「DEPLOY」を押して出撃し直す。承認の後の1回目は、通常描画の10分は合格（歩兵の表示4,417回で異常0）、続きの36,000ステップが**不合格**だった。操作する人が5分ほどで死に、そのまま出撃の画面に残って、歩兵の表示が0回だったため。前に合格した2回は、たまたま最後まで生きていた。
 - **結果**（0.1.146、ビルド `ef9170dd76`、Node.js 22.23.5。単独で実行）: 2回目は終了0で**合格**。通常描画600,090ms・25,299ステップ・歩兵の表示5,808回で、必須33個の欠落0・案内の再発0。続きの36,000ステップは9,000回更新・歩兵の表示3,686回で異常0。分岐別42/42。出撃し直しは1回。
 
-@@@@ FILE tests/t26.mjs text 19035
+@@@@ FILE tests/t26.mjs text 19375
 // T26 専用。既存115件とは別に、通常描画の試合とイベント別の対照検査を区別する。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69310,7 +69945,9 @@ function observe() {
       ['弾薬をくれ', '衛生兵！', 'ついて来い', 'ここを守れ', '敵発見', 'ありがとう'];
     const mid = root.querySelector('.mid');
     const title = mid?.textContent;
-    if (!mid || (phase === 'move' && (!visible(mid) || !title.startsWith('要請')))) fail('title:' + btn);
+    // まん中に字がない（見出しも、代わりの説明も。0.1.161。本人の指示 01-02 03:57、期待値の変更の承認 01-02 14:45。前は「要請」で始まる見出しが見えること）
+    const loose = [root, ...root.querySelectorAll('*')].filter(el => !el.closest('.ri, .pk')).some(el => [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()));
+    if (!mid || title.trim() || loose) fail('title:' + btn);
     if (JSON.stringify(labels) !== JSON.stringify(expected) || !rows.every(visible) ||
         forbidden.test(root.textContent)) fail('menu:' + btn);
     if (btn === 'call' && sub.join(',') !== '100 pt,200 pt,300 pt,1500 pt') fail('cost');
@@ -75478,8 +76115,8 @@ test('屋根の上で伏せると体が屋根の傾きに沿う（頭も足も�
   ok(Math.abs(me.gp) < 0.02 && Math.abs(me.gr) < 0.02, '立つと戻る');
 });
 
-@@@@ FILE tests/unit/war_rpg.test.mjs text 8330
-// RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。撃つと 4.2 秒で込め直す。遠いほど落ちる
+@@@@ FILE tests/unit/war_rpg.test.mjs text 8704
+// RPG-7（大規模戦の工兵）: 込めた1発と予備2発。肩から撃ち、当たった所で爆発。リロードのボタンで 4.2 秒かけて込める（0.1.161。前は撃つと自動）。遠いほど落ちる
 import { test, ok, eq } from '../lib/t.mjs';
 import { createGame, step } from '../../src/engine/engine.js';
 import { classLoadout } from '../../src/war/classes.js';
@@ -75526,7 +76163,7 @@ test('撃つ: ロケットが飛び、30m 先の敵に当たると爆発して�
   ok(!S.nades.some(n => n.type === 'rpg'), 'ロケットはなくなった');
 });
 
-test('込め直し: 撃つと 4.2 秒で次の1発（その間は撃てない）。持っている分（ここでは 6 発）で尽きる', () => {
+test('込め直し: 撃っただけでは込めない。リロードを押すと 4.2 秒で次の1発（その間は撃てない）。持っている分（ここでは 6 発）で尽きる', () => {
   const G = createGame({ map: 'range', mode: 'war', wmode: 'range', seed: 3, bots: false }); step(G, {});
   const S = G.S, me = S.actors[0];
   arm(G, me);
@@ -75538,12 +76175,15 @@ test('込め直し: 撃つと 4.2 秒で次の1発（その間は撃てない）
   eq(shots, 1, '1発目');
   // すぐはもう撃てない
   fire(); eq(count(), 1, '込めている間は撃てない');
-  const per = Math.round(LONG.rpg.reload / S.dt);
+  const per = Math.round(LONG.rpg.reload / S.dt), load = () => step(G, { [me.id]: idle(me, { act: [{ a: 'reload' }] }) });
+  for (let i = 0; i < per + 20; i++) step(G, { [me.id]: idle(me) });
+  eq(me.inv.rpg.in, 0, '押さなければ込めない'); eq(me.ws.st, 'long', '手に持ったまま');
+  load();
   for (let i = 0; i < per - 10; i++) step(G, { [me.id]: idle(me) });
   eq(me.inv.rpg.in, 0, 'まだ込め終わっていない');
   for (let i = 0; i < 20; i++) step(G, { [me.id]: idle(me) });
   eq(me.inv.rpg.in, 1, '込め終わった'); eq(me.inv.rpg.n, 4, '予備 4');
-  for (let k = 0; k < 8; k++) { fire(); for (let i = 0; i < per + 5; i++) step(G, { [me.id]: idle(me) }); }
+  for (let k = 0; k < 8; k++) { fire(); load(); for (let i = 0; i < per + 5; i++) step(G, { [me.id]: idle(me) }); }
   eq(count(), 6, '6 発で尽きる');
   eq(me.inv.rpg.in + me.inv.rpg.n, 0, '空');
 });
