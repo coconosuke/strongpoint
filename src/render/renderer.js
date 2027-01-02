@@ -108,7 +108,7 @@ export class Renderer {
     this.stats = { draws: 0, tris: 0, chunks: 0 };
     this.w = 0; this.h = 0;
     this.time = 0;
-    this.hooks = { first: [], opaque: [], shadow: [], transparent: [], viewmodel: [] }; // first: 世界より先（運転席の車内）
+    this.hooks = { first: [], body: [], opaque: [], shadow: [], transparent: [], viewmodel: [] }; // first・body: 世界より先（運転席の車内と、自分の体）
     this._init();
   }
   // 描き足す処理を登録し、外す関数を返す。場面（タイトル・試合）が変わったら外す
@@ -120,6 +120,7 @@ export class Renderer {
     this.P = {
       world: prog(gl, WORLD_VS, L + WORLD_FS, 'world'),
       glass: prog(gl, WORLD_VS, L + WORLD_FS, 'glass', '#define GLASS 1\n'),
+      inner: prog(gl, WORLD_VS, L + WORLD_FS, 'inner', '#define INNER 1\n'),
       skin: prog(gl, SKIN_VS, L + SKIN_FS, 'skin'),
       shadow: prog(gl, SHADOW_VS, SHADOW_FS, 'shadow'),
       shadowCut: prog(gl, SHADOW_CUT_VS, SHADOW_CUT_FS, 'shadowCut'),
@@ -675,7 +676,11 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST); this.clip = null;
     for (const h of this.hooks.first) h(this, f);
+    for (const h of this.hooks.body) h(this, f);
+    // 車内の窓からだけ外が見える時（運転席の潜望鏡）: 窓の入る四角の外は、世界を描かない・選ばない
+    const keepPl = this.clip && this.planes.slice(); if (this.clip) this._clipOn(W, H);
     // 世界
     const P = this.P.world;
     this._bindLight(P, f);
@@ -730,6 +735,16 @@ export class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);
+    if (keepPl) { gl.disable(gl.SCISSOR_TEST); this.planes.set(keepPl); this.clip = null; }
+  }
+  // 画面の四角 this.clip（-1〜1 の x0・y0・x1・y1。空なら何も見えない）だけを描く。見える物を選ぶ 6 面も、そこまで狭める
+  _clipOn(W, H) {
+    const gl = this.gl, c = this.clip, e = c[2] <= c[0] || c[3] <= c[1], x0 = Math.floor((c[0] + 1) * 0.5 * W), y0 = Math.floor((c[1] + 1) * 0.5 * H), x1 = Math.ceil((c[2] + 1) * 0.5 * W), y1 = Math.ceil((c[3] + 1) * 0.5 * H);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, e ? 0 : x1 - x0, e ? 0 : y1 - y0);
+    const q = e ? [-1, -1, -0.999, -0.999] : [x0 / W * 2 - 1, y0 / H * 2 - 1, x1 / W * 2 - 1, y1 / H * 2 - 1], sx = 2 / (q[2] - q[0]), sy = 2 / (q[3] - q[1]), tx = -(q[2] + q[0]) / (q[2] - q[0]), ty = -(q[3] + q[1]) / (q[3] - q[1]);
+    const V = this.vp, M = this._cvp || (this._cvp = new Float32Array(16)); // 画面の四角を、画面いっぱいへ広げる行列 × vp
+    for (let i = 0; i < 4; i++) { const w = V[i * 4 + 3]; M[i * 4] = V[i * 4] * sx + w * tx; M[i * 4 + 1] = V[i * 4 + 1] * sy + w * ty; M[i * 4 + 2] = V[i * 4 + 2]; M[i * 4 + 3] = w; }
+    frustumPlanes(M, this.planes);
   }
   // スコープの中の像: f.pip = { r: レンズの半径（画素）, fov: 縦の画角, fwd: 向き, up: 上の向き, scale: 解像度の倍率 }
   _pipPass(f, c) {

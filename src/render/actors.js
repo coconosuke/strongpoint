@@ -72,7 +72,7 @@ export class ActorView {
     //  歩兵: 下を狙うと体は前へ曲がり目が 0.5m ほど前へ出るので、見える体は上下の向きを up までにして（背すじが立つ）、
     //  腰が目の back m 後ろに来るよう前後にずらす（下を見ると、ベルト・足・つま先が見える）。胸から上は消す（目が胸の中に入るので）
     this.self = null;
-    this._off = [r.hook('opaque', (rr, f) => this.drawOpaque(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl))];
+    this._off = [r.hook('body', (rr, f) => this.drawSelf(f)), r.hook('opaque', (rr, f) => this.drawOpaque(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl))];
   }
   // 試合を出るとき: この見た目の係が作った形（手に持つ物・投げ物・カメラ・ドローン・結束バンド・盾）を GPU から消す
   // （人と銃の形は描く係（renderer）の共有の表なので残す。前は試合ごとに作り直した形が残り、GPU のメモリが少しずつ増えていた）
@@ -336,6 +336,17 @@ export class ActorView {
     B.box(0.006, 0.02, -0.012, 0.012, 0.085, 0.012, LAYER.metal, hex('#9a9a90'));
     return (this._nm[type] = makeWorldMesh(this.gl, B));
   }
+  // 自分の一人称の運転の体（車内と同じく、世界より先に描く。潜望鏡の車では、車内と同じ手前の深さへ）
+  drawSelf(f) {
+    const e = this.list.find(q => q.drv); if (!e) return;
+    const r = this.r, gl = this.gl, P = r.P.skin, m = this.people.get(e.L.key);
+    r._bindLight(P, f); gl.uniformMatrix4fv(P.u.uVP, false, r.vp); gl.uniform3f(P.u.uFlash, 0, 0, 0);
+    gl.uniformMatrix4fv(P.u.uBones, false, e.matsV); gl.uniform3fv(P.u.uPal, e.L.pal); gl.uniform1f(P.u.uRoom, e.room); if (P.u.uWet) gl.uniform2f(P.u.uWet, -1e4, 0);
+    if (e.near) { gl.depthRange(0, OWN_DEPTH); if (P.u.uInSun) gl.uniform1f(P.u.uInSun, 0); if (P.u.uDLn) gl.uniform1i(P.u.uDLn, 0); }
+    gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.type, 0);
+    if (e.near) gl.depthRange(0, 1);
+    r.stats.draws++;
+  }
   drawOpaque(f) {
     const r = this.r, gl = this.gl;
     const P = r.P.skin;
@@ -343,17 +354,15 @@ export class ActorView {
     gl.uniformMatrix4fv(P.u.uVP, false, r.vp);
     { const th = r.thermal ? 18 : 0; gl.uniform3f(P.u.uFlash, th, th, th); }
     for (const e of this.list) {
-      if (e.drone || e.shadowOnly) continue;
-      if (!e.drv && !aabbVisible(r.planes, e.x - 1.2, e.y - 0.3, e.z - 1.2, e.x + 1.2, e.y + 2.1, e.z + 1.2)) continue;
+      if (e.drone || e.shadowOnly || e.drv) continue;
+      if (!aabbVisible(r.planes, e.x - 1.2, e.y - 0.3, e.z - 1.2, e.x + 1.2, e.y + 2.1, e.z + 1.2)) continue;
       const cp = r.camPos, farK = cp && e.L.keyF && (e.x - cp[0]) * (e.x - cp[0]) + (e.z - cp[2]) * (e.z - cp[2]) > 22 * 22 * (r.zoomK || 1);
       const m = this.people.get(farK ? e.L.keyF : e.L.key);
       gl.uniformMatrix4fv(P.u.uBones, false, e.matsV || e.mats);
       gl.uniform3fv(P.u.uPal, e.L.pal);
       gl.uniform1f(P.u.uRoom, Math.max(0, e.room));
       if (P.u.uWet) { if (e.wet) gl.uniform2f(P.u.uWet, e.wet[0], e.wet[1]); else gl.uniform2f(P.u.uWet, -1e4, 0); }
-      if (e.near) { gl.depthRange(0, OWN_DEPTH); if (P.u.uInSun) gl.uniform1f(P.u.uInSun, 0); }
       gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.type, 0);
-      if (e.near) { gl.depthRange(0, 1); r._bindLight(P, f); }
       r.stats.draws++;
     }
     // 銃と物（世界のシェーダー＋行列）

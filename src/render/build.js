@@ -347,6 +347,13 @@ export class MeshBuilder {
     if (o.capBot) { const R = rings[0], c = this.n; this.vert([R.cx || 0, R.y, R.cz || 0], [0, -1, 0], 0, 0, layer, R.col || col); for (let k = 0; k <= seg; k++) { const t = (k / seg) * Math.PI * 2 + (o.rot || 0); this.vert([(R.cx || 0) + Math.cos(t) * R.rx, R.y, (R.cz || 0) + Math.sin(t) * R.rz], [0, -1, 0], 0, 0, layer, R.col || col); } for (let k = 0; k < seg; k++) this.i.push(c, c + 1 + k, c + 2 + k); }
   }
   get count() { return this.n; }
+  // 三角を、点 e に近い順へ並べ直す（動かない目から見る形。手前から描けば、隠れる所の色を計算しなくてすむ）
+  sortNear(e) {
+    const V = this.v, I = this.i, n = I.length / 3, D = new Float32Array(n), o = Array.from({ length: n }, (_, k) => k);
+    for (let k = 0; k < n; k++) { let d = 0; for (let a = 0; a < 3; a++) { const c = (V[I[k * 3] * WV + a] + V[I[k * 3 + 1] * WV + a] + V[I[k * 3 + 2] * WV + a]) / 3 - e[a]; d += c * c; } D[k] = d; }
+    o.sort((x, y) => D[x] - D[y] || x - y); this.i = o.flatMap(k => [I[k * 3], I[k * 3 + 1], I[k * 3 + 2]]);
+    return this;
+  }
   arrays() { return { v: this.v.subarray(0, this.n * WV), i: this.n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i) }; }
   // 別のビルダーの中身を足す
   append(b) {

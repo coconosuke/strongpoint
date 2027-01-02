@@ -118,6 +118,7 @@ vec3 dynLights(vec3 p, vec3 n, float room){
   return acc;
 }
 // 光とまとめ: 下地の色 alb にかける光（HDR）
+float gSun = -1.0; // shade が読んだ、日の当たり方（影の地図）。つやの計算が同じ所をもう一度読まないように、取っておく。-1 は読んでいない
 vec3 shade(vec3 p, vec3 n, vec3 alb, float room, float ao, out float outdoor){
   // マップの外まわり: 空の明るさと太陽だけ（光の格子の外。影は描かない）
   if (uOuter > 0.5) {
@@ -127,7 +128,7 @@ vec3 shade(vec3 p, vec3 n, vec3 alb, float room, float ao, out float outdoor){
       // 大規模戦の世界: room = 日の当たり方（外 1・建物の中 0）。近くは太陽の影
       float inr = 1.0 - clamp(room, 0.0, 1.0), sv = 1.0 - inr, nds0 = dot(n, uSunDir);
       if (uShadowOn > 0.5 && nds0 > 0.0) {
-        if (sv > 0.0) { float s = sunShadow(p, n); if (s >= 0.0) sv *= s; }
+        if (sv > 0.0) { float s = sunShadow(p, n); if (s >= 0.0) sv *= s; gSun = sv; }
         // 11-27（重くなった・発熱）: 窓から差す日は画質「高」だけ（中の面の 1 画素ごとに影の地図を 4 回読むので重い）
         else if (uInSun > 0.5) {
           // 建物の中（11-26）: 近くの影の地図の中だけ、窓・戸口・壊れた穴から差す日を入れる（床に日だまり。前は中は日がまったく当たらなかった）。
@@ -236,7 +237,33 @@ uniform int uCrkN;
 uniform vec2 uCrS;
 in vec3 vPos; in vec3 vNrm; in vec2 vUV; flat in float vLayer; in vec3 vCol; in float vAO; flat in float vRoom; flat in float vEmit;
 layout(location=0) out vec4 oCol;
+#ifdef INNER
+// ハッチを閉じた車内（運転席の潜望鏡の車）: 日も、動く光も、もやも届かない。上の shade の「大規模戦・建物の中」と、むら・つやの式から、要る所だけを残した物
 void main(){
+  vec3 n = normalize(vNrm), vc = vCol;
+  if (uAlb.x != 1.0) { float aL = max(dot(vCol, vec3(0.2126, 0.7152, 0.0722)), 1e-4); vc = vCol * (pow(aL, uAlb.x) * uAlb.y / aL); }
+  vec3 alb = texture(uTex, vec3(vUV, vLayer)).rgb * vc;
+  float g1 = texture(uTex, vec3(vUV * 0.37 + 0.13, 9.0)).r;
+  if (uGrime > 0.0) {
+    alb *= mix(1.0, (g1 * 0.62 + texture(uTex, vec3(vUV * 1.7 + 0.71, 1.0)).r * 0.38) / 0.85, 0.42 * uGrime);
+    float l = dot(alb, vec3(0.2126, 0.7152, 0.0722));
+    alb = mix(vec3(l), alb, 1.0 - 0.16 * uGrime) * (1.0 - 0.2 * uGrime * smoothstep(0.42, 0.9, l));
+  }
+  vec2 sa = normalize(uSunDir.xz + vec2(1e-4, 0.0));
+  float dn = max(-n.y, 0.0), sd = (1.0 - abs(n.y)) * (0.14 * dot(n.xz, sa) + 0.05 * n.x);
+  vec3 col = alb * ((uSkyCol * (0.5 + 0.4 * max(n.y, 0.0) + 0.1 * dn + sd) * (1.0 - 0.3 * dn) * 0.84 + uAmbMin + uSunCol * (0.085 + 0.03 * n.y)) * vAO);
+  float isM = abs(vLayer - 10.0) < 0.5 ? 1.0 : 0.0, gl = isM > 0.5 ? 1.0 : abs(vLayer - 19.0) < 0.5 ? 0.62 : abs(vLayer - 20.0) < 0.5 ? 0.28 : 0.0;
+  if (gl > 0.0) {
+    vec3 v = normalize(uCam - vPos), F0 = mix(vec3(0.06), clamp(alb * 1.5, 0.0, 1.0), 0.65 * isM), F = F0 + (1.0 - F0) * pow(1.0 - max(dot(n, v), 0.0), 4.0) * 0.7;
+    float ry = reflect(-v, n).y;
+    col = col * (1.0 - 0.22 * isM) + mix(uSunCol * vec3(0.11, 0.1, 0.08), uSkyCol * (0.75 + 0.35 * clamp(ry, 0.0, 1.0)), smoothstep(-0.25, 0.3, ry)) * F * (0.5 + 0.85 * gl) * 0.25 * gl * vAO;
+  }
+  if (vEmit > 0.0) col += alb * vEmit * uEmitK * 2.2;
+  oCol = vec4(col, 1.0);
+}
+#else
+void main(){
+  float wearT = -1.0; // 大きなむら（層 9）。1 回だけ読んで、つやの計算でも使う
   vec3 n = normalize(vNrm);
   // 草（emit < 0）: 遠い所から点を間引いて消す（塊の四角い境目を見せない）。裏も表と同じ向きの光
   // 葉の板（emit = -2）: 裏も表と同じ向きの光（丸い房のような明るさ）。草（emit = -1）: 遠い所から点を間引いて消す
@@ -262,7 +289,7 @@ void main(){
   //  （約 0.3m）を重ね、塗った色を少し褪せさせ、白すぎる面（実物の反射率より明るい下地）を抑える。座標は面の UV（動く物でもずれない）。
   //  画質「低」は省く（uGrime 0）
   if (uGrime > 0.0 && vEmit > -0.5 && vLayer < 22.5 && abs(vLayer - 8.0) > 0.5 && abs(vLayer - 9.0) > 0.5 && abs(vLayer - 14.0) > 0.5 && abs(vLayer - 21.0) > 0.5) {
-    float g1 = texture(uTex, vec3(vUV * 0.37 + 0.13, 9.0)).r, g2 = texture(uTex, vec3(vUV * 1.7 + 0.71, 1.0)).r;
+    float g1 = texture(uTex, vec3(vUV * 0.37 + 0.13, 9.0)).r, g2 = texture(uTex, vec3(vUV * 1.7 + 0.71, 1.0)).r; wearT = g1;
     // くり返しを崩す（12-10 12:44「表面の細かい模様、質感、傷、風合い、劣化などを細かく描写」）: 傷・しみ・ひびが同じ形で
     //  並んで見えないよう、模様に向きのない面（無地・コンクリート・しっくい・カーペット・アスファルト・金属・布・生地・ナイロン・塗装・ゴム）は
     //  同じ層を左右反転・0.71 倍で読み直し、大きなむら（g1）で混ぜる（上下は保つ: 雨だれは下へ流れたまま）。れんが・板・タイルなど目地の
@@ -304,12 +331,13 @@ void main(){
     float isM = abs(vLayer - 10.0) < 0.5 ? 1.0 : 0.0, gl = isM > 0.5 ? 1.0 : abs(vLayer - 19.0) < 0.5 ? 0.62 : abs(vLayer - 20.0) < 0.5 ? 0.28 : 0.0;
     if (gl > 0.0) {
       vec3 v = normalize(uCam - vPos);
-      float nv = max(dot(n, v), 0.0), wear = texture(uTex, vec3(vUV * 0.37 + 0.13, 9.0)).r;
+      float nv = max(dot(n, v), 0.0), wear = wearT >= 0.0 ? wearT : texture(uTex, vec3(vUV * 0.37 + 0.13, 9.0)).r;
       float shin = mix(18.0, 120.0, gl * smoothstep(0.25, 0.8, wear)) ;
       vec3 F0 = mix(vec3(0.06), clamp(alb * 1.5, 0.0, 1.0), 0.65 * isM);
       vec3 F = F0 + (1.0 - F0) * pow(1.0 - nv, 4.0) * 0.7;
       float out1 = clamp(vRoom, 0.0, 1.0), nds = dot(n, uSunDir), sv = out1;
-      if (uShadowOn > 0.5 && nds > 0.0 && sv > 0.0) { float sh = sunShadow(vPos, n); if (sh >= 0.0) sv *= sh; }
+      if (gSun >= 0.0) sv = gSun;
+      else if (uShadowOn > 0.5 && nds > 0.0 && sv > 0.0) { float sh = sunShadow(vPos, n); if (sh >= 0.0) sv *= sh; }
       vec3 h = normalize(uSunDir + v);
       float nh = max(dot(n, h), 0.0);
       // 鋭い照り（磨れた所）と、広くぼんやりした照り（塗装の面全体のつや）
@@ -474,7 +502,8 @@ void main(){
   }
   oCol = vec4(fog(col, vPos, outdoor), 1.0);
 #endif
-}`;
+}
+#endif`;
 
 // ---- 人（骨17本のスキン）
 export const SKIN_VS = `

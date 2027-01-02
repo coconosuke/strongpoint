@@ -440,8 +440,8 @@ export class WarVehicles {
   ready(type, alt, glove, sleeve) {
     const m = this.mesh[type], C = DRV[type], L = LOOK[type]; if (!m || !C) return null;
     const gl = this.gl, mk = (f) => { const B = new MeshBuilder(); f(B); return makeWorldMesh(gl, B); };
-    if (!m.own && (C.peri || VEH[type].win)) m.own = mk(B => L.body(B, L.col, L.dk, true));
-    if (C.peri) { const k = 'cock' + (alt || ''); if (!m[k]) { const W = winOf(type, alt), B = new MeshBuilder(), F = new MeshBuilder(); COCKPIT[type](B, F, W, C.d, dialKey(type, alt)); m[k] = { back: makeWorldMesh(gl, B), front: makeWorldMesh(gl, F), hole: mk(H => holes(H, W, C.d)) }; } }
+    if (!m.own && (C.peri || VEH[type].win)) m.own = mk(B => { L.body(B, L.col, L.dk, true); B.sortNear(C.eye); });
+    if (C.peri) { const k = 'cock' + (alt || ''); if (!m[k]) { const W = winOf(type, alt), B = new MeshBuilder(), F = new MeshBuilder(); COCKPIT[type](B, F, W, C.d, dialKey(type, alt)); const H = new MeshBuilder(), O = [0, 0, 0]; holes(H, W, C.d); m[k] = { back: makeWorldMesh(gl, B.sortNear(O)), front: makeWorldMesh(gl, F.sortNear(O)), hole: makeWorldMesh(gl, H), pts: H.arrays() }; } }
     if (!this.ctl) this.ctl = { needle: mk(needleMesh), wheel: mk(B => steerWheel(B, 0.19)), tbar: mk(B => tbarMesh(B, DRV.m1.ctl)), lever: mk(B => leverMesh(B, DRV.t90.ctl)), bar: mk(B => quadBarMesh(B, DRV.quad.ctl)) };
     const key = C.ctl.tube + '|' + [...glove, ...sleeve].map(q => q.toFixed(3)).join();
     if (m.handK !== key) { for (const q of m.hand || []) delMesh(gl, q); m.hand = [-1, 1].map(s => mk(B => gripHand(B, C.ctl.tube, s, glove, sleeve))); m.handK = key; }
@@ -555,14 +555,15 @@ export class WarVehicles {
   }
   // 潜望鏡の車の車内: 世界より先に、いちばん手前の深さへ描く（近くの壁や草が車内へ入らない。車内に隠れる所の世界は描かなくてすむ）
   drawCockpit(f) {
-    const d = this.drv; if (!d || !d.peri || d.hidden) return;
-    const v = this.list.find(q => q.id === d.id), m = v && this.mesh[v.type], mesh = m && m['cock' + (d.alt || '')]; if (!mesh) return;
-    const r = this.r, gl = this.gl, P = r.P.world;
+    const d = this.drv; if (!d || d.hidden) return;
+    const v = this.list.find(q => q.id === d.id), m = v && this.mesh[v.type], mesh = m && m['cock' + (d.alt || '')]; if (d.peri ? !mesh : !m) return;
+    const r = this.r, gl = this.gl, P = d.peri ? r.P.inner : r.P.world;
     r._bindLight(P, f);
     gl.uniformMatrix4fv(P.u.uVP, false, r.vp);
-    if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, 0);
-    if (P.u.uInSun) gl.uniform1f(P.u.uInSun, 0); // ハッチは閉じている: 日は差さない
-    gl.uniform3f(P.u.uTint, 1, 1, 1); if (P.u.uWet) gl.uniform2f(P.u.uWet, -1e4, 0);
+    if (!d.peri) { // じかに見る車: 自分の車を世界より先に描く（車内に隠れる所の世界は、色を計算しなくてすむ）
+      if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, 1);
+      this._drawOne(v, P, gl, true); this._firstId = v.id; this._unset(P); return;
+    }
     const M = this._mat(v), e = d.C.eye, N = this.N || (this.N = new Float32Array(16)); N.set(M);
     for (let i = 0; i < 3; i++) N[12 + i] = M[i] * e[0] + M[4 + i] * e[1] + M[8 + i] * e[2] + M[12 + i];
     gl.uniformMatrix4fv(P.u.uModel, false, N);
@@ -571,7 +572,21 @@ export class WarVehicles {
     gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.depthRange(0, OWN_DEPTH); drawMesh(gl, mesh.front);
     this._controls(d, P, gl, N);
     gl.depthRange(0, 1);
-    const I = this.M; I.fill(0); I[0] = I[5] = I[10] = I[15] = 1; gl.uniformMatrix4fv(P.u.uModel, false, I);
+    r.clip = this._openings(mesh.pts, N);
+  }
+  // 車の行列・色・濡れ・室内の印を、世界を描く時の値へ戻す
+  _unset(P) {
+    const gl = this.gl, I = this.M; I.fill(0); I[0] = I[5] = I[10] = I[15] = 1; gl.uniformMatrix4fv(P.u.uModel, false, I);
+    gl.uniform3f(P.u.uTint, 1, 1, 1); if (P.u.uWet) gl.uniform2f(P.u.uWet, -1e4, 0); if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, -1);
+  }
+  // 窓（4 点ずつの面）が画面のどこに入るか: -1〜1 の四角 [x0, y0, x1, y1]。目の後ろの所は切る
+  _openings(A, N) {
+    const V = this.r.vp, o = [1, 1, -1, -1], S = A.v.length / (Math.max(...A.i) + 1), n = A.v.length / S;
+    const clipPt = (k) => { const a = A.v, q = k * S, x = N[0] * a[q] + N[4] * a[q + 1] + N[8] * a[q + 2] + N[12], y = N[1] * a[q] + N[5] * a[q + 1] + N[9] * a[q + 2] + N[13], z = N[2] * a[q] + N[6] * a[q + 1] + N[10] * a[q + 2] + N[14]; return [V[0] * x + V[4] * y + V[8] * z + V[12], V[1] * x + V[5] * y + V[9] * z + V[13], V[3] * x + V[7] * y + V[11] * z + V[15]]; };
+    const put = (x, y, w) => { o[0] = Math.min(o[0], x / w); o[1] = Math.min(o[1], y / w); o[2] = Math.max(o[2], x / w); o[3] = Math.max(o[3], y / w); }, E = 0.02;
+    for (let k = 0; k < n; k += 4) { const P = [0, 1, 2, 3].map(j => clipPt(k + j)); for (let j = 0; j < 4; j++) { const a = P[j], b = P[(j + 1) % 4]; if (a[2] >= E) put(...a); if ((a[2] < E) !== (b[2] < E)) { const t = (E - a[2]) / (b[2] - a[2]); put(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, E); } } }
+    for (let j = 0; j < 4; j++) o[j] = Math.max(-1, Math.min(1, o[j]));
+    return o;
   }
   draw(f) {
     if (!this.list.length) return;
@@ -579,7 +594,7 @@ export class WarVehicles {
     r._bindLight(P, f);
     gl.uniformMatrix4fv(P.u.uVP, false, r.vp);
     if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, 1);
-    this._each(v => this._drawOne(v, P, gl, true));
+    const fid = this._firstId; this._firstId = null; this._each(v => { if (v.id !== fid) this._drawOne(v, P, gl, true); });
     gl.uniform3f(P.u.uTint, 1, 1, 1); if (P.u.uWet) gl.uniform2f(P.u.uWet, -1e4, 0);
     const I = this.M; I.fill(0); I[0] = I[5] = I[10] = I[15] = 1; gl.uniformMatrix4fv(P.u.uModel, false, I);
   }
