@@ -6,20 +6,26 @@ import { MeshBuilder, hex } from './build.js';
 import { LAYER } from './textures.js';
 import { makeWorldMesh, drawMesh, delMesh } from './renderer.js';
 import { VEH, vehRot, SHIELD, GLASS as VGLASS, wheelOf, WHEEL_TURN, BAR } from '../war/vehicles.js';
+import { DRV, gripFrame, winOf } from '../war/drvseat.js';
+import { cabin4, COCKPIT, holes, DIALS, dialKey, gripHand, needleMesh, needleAng, tbarMesh, leverMesh, quadBarMesh } from './cockpit.js';
 
 const GLASS = '#252c31', DARK = '#26282a', TIRE = '#1c1d1e', LAMP = '#e9e2c4', TAIL = '#8a1f18';
 
-function bodyHumvee(B, col, dk) {
+//  own: 自分が運転している車（0.1.162）。外の形は同じで、窓より下の中身を抜き、運転席の車内（cockpit.js）を入れる
+function bodyHumvee(B, col, dk, own = false) {
   const P = hex(col), D = hex(dk), K = hex(DARK), G = hex(GLASS);
   // 下回り（枠）
+  if (own) { B.box(-1.02, 0.6, 0.86, 1.02, 0.8, 2.42, LAYER.metal, K); B.box(-1.02, 0.6, -2.42, 1.02, 0.8, -1.4, LAYER.metal, K); } else
   B.box(-1.02, 0.6, -2.42, 1.02, 0.8, 2.42, LAYER.metal, K);
   // ボンネットと車室の下（横から見た形を押し出す）
+  if (own) { B.prismX([[0.85, 0.78], [2.45, 0.78], [2.45, 1.02], [2.36, 1.12], [0.85, 1.24]], -1.1, 1.1, LAYER.paint, P, { bevel: 0.03 }); for (const sx of [1, -1]) B.box(sx * 1.04, 0.38, -1.38, sx * 1.1, 1.26, 0.86, LAYER.paint, P); } else
   B.prismX([[-1.38, 0.78], [2.45, 0.78], [2.45, 1.02], [2.36, 1.12], [0.85, 1.24], [-1.38, 1.26]], -1.1, 1.1, LAYER.paint, P, { bevel: 0.03 });
   // 車室の上: 窓は透けるガラス。後ろの壁と中（計器の台・ハンドル・席の背）
+  if (own) { for (const [x0, x1, y0, y1] of [[-1.04, 1.04, 0.6, 1.4], [-1.04, 1.04, 1.75, 1.86], [-1.04, -0.7, 1.4, 1.75], [0.7, 1.04, 1.4, 1.75]]) B.box(x0, y0, -1.4, x1, y1, -1.33, LAYER.paint, P); } else
   B.box(-1.04, 1.26, -1.4, 1.04, 1.86, -1.33, LAYER.paint, P);
   B.box(-1.04, 1.8, 0.64, 1.04, 1.87, 0.82, LAYER.paint, P); // 前の窓の上の枠
   B.tube([0, 1.28, 0.81], [0, 1.83, 0.7], 0.03, 0.03, 6, LAYER.paint, P); // 前の窓の真ん中の柱（左右 2 枚のガラスの合わせ目）
-  interior(B, 0.12, -0.86, 1.26, 0.58, { roof: 1.84, wz: 0.7 });
+  if (own) cabin4(B, 'humvee'); else interior(B, 0.12, -0.86, 1.26, 0.58, { roof: 1.84, wz: 0.7 });
   // 屋根
   B.bbox(-1.08, 1.84, -1.42, 1.08, 1.93, 0.88, 0.03, LAYER.paint, P);
   // 柱（前・真ん中・後ろ）と窓の枠
@@ -36,6 +42,7 @@ function bodyHumvee(B, col, dk) {
     // 鏡
     B.box(sx * 1.1 - 0.02, 1.36, 0.68, sx * 1.1 + 0.02, 1.4, 0.72, LAYER.metal, K);
     B.box(sx > 0 ? 1.12 : -1.26, 1.36, 0.66, sx > 0 ? 1.26 : -1.12, 1.56, 0.7, LAYER.metal, K);
+    if (own) B.box(sx > 0 ? 1.13 : -1.25, 1.37, 0.655, sx > 0 ? 1.25 : -1.13, 1.55, 0.661, LAYER.metal, hex('#9fb0ba'));
   }
   // 荷台: 床・低い囲い・後ろの戸・腰かけ（背は車室の側）
   B.box(-1.0, 0.76, -2.4, 1.0, 0.806, -1.38, LAYER.metal, D); // 荷台の床（車台の上の面 0.8 より上: 面を重ねない）
@@ -57,9 +64,11 @@ function bodyHumvee(B, col, dk) {
   // 無線のアンテナ（後ろの角）
   B.tube([0.98, 1.24, -1.52], [0.98, 3.3, -1.62], 0.012, 0.006, 5, LAYER.metal, K);
 }
-function bodyTigr(B, col, dk) {
+function bodyTigr(B, col, dk, own = false) {
   const P = hex(col), D = hex(dk), K = hex(DARK), G = hex(GLASS);
+  if (own) { B.box(-1.08, 0.64, 1.02, 1.08, 0.84, 2.62, LAYER.metal, K); B.box(-1.08, 0.64, -2.62, 1.08, 0.84, -1.52, LAYER.metal, K); } else
   B.box(-1.08, 0.64, -2.62, 1.08, 0.84, 2.62, LAYER.metal, K);
+  if (own) { B.prismX([[1.0, 0.82], [2.65, 0.82], [2.65, 1.14], [2.48, 1.36], [1.0, 1.44]], -1.15, 1.15, LAYER.paint, P, { bevel: 0.05 }); for (const sx of [1, -1]) B.box(sx * 1.085, 0.57, -1.5, sx * 1.15, 1.46, 1.02, LAYER.paint, P); } else
   B.prismX([[-1.5, 0.82], [2.65, 0.82], [2.65, 1.14], [2.48, 1.36], [1.0, 1.44], [-1.5, 1.46]], -1.15, 1.15, LAYER.paint, P, { bevel: 0.05 });
   // 車室: 寝た前の窓。横は鉄板に小さい窓（窓の穴のまわりを板で組む。窓は透けるガラス glassTigr）
   for (const sx of [1, -1]) {
@@ -69,16 +78,17 @@ function bodyTigr(B, col, dk) {
     for (const [z0, z1] of [[-1.5, -1.0], [-0.2, 0.12], [0.72, 0.9]]) B.box(x0, 1.58, z0, x1, 1.9, z1, LAYER.paint, P);
     B.tube([sx * 1.08, 1.44, 0.96], [sx * 1.08, 2.05, 0.62], 0.045, 0.045, 6, LAYER.paint, P); // 前の窓の柱
   }
-  B.box(-1.12, 1.44, -1.52, 1.12, 2.06, -1.45, LAYER.paint, P);
+  B.box(-1.12, own ? 0.6 : 1.44, -1.52, 1.12, 2.06, -1.45, LAYER.paint, P);
   B.box(-1.1, 1.98, 0.56, 1.1, 2.06, 0.72, LAYER.paint, P);
   B.tube([0, 1.44, 0.965], [0, 2.04, 0.625], 0.035, 0.035, 6, LAYER.paint, P); // 前の窓の真ん中の柱（左右 2 枚）
-  interior(B, 0.16, -0.88, 1.46, 0.62, { roof: 2.04, wz: 0.63 });
+  if (own) cabin4(B, 'tigr'); else interior(B, 0.16, -0.88, 1.46, 0.62, { roof: 2.04, wz: 0.63 });
   B.bbox(-1.14, 2.04, -1.54, 1.14, 2.15, 0.7, 0.04, LAYER.paint, P);
   for (const sx of [1, -1]) {
     const xa = sx > 0 ? 1.118 : -1.128, xb = sx > 0 ? 1.128 : -1.118;
     for (const z of [0.9, -0.08, -1.2]) B.box(Math.min(xa, xb) + (sx > 0 ? 0.03 : -0.02), 0.86, z - 0.008, Math.max(xa, xb) + (sx > 0 ? 0.03 : -0.02), 2.0, z + 0.008, LAYER.metal, K);
     for (const z of [1.7, -1.6]) B.box(sx > 0 ? 1.04 : -1.17, 0.62, z - 0.6, sx > 0 ? 1.17 : -1.04, 1.06, z + 0.6, LAYER.metal, hex('#1a1b1c'));
     B.box(sx > 0 ? 1.15 : -1.3, 1.5, 0.82, sx > 0 ? 1.3 : -1.15, 1.72, 0.86, LAYER.metal, K);
+    if (own) B.box(sx > 0 ? 1.16 : -1.29, 1.51, 0.815, sx > 0 ? 1.29 : -1.16, 1.71, 0.821, LAYER.metal, hex('#9fb0ba'));
     // 横の踏み板
     B.box(sx > 0 ? 1.0 : -1.22, 0.7, -1.3, sx > 0 ? 1.22 : -1.0, 0.76, 0.95, LAYER.metal, K);
   }
@@ -285,8 +295,8 @@ function bodyAPC(B, col, dk, o) {
   else for (const sx of [1, -1]) B.box(sx > 0 ? hw : -hw - 0.03, 0.9, -0.2, sx > 0 ? hw + 0.03 : -hw, 1.75, 0.6, LAYER.paint, D);
   // 前: 前照灯・けん引のかぎ・運転席のハッチと覗き窓
   for (const sx of [1, -1]) { B.box(sx * (hw - 0.35) - 0.08, 1.12, hl - 0.12, sx * (hw - 0.35) + 0.08, 1.22, hl - 0.04, LAYER.plain, hex(LAMP)); B.box(sx * 0.6 - 0.05, 0.62, hl - 0.05, sx * 0.6 + 0.05, 0.74, hl + 0.08, LAYER.metal, K); }
-  B.cyl(0.55, nose - 0.25, top - 0.02, top + 0.07, 0.32, 0.3, 12, LAYER.metal, D);
-  B.box(0.3, top - 0.05, nose - 0.02, 0.8, top + 0.03, nose + 0.04, LAYER.plain, hex(GLASS));
+  if (!o.own) B.cyl(0.55, nose - 0.25, top - 0.02, top + 0.07, 0.32, 0.3, 12, LAYER.metal, D);
+  if (!o.own) B.box(0.3, top - 0.05, nose - 0.02, 0.8, top + 0.03, nose + 0.04, LAYER.plain, hex(GLASS));
   // 屋根の上の後ろのハッチ・アンテナ
   for (const sx of [1, -1]) B.box(sx * 0.55 - 0.35, top, -hl + 0.6, sx * 0.55 + 0.35, top + 0.05, -hl + 1.4, LAYER.paint, D);
   B.tube([hw - 0.25, top, -hl + 0.4], [hw - 0.25, top + 2.2, -hl + 0.3], 0.012, 0.006, 5, LAYER.metal, K);
@@ -330,8 +340,8 @@ function bodyTank(B, col, dk, o) {
   B.box(-hw + 0.02, 0.86, -hl + 0.2, hw - 0.02, top, hl - 1.2, LAYER.paint, P); // 履帯の上の棚
   // 後ろの機関の格子・運転手のハッチと覗き窓・前照灯
   for (let k = 0; k < 6; k++) B.box(-hw + 0.8, top - 0.005, -hl + 0.3 + k * 0.22, hw - 0.8, top + 0.01, -hl + 0.4 + k * 0.22, LAYER.metal, D);
-  B.cyl(0, hl - 1.25, top - 0.02, top + 0.06, 0.34, 0.32, 12, LAYER.metal, D);
-  B.box(-0.3, top - 0.03, hl - 1.62, 0.3, top + 0.03, hl - 1.55, LAYER.plain, hex(GLASS));
+  if (!o.own) B.cyl(0, hl - 1.25, top - 0.02, top + 0.06, 0.34, 0.32, 12, LAYER.metal, D);
+  if (!o.own) B.box(-0.3, top - 0.03, hl - 1.62, 0.3, top + 0.03, hl - 1.55, LAYER.plain, hex(GLASS));
   for (const sx of [1, -1]) B.box(sx * (hw - 0.4) - 0.1, top - 0.12, hl - 0.95, sx * (hw - 0.4) + 0.1, top - 0.02, hl - 0.85, LAYER.plain, hex(LAMP));
 }
 // 戦車の砲塔（回る所。輪の中心が原点）: M1 は平たく角ばった形、T-90 は前が丸い。車長のハッチと上の機関銃・発煙弾の筒・後ろの荷かご
@@ -376,17 +386,19 @@ function tankGun(B, len, r) {
 }
 const darkOf = (c) => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.76).toString(16).padStart(2, '0')).join('');
 const LOOK = {
-  m1: { col: '#b0a07a', dk: '#8a7c5c', hub: '#4a4a46', wheelW: 0.5, tracked: true, body: (B, c, d) => bodyTank(B, c, d, { hl: 3.95, hw: 1.83, top: 1.5 }), turret: (B, c) => tankTurret(B, c, { round: false }), gun: (B, T) => tankGun(B, T.len, 0.075) },
-  t90: { col: '#5b6544', dk: '#465034', hub: '#3e403a', wheelW: 0.5, tracked: true, body: (B, c, d) => bodyTank(B, c, d, { hl: 3.45, hw: 1.89, top: 1.38 }), turret: (B, c) => tankTurret(B, c, { round: true }), gun: (B, T) => tankGun(B, T.len, 0.085) },
-  lav25: { col: '#9a8c64', dk: '#776b4b', hub: '#5f5a46', wheelW: 0.36, body: (B, c, d) => bodyAPC(B, c, d, { hl: 3.2, hw: 1.25, top: 2.02, nose: 1.7, axles: VEH.lav25.axles, rearDoors: true }), turret: (B, c) => apcTurret(B, c, { tw: 0.85 }), gun: (B, T) => cannon(B, T.len, 0.045) },
-  btr82: { col: '#56603e', dk: '#424a30', hub: '#3d4330', wheelW: 0.38, body: (B, c, d) => bodyAPC(B, c, d, { hl: 3.8, hw: 1.45, top: 2.05, nose: 2.2, axles: VEH.btr82.axles, rearDoors: false }), turret: (B, c) => apcTurret(B, c, { tw: 0.8 }), gun: (B, T) => cannon(B, T.len, 0.05) },
+  m1: { col: '#b0a07a', dk: '#8a7c5c', hub: '#4a4a46', wheelW: 0.5, tracked: true, body: (B, c, d, own) => bodyTank(B, c, d, { hl: 3.95, hw: 1.83, top: 1.5, own }), turret: (B, c) => tankTurret(B, c, { round: false }), gun: (B, T) => tankGun(B, T.len, 0.075) },
+  t90: { col: '#5b6544', dk: '#465034', hub: '#3e403a', wheelW: 0.5, tracked: true, body: (B, c, d, own) => bodyTank(B, c, d, { hl: 3.45, hw: 1.89, top: 1.38, own }), turret: (B, c) => tankTurret(B, c, { round: true }), gun: (B, T) => tankGun(B, T.len, 0.085) },
+  lav25: { col: '#9a8c64', dk: '#776b4b', hub: '#5f5a46', wheelW: 0.36, body: (B, c, d, own) => bodyAPC(B, c, d, { hl: 3.2, hw: 1.25, top: 2.02, nose: 1.7, axles: VEH.lav25.axles, rearDoors: true, own }), turret: (B, c) => apcTurret(B, c, { tw: 0.85 }), gun: (B, T) => cannon(B, T.len, 0.045) },
+  btr82: { col: '#56603e', dk: '#424a30', hub: '#3d4330', wheelW: 0.38, body: (B, c, d, own) => bodyAPC(B, c, d, { hl: 3.8, hw: 1.45, top: 2.05, nose: 2.2, axles: VEH.btr82.axles, rearDoors: false, own }), turret: (B, c) => apcTurret(B, c, { tw: 0.8 }), gun: (B, T) => cannon(B, T.len, 0.05) },
   humvee: { col: '#a3946a', dk: '#7d714f', hub: '#6f6a52', body: bodyHumvee, glass: glassHumvee },
   tigr: { col: '#4f5b3b', dk: '#3c4630', hub: '#454d36', body: bodyTigr, glass: glassTigr },
-  humvee_m2: { col: '#a3946a', dk: '#7d714f', hub: '#6f6a52', body: (B, c, d) => { bodyHumvee(B, c, d); ring(B, VEH.humvee_m2.turret, c, d); }, glass: glassHumvee },
-  tigr_mg: { col: '#4f5b3b', dk: '#3c4630', hub: '#454d36', body: (B, c, d) => { bodyTigr(B, c, d); ring(B, VEH.tigr_mg.turret, c, d); }, glass: glassTigr },
+  humvee_m2: { col: '#a3946a', dk: '#7d714f', hub: '#6f6a52', body: (B, c, d, own) => { bodyHumvee(B, c, d, own); ring(B, VEH.humvee_m2.turret, c, d); }, glass: glassHumvee },
+  tigr_mg: { col: '#4f5b3b', dk: '#3c4630', hub: '#454d36', body: (B, c, d, own) => { bodyTigr(B, c, d, own); ring(B, VEH.tigr_mg.turret, c, d); }, glass: glassTigr },
   quad: { col: '#4b4f37', dk: '#34372a', hub: '#3a3d30', body: bodyQuad, wheelW: 0.24, bar: quadBar },
 };
 
+// 潜望鏡の車の車内と、その中の自分の体を描く深さの範囲（いちばん手前）
+export const OWN_DEPTH = 0.05;
 export class WarVehicles {
   constructor(r) {
     this.r = r; this.gl = r.gl;
@@ -412,14 +424,27 @@ export class WarVehicles {
     }
     this.M = new Float32Array(16); this.W = new Float32Array(16);
     this.list = [];
-    this._off = [r.hook('opaque', (rr, f) => this.draw(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl)), r.hook('transparent', (rr, f) => this.drawGlass(f))];
+    this._off = [r.hook('first', (rr, f) => this.drawCockpit(f)), r.hook('opaque', (rr, f) => this.draw(f)), r.hook('shadow', (rr, pl) => this.drawShadow(pl)), r.hook('transparent', (rr, f) => this.drawGlass(f))];
   }
   // list: 描く車の様子（補間した位置）[{ type, x, y, z, yaw, pitch, roll, wheel, steer, dead }]
-  set(list, cabinId = null, opticId = null) { this.opticId = opticId; this.cabinId = cabinId; this.list = list || []; }
+  //  drv: 自分が一人称で運転している車（app/drvview.js。{ id, type, C, peri, alt, K 操縦装置の今の形, dial 計器, hands 左右の手, glove, sleeve }）
+  set(list, cabinId = null, opticId = null, drv = null) { this.opticId = opticId; this.cabinId = cabinId; this.drv = drv; this.list = list || []; }
+  // 運転席の形。初めて座った時に作る（座っていない車の分は作らない）
+  ready(type, alt, glove, sleeve) {
+    const m = this.mesh[type], C = DRV[type], L = LOOK[type]; if (!m || !C) return null;
+    const gl = this.gl, mk = (f) => { const B = new MeshBuilder(); f(B); return makeWorldMesh(gl, B); };
+    if (!m.own && (C.peri || VEH[type].win)) m.own = mk(B => L.body(B, L.col, L.dk, true));
+    if (C.peri) { const k = 'cock' + (alt || ''); if (!m[k]) { const W = winOf(type, alt), B = new MeshBuilder(), F = new MeshBuilder(); COCKPIT[type](B, F, W, C.d, dialKey(type, alt)); m[k] = { back: makeWorldMesh(gl, B), front: makeWorldMesh(gl, F), hole: mk(H => holes(H, W, C.d)) }; } }
+    if (!this.ctl) this.ctl = { needle: mk(needleMesh), wheel: mk(B => steerWheel(B, 0.19)), tbar: mk(B => tbarMesh(B, DRV.m1.ctl)), lever: mk(B => leverMesh(B, DRV.t90.ctl)), bar: mk(B => quadBarMesh(B, DRV.quad.ctl)) };
+    const key = C.ctl.tube + '|' + [...glove, ...sleeve].map(q => q.toFixed(3)).join();
+    if (m.handK !== key) { for (const q of m.hand || []) delMesh(gl, q); m.hand = [-1, 1].map(s => mk(B => gripHand(B, C.ctl.tube, s, glove, sleeve))); m.handK = key; }
+    return m;
+  }
   dispose() {
     for (const f of this._off || []) f(); this._off = [];
-    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); if (m.cabin) delMesh(this.gl, m.cabin); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); } catch (e) { /* 消えている */ } }
-    this.mesh = {}; this.list = [];
+    for (const m of Object.values(this.mesh)) { try { delMesh(this.gl, m.body); if (m.cabin) delMesh(this.gl, m.cabin); delMesh(this.gl, m.wheel); if (m.turret) { delMesh(this.gl, m.turret); delMesh(this.gl, m.gun); } if (m.cmg) delMesh(this.gl, m.cmg); if (m.glass) delMesh(this.gl, m.glass); for (const g of m.glassW || []) delMesh(this.gl, g); if (m.swheel) delMesh(this.gl, m.swheel); if (m.bar) delMesh(this.gl, m.bar); for (const q of [m.own, ...[m.cock, m.cockA, m.cockB].flatMap(c => c ? [c.back, c.front, c.hole] : []), ...(m.hand || [])]) if (q) delMesh(this.gl, q); } catch (e) { /* 消えている */ } }
+    for (const q of Object.values(this.ctl || {})) { try { delMesh(this.gl, q); } catch (e) { /* 消えている */ } }
+    this.mesh = {}; this.ctl = null; this.drv = null; this.list = [];
   }
   _mat(v) {
     const M = this.M, c0 = vehRot(v, 1, 0, 0), c1 = vehRot(v, 0, 1, 0), c2 = vehRot(v, 0, 0, 1);
@@ -459,12 +484,14 @@ export class WarVehicles {
   }
   _drawOne(v, P, gl, tint) {
     // 光学窓には自車の外装を描かない。影・他車・外部視点では残す。
-    if (tint && v.id === this.opticId) return;
+    const own = tint && this.drv && this.drv.id === v.id && this.mesh[v.type].own ? this.drv : null;
+    if (tint && v.id === this.opticId && !(own && own.peri)) return;
     const D = VEH[v.type], m = this.mesh[v.type], M = this._mat(v);
     gl.uniformMatrix4fv(P.u.uModel, false, M);
     if (tint) { const k = v.dead ? 0.22 : 1; gl.uniform3f(P.u.uTint, k, k * 0.96, k * 0.92); if (P.u.uWet) gl.uniform2f(P.u.uWet, v.y + (v.wetH || 0), v.wetK || 0); }
     if (tint && m.cabin && this.cabinId === v.id) { drawMesh(gl, m.cabin); return; }
-    drawMesh(gl, m.body);
+    drawMesh(gl, own ? m.own : m.body); // 自分の車: 潜望鏡の車は、ハッチのない外の形（窓の下の縁に、自分の車の前と泥よけが見える）
+    if (own && own.peri) return; // 砲塔と砲身は描かない（砲身は、正面の道の先をふさぐ）。車輪・履帯は潜望鏡からは見えない
     if (D.turret && m.turret) {
       // 銃座: 車の行列 × 輪の中心 × 回り（y）。銃はさらに 軸 × 上下（x）
       const T = D.turret, ty = v.tYaw || 0, tp = v.tPitch || 0, cy = Math.cos(ty), sy = Math.sin(ty), cp = Math.cos(tp), sp = Math.sin(tp);
@@ -485,7 +512,8 @@ export class WarVehicles {
       }
     }
     // ハンドル: 車の行列 × 真ん中 × 輪の面（u・w を切れの分だけ回す）
-    if (m.swheel) {
+    if (own || (tint && this.drv && this.drv.id === v.id)) this._controls(this.drv, P, gl, M);
+    else if (m.swheel) {
       const Wd = wheelOf(D), th = (v.steer || 0) * WHEEL_TURN, c = Math.cos(th), s = Math.sin(th);
       const wl = Math.hypot(Wd.w[1], Wd.w[2]), W = [0, Wd.w[1] / wl, Wd.w[2] / wl], U = [1, 0, 0], N = [0, -W[2], W[1]];
       const Uc = [U[0] * c + W[0] * s, U[1] * c + W[1] * s, U[2] * c + W[2] * s], Wc = [-U[0] * s + W[0] * c, -U[1] * s + W[1] * c, -U[2] * s + W[2] * c];
@@ -496,13 +524,47 @@ export class WarVehicles {
     }
     const hw = D.tr / 2, hl = D.wb / 2, st = -(v.steer || 0) * D.steer * 0.8;
     // バギーのハンドル: 柱の上で、前輪と同じ角度だけ回る
-    if (m.bar) { gl.uniformMatrix4fv(P.u.uModel, false, this._wheelMat(M, BAR.c[0], BAR.c[1], BAR.c[2], st, 0)); drawMesh(gl, m.bar); }
+    if (m.bar && !(tint && this.drv && this.drv.id === v.id)) { gl.uniformMatrix4fv(P.u.uModel, false, this._wheelMat(M, BAR.c[0], BAR.c[1], BAR.c[2], st, 0)); drawMesh(gl, m.bar); }
     // 車輪: 8 輪（装甲車）は前の 2 軸が切れる
     const W4 = D.tracked ? D.axles.flatMap(z => [[hw, z, 0], [-hw, z, 0]]) : D.axles ? D.axles.flatMap(z => [[hw, z, z > 0 ? st * (z / D.axles[0]) : 0], [-hw, z, z > 0 ? st * (z / D.axles[0]) : 0]]) : [[hw, hl, st], [-hw, hl, st], [hw, -hl, 0], [-hw, -hl, 0]];
     for (const [lx, lz, s] of W4) {
       gl.uniformMatrix4fv(P.u.uModel, false, this._wheelMat(M, lx, D.wr, lz, s, v.wheel || 0));
       drawMesh(gl, m.wheel);
     }
+  }
+  // 操縦装置・手・計器の針（M: 車の行列。潜望鏡の車は、目が原点の行列）
+  _controls(d, P, gl, M) {
+    const m = this.mesh[d.type], C = d.C, K = d.K, c = C.ctl.c, R = this.Q || (this.Q = new Float32Array(16));
+    const put = (x, y, z, o, k = 1) => { for (let j = 0; j < 3; j++) { const a = j === 0 ? x : j === 1 ? y : z; for (let i = 0; i < 3; i++) R[j * 4 + i] = (M[i] * a[0] + M[4 + i] * a[1] + M[8 + i] * a[2]) * k; R[j * 4 + 3] = 0; } for (let i = 0; i < 3; i++) R[12 + i] = M[i] * o[0] + M[4 + i] * o[1] + M[8 + i] * o[2] + M[12 + i]; R[15] = 1; gl.uniformMatrix4fv(P.u.uModel, false, R); };
+    const T = this.ctl; if (!T) return;
+    if (C.ctl.k === 'wheel') {
+      const W = C.ctl.w, cs = Math.cos(K.turn), sn = Math.sin(K.turn);
+      put([cs, W[1] * sn, W[2] * sn], [-sn, W[1] * cs, W[2] * cs], [0, -W[2], W[1]], c); drawMesh(gl, T.wheel);
+    } else if (C.ctl.k === 'tbar' || C.ctl.k === 'bar') { const cs = Math.cos(K.turn), sn = Math.sin(K.turn); put([cs, 0, -sn], [0, 1, 0], [sn, 0, cs], c); drawMesh(gl, T[C.ctl.k]); }
+    else if (C.ctl.k === 'lever') for (const h of [K.L, K.R]) { put([1, 0, 0], h.a, [0, -h.a[2], h.a[1]], h.c); drawMesh(gl, T.lever); }
+    if (d.hands && m.hand) for (let k = 0; k < 2; k++) { const h = d.hands[k], F = gripFrame(h, k ? 1 : -1); put(F.x, F.y, F.z, F.c); drawMesh(gl, m.hand[k]); }
+    for (const q of DIALS[dialKey(d.type, d.alt)] || []) { let n = q.m; if (q.turn) { const cs = Math.cos(K.turn), sn = Math.sin(K.turn), w = (i) => [cs * n[i] + sn * n[i + 2], n[i + 1], -sn * n[i] + cs * n[i + 2]], o = w(9); n = [...w(0), ...w(3), ...w(6), o[0] + c[0], o[1] + c[1], o[2] + c[2]]; } // 棒に付いた計器
+      const t = needleAng(d.dial[q.k]), a = Math.cos(t), b = Math.sin(t), v3 = (x, y) => [n[0] * x + n[3] * y, n[1] * x + n[4] * y, n[2] * x + n[5] * y]; put(v3(a, b), v3(-b, a), [n[6], n[7], n[8]], [n[9], n[10], n[11]], q.r); drawMesh(gl, T.needle); }
+  }
+  // 潜望鏡の車の車内: 世界より先に、いちばん手前の深さへ描く（近くの壁や草が車内へ入らない。車内に隠れる所の世界は描かなくてすむ）
+  drawCockpit(f) {
+    const d = this.drv; if (!d || !d.peri || d.hidden) return;
+    const v = this.list.find(q => q.id === d.id), m = v && this.mesh[v.type], mesh = m && m['cock' + (d.alt || '')]; if (!mesh) return;
+    const r = this.r, gl = this.gl, P = r.P.world;
+    r._bindLight(P, f);
+    gl.uniformMatrix4fv(P.u.uVP, false, r.vp);
+    if (P.u.uRoomOverride) gl.uniform1f(P.u.uRoomOverride, 0);
+    if (P.u.uInSun) gl.uniform1f(P.u.uInSun, 0); // ハッチは閉じている: 日は差さない
+    gl.uniform3f(P.u.uTint, 1, 1, 1); if (P.u.uWet) gl.uniform2f(P.u.uWet, -1e4, 0);
+    const M = this._mat(v), e = d.C.eye, N = this.N || (this.N = new Float32Array(16)); N.set(M);
+    for (let i = 0; i < 3; i++) N[12 + i] = M[i] * e[0] + M[4 + i] * e[1] + M[8 + i] * e[2] + M[12 + i];
+    gl.uniformMatrix4fv(P.u.uModel, false, N);
+    gl.depthRange(0, OWN_DEPTH); drawMesh(gl, mesh.back);
+    gl.colorMask(false, false, false, false); gl.depthRange(1, 1); gl.depthFunc(gl.ALWAYS); drawMesh(gl, mesh.hole); // 窓の所の深さを、いちばん遠くへ戻す
+    gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.depthRange(0, OWN_DEPTH); drawMesh(gl, mesh.front);
+    this._controls(d, P, gl, N);
+    gl.depthRange(0, 1);
+    const I = this.M; I.fill(0); I[0] = I[5] = I[10] = I[15] = 1; gl.uniformMatrix4fv(P.u.uModel, false, I);
   }
   draw(f) {
     if (!this.list.length) return;

@@ -12,7 +12,10 @@ import { CS, LH } from '../engine/world.js';
 import { aabbVisible } from './math.js';
 import { MeshBuilder, hex, mulc } from './build.js';
 import { LAYER } from './textures.js';
+import { OWN_DEPTH } from './vehicles.js';
+import { WRIST } from '../war/drvseat.js';
 
+const REACH = 0.53; // 肩から手首まで、ひじを少し曲げて届く長さ（1.8m の人）
 function vaoSkin(gl, v, i) {
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -180,9 +183,10 @@ export class ActorView {
       if (this.hidden.has(a.id)) continue;
       if (this.occl && this.occl.has(a.id)) continue; // 乗り物の外からの視点で、車の中から見えない敵（game.js の _vehOccl）
       if (!a.alive && !a.dead) continue;
-      if (a.veh && a.vHide) continue; // 戦車・装甲車の中の人は外から見えない
+      if (this.self && this.self.drv && this.self.id === a.id) { this._driver(a, this.self); if (a.vHide) continue; } // 自分の一人称の運転（影は、外から見える体で落とす）
+      else if (a.veh && a.vHide) continue; // 戦車・装甲車の中の人は外から見えない
       if (C) { const dx = a.x - C.x, dz = a.z - C.z, d = Math.hypot(dx, dz); if (d > C.d || (d > 8 && dx * sy + dz * cy < d * C.cos)) continue; }
-      const me = this.self && this.self.id === a.id ? this.self : null;
+      const me = this.self && this.self.id === a.id ? this.self : null, drv = me && me.drv;
       const pin = poseInput(a, this.pi);
       const placing=this.minePhase(S,a);
       if (placing!=null) {
@@ -197,7 +201,7 @@ export class ActorView {
       let mats = M.get(a.id); if (!mats) M.set(a.id, mats = new Float32Array(NBONE * 16));
       boneMatrices(this.bones, res.s, mats);
       let matsV = null;
-      if (me) {
+      if (me && !drv) {
         // 見える形の行列: 隠す骨は大きさ 0（骨の根元の 1 点に縮む）。cam があれば、腰が目の back m 後ろに来るよう体の向きに沿ってずらす
         matsV = this._selfM || (this._selfM = new Float32Array(NBONE * 16)); matsV.set(mats);
         for (const b of me.hide) { const m = b * 16; for (let i = 0; i < 11; i++) if (i !== 3 && i !== 7) matsV[m + i] = 0; }
@@ -227,11 +231,42 @@ export class ActorView {
       // 濡れ（12-11 05:22）: 水から出て 8 秒は濡れたまま、そこから 60 秒で乾く（uWet: 濡れた高さの世界の y・強さ）
       let wet = null;
       if (a.wetT != null && a.wetH) { const k = Math.min(1, 1 - ((S.t - a.wetT) * S.dt - 8) / 60); if (k > 0) wet = [a.y + a.wetH, k]; }
-      this.list.push({ a, L, mats, matsV, room, gun, shield: me && me.noGun ? null : res.shield || null, x: a.x, y: a.y, z: a.z, zip: me ? null : zip, held, wet });
+      this.list.push({ a, L, mats, matsV, room, gun, shield: me && me.noGun ? null : res.shield || null, x: a.x, y: a.y, z: a.z, zip: me ? null : zip, held, wet, shadowOnly: !!drv });
     }
     this.items = S.items.filter(it => !it.gone);
     this.nades = S.nades || [];
     this.cams = S.cams && S.cams.length && w._cams ? { K: w._cams, st: S.cams } : null;
+  }
+  // 自分の一人称の運転の体（0.1.162）: 車の中の座標で形を作り、描く車の行列（補間・傾きを含む）に載せる。手が操縦装置から、体が席から、ずれない。
+  //  頭と手は消す（手は、握った形を操縦装置に付けて車内といっしょに描く: render/vehicles.js の _controls）。
+  //  潜望鏡の車は、目が原点の行列（外を見る入口の高さまで、車内ごと上へ動かして描く。war/drvseat.js）
+  _driver(a, me) {
+    const d = me.drv, C = d.C, pin = poseInput(a, this._dpi || (this._dpi = {})), fp = this._dfp || (this._dfp = {}), E = C.peri ? [0, 0, 0] : C.eye;
+    pin.x = pin.y = pin.z = pin.yaw = pin.lean = pin.gp = pin.gr = pin.crawlK = 0; pin.pitch = -0.04; pin.h = 1.8; pin.act = null; pin.state = 'normal'; pin.hold = 'none'; pin.seat = C.ctl.k === 'bar' ? 4 : 1; pin.steer = d.steer; pin.thr = d.thr; pin.corpseTilt = false; pin.fp = fp; pin.vaultU = -1; pin.gest = null;
+    fp.bend = C.body.bend; fp.py = C.body.py; fp.leg = C.body.leg || 0; fp.wl = fp.wr = null;
+    const B = this._dB || (this._dB = new Float32Array(NBONE * 12)), e = computePose(pin, B).eye, O = [E[0] - e[0], E[1] - e[1], E[2] - e[2]];
+    // 手の向き: 握る軸のまわりに、ひじの側へ回す（1 回ためしてから）。軸に沿った残りの角度は、手首が曲がる
+    const H = d.hands = [d.K.L, d.K.R]; for (const h of H) h.q0 = h.q.slice();
+    const W = [0, 1].map(() => [0, 0, 0]);
+    for (let n = 0; n < 3; n++) {
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) W[k][i] = H[k].c[i] + H[k].q[i] * WRIST - O[i];
+      fp.wl = W[0]; fp.wr = W[1];
+      const res = computePose(pin, B);
+      if (n === 2) { d.s = res.s; break; }
+      // 大きく切って、手が届かない時: 上体が、その分だけ前へ出る（腕は伸びない）
+      const over = Math.max(0, ...[0, 1].map(k => Math.hypot(...[0, 1, 2].map(i => W[k][i] - B[(k ? 8 : 5) * 12 + i])) - REACH)); if (over > 0) O[2] += Math.min(0.16, over * 1.25);
+      for (let k = 0; k < 2; k++) {
+        const b = (k ? 9 : 6) * 12, h = H[k], q = [0, 1, 2].map(i => B[b + i] + O[i] - h.c[i]), l = Math.hypot(...q) || 1, ax = (q[0] * h.a[0] + q[1] * h.a[1] + q[2] * h.a[2]) / l;
+        // 軸に直交する向き（握る軸のまわりの回り）に、軸に沿って傾く分（棒を手のひらに斜めに当てる。32 度まで）を足す
+        const t = [0, 1, 2].map(i => h.q0[i] * 0.2 + (q[i] / l - h.a[i] * ax) * 0.8), y = t[0] * h.a[0] + t[1] * h.a[1] + t[2] * h.a[2], m = Math.hypot(...t.map((v, i) => v - h.a[i] * y)) || 1;
+        const sb = Math.max(-0.53, Math.min(0.53, ax)), cb = Math.sqrt(1 - sb * sb);
+        for (let i = 0; i < 3; i++) h.q[i] = (t[i] - h.a[i] * y) / m * cb + h.a[i] * sb;
+      }
+    }
+    const L = this.look(a), loc = this._dm0 || (this._dm0 = new Float32Array(NBONE * 16)), V = this._dmV || (this._dmV = new Float32Array(NBONE * 16)), M = d.M;
+    boneMatrices(B, d.s, loc);
+    for (let b = 0; b < NBONE; b++) { const m = b * 16, hide = me.hide.includes(b) ? 0 : 1; for (let c = 0; c < 4; c++) for (let i = 0; i < 3; i++) { const x = loc[m + c * 4] + (c === 3 ? O[0] : 0), y = loc[m + c * 4 + 1] + (c === 3 ? O[1] : 0), z = loc[m + c * 4 + 2] + (c === 3 ? O[2] : 0); V[m + c * 4 + i] = (M[i] * x + M[4 + i] * y + M[8 + i] * z) * (c === 3 ? 1 : hide) + (c === 3 ? M[12 + i] : 0); } V[m + 3] = V[m + 7] = V[m + 11] = 0; V[m + 15] = 1; }
+    this.list.push({ a, L, mats: V, matsV: V, room: C.peri ? 0 : 1, gun: null, shield: null, x: a.x, y: a.y, z: a.z, zip: null, held: null, wet: null, drv: true, near: !!C.peri });
   }
   // ほかの人が手に持った物の形（原点は手の中。前が +Z）
   heldMesh(id) {
@@ -308,15 +343,17 @@ export class ActorView {
     gl.uniformMatrix4fv(P.u.uVP, false, r.vp);
     { const th = r.thermal ? 18 : 0; gl.uniform3f(P.u.uFlash, th, th, th); }
     for (const e of this.list) {
-      if (e.drone) continue;
-      if (!aabbVisible(r.planes, e.x - 1.2, e.y - 0.3, e.z - 1.2, e.x + 1.2, e.y + 2.1, e.z + 1.2)) continue;
+      if (e.drone || e.shadowOnly) continue;
+      if (!e.drv && !aabbVisible(r.planes, e.x - 1.2, e.y - 0.3, e.z - 1.2, e.x + 1.2, e.y + 2.1, e.z + 1.2)) continue;
       const cp = r.camPos, farK = cp && e.L.keyF && (e.x - cp[0]) * (e.x - cp[0]) + (e.z - cp[2]) * (e.z - cp[2]) > 22 * 22 * (r.zoomK || 1);
       const m = this.people.get(farK ? e.L.keyF : e.L.key);
       gl.uniformMatrix4fv(P.u.uBones, false, e.matsV || e.mats);
       gl.uniform3fv(P.u.uPal, e.L.pal);
       gl.uniform1f(P.u.uRoom, Math.max(0, e.room));
       if (P.u.uWet) { if (e.wet) gl.uniform2f(P.u.uWet, e.wet[0], e.wet[1]); else gl.uniform2f(P.u.uWet, -1e4, 0); }
+      if (e.near) { gl.depthRange(0, OWN_DEPTH); if (P.u.uInSun) gl.uniform1f(P.u.uInSun, 0); }
       gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.type, 0);
+      if (e.near) { gl.depthRange(0, 1); r._bindLight(P, f); }
       r.stats.draws++;
     }
     // 銃と物（世界のシェーダー＋行列）
@@ -492,7 +529,7 @@ export class ActorView {
     gl.useProgram(P.p);
     gl.uniformMatrix4fv(P.u.uVP, false, r.shVP);
     for (const e of this.list) {
-      if (e.drone) continue;
+      if (e.drone || e.drv) continue;
       if (!aabbVisible(pl, e.x - 1, e.y, e.z - 1, e.x + 1, e.y + 2, e.z + 1)) continue;
       const m = this.people.get(e.L.keyF || e.L.key); // 影は遠くの形で足りる
       gl.uniformMatrix4fv(P.u.uBones, false, e.mats);

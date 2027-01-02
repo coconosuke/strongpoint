@@ -164,6 +164,9 @@ export function computePose(p, out) {
   const seat = state === 'normal' || state === 'shield' ? (p.seat | 0) : 0;
   const sitting = seat > 0 && seat !== 6, straddle = seat === 4 || seat === 5;
   if (sitting) { pelvisY = 0.47 * s; torsoBend = seat === 3 || seat === 5 ? 0.12 : seat === 4 ? 0.28 : -0.06; }
+  // 自分が一人称で運転している時の、見える体だけ（render/actors.js が渡す。0.1.162）: 背の倒れ・腰の高さ・手首の場所を車種に合わせる。当たり・ボットの目の計算では渡さない
+  const FP = sitting ? p.fp || null : null;
+  if (FP) { pelvisY = FP.py * s; torsoBend = FP.bend; }
   if (TP) { pelvisY += TP.py; torsoBend += TP.bend; }
   // ローカルでの関節
   const fwd = v3(0, 0, 1), up = v3(0, 1, 0), left = v3(1, 0, 0);
@@ -256,6 +259,7 @@ export function computePose(p, out) {
     ankL = v3(D.hipW * s * 1.6, footY + 0.02 * s, 0.4 * s);
     ankR = v3((-D.hipW * 0.9 + 0.1 * brk) * s, footY + (0.03 - 0.03 * gas - 0.02 * brk) * s, (0.5 + 0.06 * gas + 0.05 * brk) * s);
     kneeHintL = v3(0.3, 0.6, 1); kneeHintR = v3(-0.05, 0.6, 1);
+    if (FP && FP.leg) { ankL[2] += FP.leg * s; ankR[2] += FP.leg * s; }
   } else if (sitting) {
     // 座った足: ひざを曲げて足を前の床に
     ankL = v3(D.hipW * s * 1.25, footY, 0.44 * s); ankR = v3(-D.hipW * s * 1.25, footY, 0.44 * s);
@@ -518,7 +522,10 @@ export function computePose(p, out) {
     }
   } else {
     // 素手の状態
-    if (seat === 1) {
+    if (FP && FP.wl) { // 自分の一人称の運転: 手首は、操縦装置の握りの所（war/drvseat.js）
+      wristL = v3(FP.wl[0], FP.wl[1], FP.wl[2]); wristR = v3(FP.wr[0], FP.wr[1], FP.wr[2]);
+      handDirL = handDirR = v3(0, 0, 1); elbowHintL = v3(0.75, -1, -0.15); elbowHintR = v3(-0.75, -1, -0.15);
+    } else if (seat === 1) {
       // 運転: 両手でハンドルの縁の 10 時と 2 時（12-04 03:43「ハンドルを持つ手やハンドルの動きを作り込んで」）。
       //  ハンドルは席の前（真ん中 0, 0.86, 0.4・半径 0.19・上へ傾いた輪）。切れ（p.steer）だけ回り、手もいっしょに縁の上を動く
       const th = (p.steer || 0) * 75 * Math.PI / 180, R = 0.19, rim = (a) => v3(Math.cos(a) * R * s, (0.86 + Math.sin(a) * R * 0.85) * s, (0.4 + Math.sin(a) * R * 0.5) * s);

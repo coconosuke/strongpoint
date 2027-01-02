@@ -108,7 +108,7 @@ export class Renderer {
     this.stats = { draws: 0, tris: 0, chunks: 0 };
     this.w = 0; this.h = 0;
     this.time = 0;
-    this.hooks = { opaque: [], shadow: [], transparent: [], viewmodel: [] };
+    this.hooks = { first: [], opaque: [], shadow: [], transparent: [], viewmodel: [] }; // first: 世界より先（運転席の車内）
     this._init();
   }
   // 描き足す処理を登録し、外す関数を返す。場面（タイトル・試合）が変わったら外す
@@ -675,6 +675,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.disable(gl.BLEND);
+    for (const h of this.hooks.first) h(this, f);
     // 世界
     const P = this.P.world;
     this._bindLight(P, f);

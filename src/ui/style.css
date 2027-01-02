@@ -927,6 +927,8 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hb .rl-prog .h path { fill: var(--accent); }
 
 /* 潜望鏡の枠（12-04 15:16）: 中の席の一人称。窓の外は黒、窓の縁は少し明るい */
+/* 運転席の一人称（0.1.162）: 前の窓に重なる 3 つ（視点・降りる・席の図）だけを薄くする。場所・大きさ・押せる範囲は変えない。本人が決めた濃さに掛ける。触れている間は元の濃さ */
+#hud.drvveh [data-btn="view"]:not(.down), #hud.drvveh [data-btn="veh"]:not(.down), #hud.drvveh .hud-seats { filter: opacity(.55); }
 .hud-peri { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 0; }
 .hud-peri.on { display: block; }
 .hud-peri svg { width: 100%; height: 100%; }

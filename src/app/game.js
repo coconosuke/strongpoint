@@ -37,6 +37,7 @@ import { gunModel } from '../render/guns.js';
 import { roomGraph } from '../engine/ai/nav.js';
 import { LINES } from '../audio/lines.js';
 import { vfovOf } from './settings.js';
+import { driverCam, driverSeat } from './drvview.js';
 import { gfxOf, WAR_SKY, WAR_GRADE } from '../render/renderer.js';
 import { sunVisAt } from '../war/render.js';
 import { carve, breakPane, collapseBld, knockBox, knockCyl, crushCar, fellPole, burnCar, addBuilt, removeBuilt } from '../war/destruct.js';
@@ -1888,6 +1889,14 @@ export class Match {
     if (Math.abs(ep) > lim) q.p = q.p + ep - Math.sign(ep) * lim;
     return q;
   }
+  // 運転席の一人称か（装甲車で照準をのぞいている間は、砲塔の照準器。運転手の目ではない）
+  _drvOn(p) { return !!(p && p.veh && this.vehFP && this._isDriver(p) && driverSeat(this.S, p) && !(this.adsOn && seatView(this.S, p) === 'tgun')); }
+  _drvCam(p, dt) {
+    const v0 = vehById(this.S, p.veh.id); if (!v0) return null;
+    const cam = driverCam(this, p, v0, this._vehLerp(v0), dt); this._wasVeh = true;
+    if (this.wv) this.wv.ready(v0.type, cam.drv.alt, cam.drv.glove, cam.drv.sleeve);
+    return cam;
+  }
   _vehCam(p, dt) {
     const v0 = vehById(this.S, p.veh.id); if (!v0) return null;
     const v = this._vehLerp(v0), D = VEH[v.type], s = seatOf(this.S, p);
@@ -1908,12 +1917,6 @@ export class Match {
       const P = this._turretPt(v, 0.35, T.gy + 0.8, 1.0), tv = this._turretView(v0, dt); // 砲身が映らない高さ（砲の軸より 0.8m 上）
       this._leadClamp(v.yaw + tv.y, tv.p, T.rate);
       return { x: P[0], y: P[1], z: P[2], yaw: v.yaw + tv.y, pitch: tv.p, roll: 0, fov: 62 / (D.tank ? 4 : 3) * DEG, sight: true };
-    }
-    // 兼任席の通常一人称は前部の視察窓。照準時は上の砲塔光学系に戻す。
-    if (D.apc && s?.drive && this._fpOn(p)) {
-      const eye=vehToWorld(v,s.x,D.hull[0][4]+.08,s.z+.15);
-      this.pitch=Math.max(-.55,Math.min(.6,this.pitch));
-      return {x:eye[0],y:eye[1],z:eye[2],yaw:this.yaw,pitch:this.pitch,roll:0,fov:68*DEG,peri:'three'};
     }
     // 運転しながら上の砲を撃つ（装甲車）・戦車の砲手（外から）: 見る向きが狙う向き。カメラは車の後ろの上から、その向きのまま（照準の真ん中の先を砲が狙う）
     if (s && s.gun && (s.drive || s.tps)) {
@@ -1988,7 +1991,9 @@ export class Match {
   }
   _tgunAim(p) {
     const v = vehById(this.S, p.veh.id); if (!v) return {};
-    if (this.cam && this.cam.sight) return { yaw: this.yaw, pitch: this.pitch }; // 照準をのぞいている: 見る向きがそのまま砲の向き
+    if (this.cam && this.cam.sight) { this._gunAt = { id: v.id, yaw: this.yaw, pitch: this.pitch, t: this.time }; return { yaw: this.yaw, pitch: this.pitch }; } // 照準をのぞいている: 見る向きがそのまま砲の向き
+    // 運転席の一人称（0.1.162）: 照準をやめても、砲は狙っていた向きのまま。見回すと、運転手の見ている先へ向く
+    { const k = this._gunAt; if (k && this.cam && this.cam.drv && k.id === v.id && !(this._lookAt > k.t)) return { yaw: k.yaw, pitch: k.pitch }; this._gunAt = null; }
     // 外から: 照準の真ん中の線が最初に当たる物（地形・建物・車・人。前は地形と建物だけで、車や人を狙うと線がその向こうの地面まで抜け、
     //  カメラ（砲より 2m ほど上）と砲の高さの差で弾が狙った物の手前の下へ行った: 12-05 00:21「直撃しても何もダメージがない」）を砲が狙う
     const c = this.cam, cp = Math.cos(c.pitch), dx = Math.sin(c.yaw) * cp, dy = Math.sin(c.pitch), dz = Math.cos(c.yaw) * cp;
@@ -2006,7 +2011,7 @@ export class Match {
   _vehOccl() {
     const S = this.S, p = this.p;
     if (!p || !p.alive || p.down || !p.veh || !this.cam) return null;
-    const sv = seatView(S, p), third = (sv === 'tgun' && !this.cam.sight && !this.cam.peri) || ((sv === 'third' || sv === 'arms') && !this._fpOn(p));
+    const sv = seatView(S, p), third = (sv === 'tgun' && !this.cam.sight && !this.cam.drv) || ((sv === 'third' || sv === 'arms') && !this._fpOn(p));
     if (!third) return null;
     const v = vehById(S, p.veh.id); if (!v) return null;
     const D = VEH[v.type], ey = v.y + D.H + 0.25, O = this._vocc || (this._vocc = { set: new Set(), t: new Map() });
@@ -2112,7 +2117,7 @@ export class Match {
       const tm = s && s.gun && D.tank ? (v.gunMode || 'ap') : null, gg = v.gun || {};
       const ammo = !tm ? '' : tm === 'mg' ? '' : `${tm === 'ap' ? '徹甲 APFSDS' : '榴弾 HE'} ・ ${gg.rl > 0 ? '装填中 ' + gg.rl.toFixed(1) + '秒' : '発射可'}`;
       return { state: 'in', lb: '降りる', name: D.name, seat: s ? s.nm : '', kmh: kmh(v), hp: Math.max(0, v.hp / v.hp0), prot: !!v.prot, view: seatView(S, p) === 'arms' && !this._fpOn(p) ? 'third' : seatView(S, p), heat: g && (!tm || tm === 'mg') ? g.heat : null, hot: !!(g && g.lock && (!tm || tm === 'mg')), gunName: s && s.gun ? (WEAPONS[tm === 'mg' ? D.turret.coax : D.turret.gun] || {}).name : s && s.cmdr && D.cmg ? (WEAPONS[D.cmg.gun] || {}).name || '' : '',
-        apcDriver: !!(D.apc && s?.drive), tank: !!D.tank, vads: !!(s && s.gun && D.turret && (D.tank || s.drive || s.tps)), ammo, mode: tm, arrows: this._arrowDrive(), sight: !!(this.cam && this.cam.sight), peri: this.cam?.peri || (this._fpOn(p) && seatView(S, p) === 'third' ? this._peri || null : null), zoom: !!(s && s.cmdr && this.adsOn), th: !!(s && s.cmdr && this.cmdrTh),
+        apcDriver: !!(D.apc && s?.drive), tank: !!D.tank, vads: !!(s && s.gun && D.turret && (D.tank || s.drive || s.tps)), ammo, mode: tm, arrows: this._arrowDrive(), sight: !!(this.cam && this.cam.sight), drvfp: !!(this.cam && this.cam.drv), zoom: !!(s && s.cmdr && this.adsOn), th: !!(s && s.cmdr && this.cmdrTh),
         prof: profOf(D.cat || 'ground', !!(s && s.drive)), drive: !!(s && s.drive),
         // 席の見取り図: 車の大きさ・席の場所（+x 左・+z 前）・役割（運転・撃つ・車長・自分の銃・守られる）・乗っている人
         L: D.L, W: D.W, vtype: v.type,
@@ -2164,7 +2169,7 @@ export class Match {
     const S = this.S, p = this.p, r = this.r, st = this.app.settings;
     // 出撃の画面が開いている間は 3D を描かない（地図が画面全体をおおう。電池のため）
     if (S.war && this.hud.deployOn && !p.alive) { if (this.intro > 0) { this.intro = 0; this.app.fade(0); } if (this.dlo) { try { this._renderPreview(dt); } catch (e) { console.warn('preview', e); } } return; }
-    let cam;
+    let cam; this._frameN = (this._frameN || 0) + 1;
     this._scopeFx = null; this._retOff = null; this._pipMode = false; // のぞいたときの見え方（生きて自分の目で見ているときだけ。_aimFx）
     this.av.self = null; // 一人称で見える自分の体（下の自分の目の視点で決める）
     const drone = this.droneId != null ? S.byId[this.droneId] : null;
@@ -2193,6 +2198,8 @@ export class Match {
     } else if (S.war && p.tk && (cam = this._tkCam(p, dt))) {
       // テイクダウンの間（掛けた側・掛けられた側）: 二人を横の少し後ろから見る（自分の体を出す）
       this.av.hidden.delete(p.id);
+    } else if (S.war && p.alive && !p.down && this._drvOn(p) && (cam = this._drvCam(p, dt))) {
+      // 運転席の一人称: 座った運転手の目から（app/drvview.js。0.1.162）
     } else if (S.war && p.alive && !p.down && p.veh && (seatView(S, p) === 'tgun' || seatView(S, p) === 'cmdr' || ((seatView(S, p) === 'third' || seatView(S, p) === 'arms') && !this._fpOn(p))) && (cam = this._vehCam(p, dt))) {
       // 車の中（運転・中の席）: 車の後ろの上から（見回しは指で。運転中は放すと車の後ろへ戻る）
       this.av.hidden.delete(p.id);
@@ -2201,19 +2208,12 @@ export class Match {
       // 目の位置もステップの間を補間（大きく飛んだときはそのまま）
       let e = q && kk > 0.001 && Math.hypot(q[0] - p.x, q[2] - p.z) < 1 ? [e0[0] + (q[0] - p.x) * kk, e0[1] + (q[1] - p.y) * kk, e0[2] + (q[2] - p.z) * kk] : e0;
       // 屋根のある車の中の一人称（12-04 15:27「屋根に視点がめり込んでる」）: 目は屋根の内側より下（車の向きの座標の高さ eyeMax まで）
-      this._peri = null;
       if (S.war && p.veh) {
         const vv = vehById(S, p.veh.id), Dv = vv && VEH[vv.type], sv0 = vv && seatOf(S, p);
         if (Dv && Dv.eyeMax && sv0 && !sv0.open && !sv0.turret) { const l = toLocal(vv, e[0], e[1], e[2], [0, 0, 0]); if (l[1] > Dv.eyeMax) e = vehToWorld(vv, l[0], Dv.eyeMax, l[2]); }
-        // 戦車・装甲車の中の席の一人称（12-04 15:16「戦車と装甲車の運転席は実物どおり、車体の中から潜望鏡で前を見る形」）:
-        //  目は車体の上面のすぐ下（運転席は前の潜望鏡の所）。画面に潜望鏡の枠（M1・装甲車は 3 つの窓、T-90 は横長の 1 つ）
+        // 装甲車の兵員席の一人称: 車内の目の高さ（運転席は上の _drvCam）
         if (Dv && Dv.apc && sv0 && !sv0.drive && this._fpOn(p)) {
           e = vehToWorld(this._vehLerp(vv), sv0.x, sv0.y + .81, sv0.z);
-        } else if (Dv && sv0 && sv0.inside && (Dv.tank || Dv.apc)) {
-          const zz = sv0.z + (sv0.drive ? 0.15 : 0); let top = 0;
-          for (const b of Dv.hull) if (sv0.x >= b[0] && sv0.x <= b[3] && zz >= b[2] && zz <= b[5]) top = Math.max(top, b[4]);
-          e = vehToWorld(this._vehLerp(vv), sv0.x, top + 0.08, zz);
-          this._peri = vv.type === 't90' ? 'one' : 'three';
         }
       }
       // 向きは指の動きをすぐ映す（エンジンのステップを待たない）。体が勝手に向く状態（電撃銃・拘束）だけは体の向き
@@ -2317,8 +2317,7 @@ export class Match {
     if (S.war && this.w && this.w.cars) { this._carFxT = (this._carFxT || 0) - dt; if (this._carFxT <= 0) { this._carFxT = 0.12; for (const c of this.w.cars) if (c.st === 1 && Math.hypot(c.x - this.cam.x, c.z - this.cam.z) < 350) { const k = 1 - Math.min(1, (S.t - c.t) * S.dt / 40) * 0.6; for (let q = 0; q < 2; q++) this.fx.flame(c.x + (Math.random() - 0.5) * c.L, c.y + 0.9 + q * 0.3, c.z + (Math.random() - 0.5) * c.W, 1.05 * k); if (Math.random() < 0.6) this.fx.smoke(c.x, c.y + 1.8, c.z, 1.4, [0.1, 0.09, 0.09], 0.5 * k, 7); } } }
     if (this.wv) this.wv.set(S.veh ? S.veh.map(v => this._vehLerp(v)) : null,
       p.alive && p.veh && p.veh.seat > 0 && this._fpOn(p) ? p.veh.id : null,
-      p.alive && p.veh && (cam.peri || cam.sight || seatView(S,p)==='cmdr' ||
-        (seatView(S,p)==='third' && this._fpOn(p) && this._peri)) ? p.veh.id : null);
+      p.alive && p.veh && (cam.peri || cam.sight || seatView(S,p)==='cmdr') ? p.veh.id : null, cam.drv || null);
     if (this.wair) { this.wair.setState(S); this.wair.fx(this.fx, dt, [this.cam.x, this.cam.y, this.cam.z]); this._airSnd(dt); }
     if (this.place) this._placeStep();
     // 補給の降下地点の緑の発煙筒（40 秒。近く 600m まで）
