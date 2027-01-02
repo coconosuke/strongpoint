@@ -1900,6 +1900,8 @@ export class Match {
   _vehCam(p, dt) {
     const v0 = vehById(this.S, p.veh.id); if (!v0) return null;
     const v = this._vehLerp(v0), D = VEH[v.type], s = seatOf(this.S, p);
+    // 運転席に座ったら、一人称の車内を先に作っておく（視点のボタンを押したこまを重くしない。試験機で 3〜13ms）
+    if (s && s.drive && this.wv && this.wv.mesh[v.type] && !this.wv.mesh[v.type].hand) this.wv.ready(v.type, this.drvAlt || '', this.vm.glove, this.vm.sleeve);
     // 外からの視点の広さとカメラの距離（12-04 12:05「乗り物乗ってる時の視野角（カメラ距離？）変えれるようにして」。設定 vehFov・vehDist）
     const st0 = this.app.settings, vk = { f: (st0.vehFov ?? 100) / 100, d: (st0.vehDist ?? 100) / 100 };
     // 戦車の車長: 砲塔の上の覗き窓から（自分の目。見回しは自由）。構えのボタンで 3 倍、視点のボタンで熱線の像。撃つボタンで上の機関銃（見ている向きへ回る）
