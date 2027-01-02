@@ -92,12 +92,6 @@ export class Hud {
     // 中央の物
     // 戦車の照準（砲手がのぞいた時・車長が 3 倍にした時）: 細い十字と距離の目盛り
     this.tsight = el('div', 'hud-tsight', '<i class="h"></i><i class="v"></i><i class="m m1"></i><i class="m m2"></i><i class="m m3"></i>'); r.appendChild(this.tsight);
-    // 潜望鏡の枠（戦車・装甲車の中の一人称）: 黒い面に窓の穴（three: 3 つ並び・one: 横長 1 つ）
-    // 潜望鏡の枠（12-05 00:13「戦車の運転席の一人称視点おかしいよ。これだとヘルメット被ってるみたいなもんじゃん」: 前は画面の 3 割ほどの
-    //  小さな窓 3 つで、残りは黒かった）。今は画面のほとんどが見え、並んだ 3 つの潜望鏡の細い仕切りと、角の丸いふちの影だけ（T-90 は横長の 1 つ）
-    const rr = (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
-    const p3 = 'M0 0H1000V460H0Z ' + rr(14, 22, 318, 418, 26) + ' ' + rr(341, 14, 318, 432, 22) + ' ' + rr(668, 22, 318, 418, 26), p1 = 'M0 0H1000V460H0Z ' + rr(14, 34, 972, 392, 34);
-    this.peri = el('div', 'hud-peri', `<svg viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true"><path class="p3" fill-rule="evenodd" d="${p3}"/><path class="p1" fill-rule="evenodd" d="${p1}"/></svg><i class="pv"></i>`); r.insertBefore(this.peri, r.firstChild); // ほかの HUD の下に
     this.cross = el('div', 'hud-cross', '<i class="c"></i><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i>'); r.appendChild(this.cross);
     this.reticle = el('div', 'hud-reticle'); r.appendChild(this.reticle);
     // 息の残り（息止めの間と、戻るまで。構えているときだけ）
@@ -1149,8 +1143,7 @@ export class Hud {
     for (const id of ['nade', 'heal', 'gad']) this.btn[id].querySelector('.lb').textContent = this.cache['editName_' + id] || '';
     // 乗り物に乗ったまま開いた時（12-10 15:18「乗り物乗ってる時に hud 設定開くと本来の hud が出ずに乗り物乗ってる時のしか出ない」）:
     //  乗っている間の見せ方（歩兵のボタンを隠す組・のぞき窓・乗り物の札）を外して、選んだ組（始めは歩兵）の HUD を見せる。閉じたら次のこまで戻す
-    for (const c of ['inveh', 'tgunveh', 'openveh', 'gunveh', 'tankveh', 'cmdrveh', 'arrowveh', 'sightveh', 'vadsveh']) this.root.classList.remove(c);
-    if (this.peri) this.peri.className = 'hud-peri';
+    for (const c of ['inveh', 'tgunveh', 'openveh', 'gunveh', 'tankveh', 'cmdrveh', 'arrowveh', 'sightveh', 'vadsveh', 'drvveh']) this.root.classList.remove(c);
     this.vehEl.classList.remove('on');
     // 編集する HUD の組: 歩兵 → 地上・運転 → 地上・同乗 →（空の乗り物があれば）空・操縦 → 空・同乗（押すたびに次へ）
     const cats = new Set(Object.values(VEH).map(d => d.cat || 'ground'));

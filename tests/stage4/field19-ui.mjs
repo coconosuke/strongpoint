@@ -56,9 +56,12 @@ export default async function () {
           const visible=btn.offsetWidth>0 && getComputedStyle(btn).visibility==='visible' && !btn.classList.contains('na');
           const third=g.wv.opticId==null;
           g._edges({edges:[{b:'view',k:'down'}]});
-          g._render(.016,{});g._hud(.1);
+          // 2D の枠はなく、3D の潜望鏡（車内と窓）が実際に描かれる（2027-01-02 22:16 に承認。前は、2D の枠 .hud-peri が出ていること）
+          let drawn=0;const wv=g.wv,open=wv._openings;wv._openings=function(...a){drawn++;return open.apply(this,a)};
+          try{g._render(.016,{});g._hud(.1)}finally{delete wv._openings}
           return {visible,third,fp:g.vehFP,pose:!g.stance&&!g.adsOn,optic:g.wv.opticId===v.id,
-            mask:document.querySelector('.hud-peri').classList.contains('on')};
+            noFrame:!document.querySelector('.hud-peri'),
+            periscope:drawn>0 && !!g.cam.drv?.peri && wv.drv?.id===v.id && !!wv.mesh[type].cock?.back && !!wv.mesh[type].cock?.front};
         };
       });
       for(const type of ['m1','t90','lav25','btr82']) {

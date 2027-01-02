@@ -64,11 +64,11 @@ try {
     repair:{slot:2,gear:'repair'},bandage:{act:{k:'bandage',dur:1,t:.5}}
   })) await photo('m4a1',mode,'none','iron',opt);
   await page.evaluate('window.crosses=('+crosses.toString()+')');
-  const {seats,infantry}=await page.evaluate(async()=>{
+  const {seats,infantry,aims}=await page.evaluate(async()=>{
     const {makeVehicle,vehEnter,VEH,seatView}=await import('/src/war/vehicles.js');
     const {CLASSES}=await import('/src/war/classes.js');
     const {m4lookAt}=await import('/src/render/math.js');
-    const a=__app,g=a.game,{p,S,vm,av}=g, origin=[p.x,p.z,p.yaw],out=[],infantry=[];
+    const a=__app,g=a.game,{p,S,vm,av}=g, origin=[p.x,p.z,p.yaw],out=[],infantry=[],aims=[];
     const gl=g.r.gl,cache=new Map(),viewMatrix=new Float64Array(16);
     // 実際の頂点バッファに、本人表示用の骨行列を適用して世界の近平面を検査。
     function bodyNear(me){
@@ -125,23 +125,35 @@ try {
           const first=view==='gun'||(fp && ['third','arms'].includes(view));
           const hide=av.self?.hide;
           const near=bodyNear(me);
-          const ok=!near && vm.on===(view==='arms'&&fp) && !!av.self===(first&&body) &&
+          // 運転席の一人称（2027-01-02 22:16 に承認）: 座って見回す時は、装甲車でも自分の体を描く。手は、体の手ではなく、
+          //  操縦装置を握った左右の手（体の手首との間 8mm 以内）。構えて照準を見る時（下の aims）は描かない。ほかの席は前のまま
+          const drive=!!d.seats[seat].drive, drv=g.cam.drv||null;
+          const grip=!drv || !body || (drv.hands?.length===2 && [[0,7],[1,10]].every(([k,b])=>{
+            const h=drv.hands[k],M=drv.M,w=[0,1,2].map(i=>h.c[i]+h.q[i]*.082);
+            return Math.hypot(...[0,1,2].map(i=>M[i]*w[0]+M[4+i]*w[1]+M[8+i]*w[2]+M[12+i]-me.matsV[b*16+12+i]))<=.008;
+          }));
+          const ok=!near && vm.on===(view==='arms'&&fp) && !!drv===(fp&&drive) && grip && !!av.self===((first||!!drv)&&body) &&
             (!first || (!me?.gun && !me?.held && !me?.shield && (!me||body))) &&
-            (!hide || (hide.includes(3)&&hide.includes(4)&&hide.includes(7)===(view!=='third'))) &&
+            (!hide || (hide.includes(3)&&hide.includes(4)&&hide.includes(7)===(!!drv||view!=='third'))) &&
             [g.cam.x,g.cam.y,g.cam.z,g.cam.yaw,g.cam.pitch].every(Number.isFinite);
           out.push({type,seat,view,fp,body,pitch,vm:vm.on,hide,near,visible:!!me,ok});
+        }
+        if(d.seats[seat].drive && view==='tgun'){
+          a.settings.fpBody=true;g.vehFP=true;g.adsOn=true;g.pitch=p.pitch=0;g._render(1/60,{});
+          aims.push({type,sight:!!g.cam.sight,drv:!!g.cam.drv,self:!!av.self,body:!!av.list.find(e=>e.drv)});g.adsOn=false;
         }
         v.seats[seat]=null;p.veh=null;p.vHide=false;p.seatK=0;p.mountW=null;
       }
       S.veh=[];
     }
-    return {seats:out,infantry};
+    return {seats:out,infantry,aims};
   });
   const errors=logs.filter(l=>l.startsWith('pageerror:')||/GL_INVALID|context lost/i.test(l));
-  writeFileSync(dir+'/photos.json',JSON.stringify({build,records,seats,infantry,errors},null,2));
+  writeFileSync(dir+'/photos.json',JSON.stringify({build,records,seats,infantry,aims,errors},null,2));
   assert.deepEqual(errors,[]);
   assert.equal(seats.length,48*8);
   assert.deepEqual(infantry.filter(s=>!s.ok),[]);
   assert.deepEqual(seats.filter(s=>!s.ok),[]);
+  assert.deepEqual(aims,['lav25','btr82'].map(type=>({type,sight:true,drv:false,self:false,body:false})));
   assert.deepEqual(records.filter(s=>s.held),[]);
 } finally {await env.close()}

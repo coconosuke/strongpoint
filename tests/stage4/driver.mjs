@@ -25,7 +25,7 @@ export default async function () {
     const E = types.map(t => { const V = VEH[t], C = DRV[t], s = V.seats.find(q => q.drive), y = C.eye[1] - (C.rise || 0), top = C.peri ? V.hull[0][4] : V.eyeMax ? V.hull[1][4] : 9; return { t, y, top, head: C.eye[1], dx: Math.abs(C.eye[0] - s.x), up: y - (s.y + 0.0) }; });
     check('座った目は、席の正面（左右のずれ 0）で、屋根・車体の上面より下にある（前は、戦車と装甲車は上面の 8cm 上）', E.every(e => e.dx < 0.001 && e.y < e.top - 0.05), E.map(e => `${e.t} 目 ${f2(e.y)}${e.top < 9 ? ' / 上面 ' + f2(e.top) : ''}`).join('・'));
     check('戦車と装甲車は、潜望鏡の頭が車体の上面から 5〜10cm 出ていて、外はそこから見える', peri.length === 4 && E.filter(e => DRV[e.t].peri).every(e => e.head > e.top + 0.05 && e.head < e.top + 0.1), E.filter(e => DRV[e.t].peri).map(e => `${e.t} ${f2(e.head)}`).join('・'));
-    check('判断待ちの 4 車種は、窓を勝手に広げず、現実寄り（A）のまま', peri.every(t => DRV_WIN[t] === 'A' && winOf(t) === DRV[t].win.A));
+    check('本人が決めた窓: 戦車と装甲車の 4 車種とも、折衷（B。縦 26 度）が標準', peri.length === 4 && peri.every(t => DRV_WIN[t] === 'B' && winOf(t) === DRV[t].win.B && winOf(t).every(w => w.h === 26)));
     const lim = types.map(t => `${t} ${Math.round(DRV[t].yaw / D)}°`); check('左右に向ける範囲は、車種ごとに 72〜135 度（前は、どの車も制限なしで、真後ろまで回った）', types.every(t => DRV[t].yaw >= 72 * D - 1e-9 && DRV[t].yaw <= 135 * D + 1e-9), lim.join('・'));
   });
   await attempt('見える広さ', async () => {

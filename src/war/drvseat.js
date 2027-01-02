@@ -34,8 +34,8 @@ export const DRV = {
     win: { A: [{ az: 0, w: 42, h: 14 }, { az: 50, w: 42, h: 14 }, { az: -50, w: 42, h: 14 }], B: [{ az: 0, w: 52, h: 26 }, { az: 55, w: 46, h: 26 }, { az: -55, w: 46, h: 26 }] } },
 };
 DRV.humvee_m2 = DRV.humvee; DRV.tigr_mg = DRV.tigr;
-// 窓の広さが決まっていない車（本人の判断待ち）は、現実寄り（A）のまま。決まったら、ここだけを変える
-export const DRV_WIN = { m1: 'A', t90: 'A', lav25: 'A', btr82: 'A' };
+// 窓の広さ: 4 車種とも折衷（B。2027-01-02 22:16 に本人が決めた）。現実寄り（A）は、比べた時の記録と試験のためだけに残す
+export const DRV_WIN = { m1: 'B', t90: 'B', lav25: 'B', btr82: 'B' };
 export const winOf = (type, alt) => { const C = DRV[type]; return C && C.win ? C.win[alt || DRV_WIN[type]] : null; };
 
 const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

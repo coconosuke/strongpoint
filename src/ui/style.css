@@ -926,16 +926,8 @@ table.board small { color: var(--dim); font-size: max(11px, .72em); margin-left:
 .hb .rl-prog .f { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 113.1; }
 .hb .rl-prog .h path { fill: var(--accent); }
 
-/* 潜望鏡の枠（12-04 15:16）: 中の席の一人称。窓の外は黒、窓の縁は少し明るい */
 /* 運転席の一人称（0.1.162）: 前の窓に重なる 3 つ（視点・降りる・席の図）だけを薄くする。場所・大きさ・押せる範囲は変えない。本人が決めた濃さに掛ける。触れている間は元の濃さ */
 #hud.drvveh [data-btn="view"]:not(.down), #hud.drvveh [data-btn="veh"]:not(.down), #hud.drvveh .hud-seats { filter: opacity(.55); }
-.hud-peri { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 0; }
-.hud-peri.on { display: block; }
-.hud-peri svg { width: 100%; height: 100%; }
-.hud-peri path { fill: rgba(10,12,11,.94); stroke: rgba(58,66,60,.85); stroke-width: 3; vector-effect: non-scaling-stroke; }
-/* 潜望鏡のガラス: ふちが少し暗く、わずかに緑がかる（厚いガラスのブロック） */
-.hud-peri .pv { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 62%, rgba(0,8,4,.28) 100%), linear-gradient(rgba(40,70,50,.06), rgba(40,70,50,.06)); }
-.hud-peri.three .p1, .hud-peri.one .p3 { display: none; }
 
 /* ---- メニューの LOADOUT（12-11）: 左は背景の兵士（タイトルの場面）、右に一覧の板。上に兵科とメイン・サブ・道具・見た目 */
 .screen.wlo-s { background: linear-gradient(90deg, rgba(8,10,9,0) 0%, rgba(8,10,9,.1) 34%, rgba(8,10,9,.55) 44%, rgba(8,10,9,.82) 100%); }
