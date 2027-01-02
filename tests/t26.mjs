@@ -129,7 +129,9 @@ function observe() {
       ['弾薬をくれ', '衛生兵！', 'ついて来い', 'ここを守れ', '敵発見', 'ありがとう'];
     const mid = root.querySelector('.mid');
     const title = mid?.textContent;
-    if (!mid || (phase === 'move' && (!visible(mid) || !title.startsWith('要請')))) fail('title:' + btn);
+    // まん中に字がない（見出しも、代わりの説明も。0.1.161。本人の指示 01-02 03:57、期待値の変更の承認 01-02 14:45。前は「要請」で始まる見出しが見えること）
+    const loose = [root, ...root.querySelectorAll('*')].filter(el => !el.closest('.ri, .pk')).some(el => [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim()));
+    if (!mid || title.trim() || loose) fail('title:' + btn);
     if (JSON.stringify(labels) !== JSON.stringify(expected) || !rows.every(visible) ||
         forbidden.test(root.textContent)) fail('menu:' + btn);
     if (btn === 'call' && sub.join(',') !== '100 pt,200 pt,300 pt,1500 pt') fail('cost');
