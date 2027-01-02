@@ -397,6 +397,13 @@ const LOOK = {
   quad: { col: '#4b4f37', dk: '#34372a', hub: '#3a3d30', body: bodyQuad, wheelW: 0.24, bar: quadBar },
 };
 
+// 試験用: 自分の車の外の形・車内の形（頂点と三角形。独立試験 27 が、目と形の間の距離を測る）
+export function ownShape(type, alt) {
+  const L = LOOK[type], C = DRV[type], o = {}, B = new MeshBuilder(); L.body(B, L.col, L.dk, true); o.body = B;
+  if (C.peri) { o.back = new MeshBuilder(); o.front = new MeshBuilder(); COCKPIT[type](o.back, o.front, winOf(type, alt), C.d, 'test'); }
+  const K = o.ctl = new MeshBuilder(); if (C.ctl.k === 'wheel') steerWheel(K, C.ctl.r); else if (C.ctl.k === 'tbar') tbarMesh(K, C.ctl); else if (C.ctl.k === 'lever') leverMesh(K, C.ctl); else quadBarMesh(K, C.ctl);
+  return o;
+}
 // 潜望鏡の車の車内と、その中の自分の体を描く深さの範囲（いちばん手前）
 export const OWN_DEPTH = 0.05;
 export class WarVehicles {

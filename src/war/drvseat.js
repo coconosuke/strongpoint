@@ -19,17 +19,17 @@ export const DRV = {
   humvee: { eye: [0.5, 1.645, 0.08], yaw: 118 * D, pitch: [-0.75, 0.42], gaze: -7 * D, lean: 0.07, box: [0.1, 0.07, 0.1], body: { bend: -0.06, py: 0.47 }, ctl: WHEEL([0.5, 1.275, 0.5], 42) },
   tigr: { eye: [0.5, 1.83, 0.1], yaw: 118 * D, pitch: [-0.75, 0.42], gaze: -7 * D, lean: 0.07, box: [0.1, 0.07, 0.1], body: { bend: -0.06, py: 0.47 }, ctl: WHEEL([0.5, 1.46, 0.52], 42) },
   quad: { eye: [0, 1.53, -0.03], yaw: 135 * D, pitch: [-0.95, 0.5], gaze: -13 * D, fov: 62 * D, lean: 0.06, box: [0.12, 0.08, 0.12], body: { bend: 0.16, py: 0.44 }, ctl: { k: 'bar', c: [0, 1.15, 0.5], grip: 0.33, tube: 0.0175 } },
-  // 潜望鏡の車: d 目から出口の窓まで（m）・win 窓（az 向き・w 横・h 縦の、目から見た角度。度）。A 現実寄り（頭を動かさずに見える広さ）・B 折衷（頭を動かして得る広さを、少し一度に見せる）
-  m1: { peri: true, eye: [0, 1.62, 2.9], yaw: 78 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.62, py: 0.4, leg: 0.16 },
+  // 潜望鏡の車: rise 座った目から潜望鏡の頭までの高さ（m。座った目は eye より rise だけ下＝車体の上面の下）・d 目から出口の窓まで（m）・win 窓（az 向き・w 横・h 縦の、目から見た角度。度）。A 現実寄り（頭を動かさずに見える広さ）・B 折衷（頭を動かして得る広さを、少し一度に見せる）
+  m1: { peri: true, eye: [0, 1.57, 2.9], rise: 0.2, yaw: 78 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.62, py: 0.4, leg: 0.16 },
     ctl: { k: 'tbar', c: [0, -0.262, 0.47], grip: 0.17, tube: 0.019 }, d: 0.23,
     win: { A: [{ az: 0, w: 44, h: 14 }, { az: 43, w: 34, h: 14 }, { az: -43, w: 34, h: 14 }], B: [{ az: 0, w: 48, h: 26 }, { az: 45, w: 36, h: 26 }, { az: -45, w: 36, h: 26 }] } },
-  t90: { peri: true, eye: [0, 1.5, 2.5], yaw: 72 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.06, 0.035, 0.035], peek: [0.045, 0.032], body: { bend: -0.3, py: 0.42, leg: 0.1 },
+  t90: { peri: true, eye: [0, 1.45, 2.5], rise: 0.175, yaw: 72 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.06, 0.035, 0.035], peek: [0.045, 0.032], body: { bend: -0.3, py: 0.42, leg: 0.1 },
     ctl: { k: 'lever', c: [0, -0.262, 0.43], grip: 0.17, tube: 0.018 }, d: 0.2,
     win: { A: [{ az: 0, w: 64, h: 14 }], B: [{ az: 0, w: 92, h: 26 }] } },
-  lav25: { peri: true, eye: [0.55, 2.14, 2.2], yaw: 88 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.1, py: 0.45 },
+  lav25: { peri: true, eye: [0.55, 2.09, 2.2], rise: 0.2, yaw: 88 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.1, py: 0.45 },
     ctl: WHEEL([0, -0.315, 0.42]), d: 0.23,
     win: { A: [{ az: 0, w: 50, h: 14 }, { az: 57, w: 50, h: 14 }, { az: -57, w: 50, h: 14 }], B: [{ az: 0, w: 52, h: 26 }, { az: 58, w: 50, h: 26 }, { az: -58, w: 50, h: 26 }] } },
-  btr82: { peri: true, eye: [0.55, 2.16, 2.78], yaw: 88 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.1, py: 0.45 },
+  btr82: { peri: true, eye: [0.55, 2.12, 2.78], rise: 0.17, yaw: 88 * D, pitch: [-0.5, 0.3], gaze: -4 * D, lean: 0, box: [0.05, 0.035, 0.035], peek: [0.02, 0.032], body: { bend: -0.1, py: 0.45 },
     ctl: WHEEL([0, -0.315, 0.42]), d: 0.22,
     win: { A: [{ az: 0, w: 42, h: 14 }, { az: 50, w: 42, h: 14 }, { az: -50, w: 42, h: 14 }], B: [{ az: 0, w: 52, h: 26 }, { az: 55, w: 46, h: 26 }, { az: -55, w: 46, h: 26 }] } },
 };
@@ -119,4 +119,11 @@ export function eyeShift(C, yaw, pitch, H, k, out = [0, 0, 0]) {
   }
   out[0] = clamp(x + H.x * k, -b[0], b[0]); out[1] = clamp(y + H.y * k, -b[1], b[1]); out[2] = clamp(z + H.z * k, -b[2], b[2]);
   return out;
+}
+
+// 潜望鏡の窓から見える広さ（度・m）。pitch: 指の上下（0 = 前を見ている）。戻り値: 真ん中の窓の上下の端・左右の端（全部の窓）・正面の地面が見え始める所（車の鼻先から）・高さ h の物が隠れ始める所
+export function seen(type, alt, bow, pitch = 0, h = 0.6) {
+  const C = DRV[type], W = winOf(type, alt), o = eyeShift(C, 0, pitch + C.gaze, headState(), 1), c = W.find(w => w.az === 0), hh = Math.tan(c.h / 2 * D) * C.d, z = C.d - o[2];
+  const lo = Math.atan((-hh - o[1]) / z), up = Math.atan((hh - o[1]) / z), H = C.eye[1] + o[1], at0 = C.eye[2] - bow;
+  return { up: up / D, lo: lo / D, left: Math.max(...W.map(w => w.az + w.w / 2)), gap: W.length > 1 ? (W[1].az - W[1].w / 2) - c.w / 2 : 0, center: c.w, ground: H / Math.tan(-lo) + at0, low: (H - h) / Math.tan(-lo) + at0 };
 }

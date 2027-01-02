@@ -108,7 +108,7 @@ function cab4(B, g) {
   B.sweep([[-0.28, sill - 0.05, dz - 0.005], [-0.28, sill - 0.05, dz - 0.05], [-0.72, sill - 0.05, dz - 0.05], [-0.72, sill - 0.05, dz - 0.005]], 0.011, 7, M, C.worn);
   bx(B, -0.78, sill - 0.18, dz - 0.004, -0.26, sill - 0.09, dz + 0.01, C.dark, P, 0.006, 0.7);
   // 席
-  seat(B, 0.5, floor + 0.02, zf, C.cloth); seat(B, -0.5, floor + 0.02, zf, C.cloth);
+  seat(B, 0.5, floor + 0.02, zf - 0.12, C.cloth); seat(B, -0.5, floor + 0.02, zf, C.cloth); // 運転席は少し後ろ（振り向いた目が、頭当てに入らない）
   seat(B, 0.5, floor + 0.02, zr, C.cloth); seat(B, -0.5, floor + 0.02, zr, C.cloth);
   // 扉の内側: 内張り・ひじ掛け・取っ手・かんぬき・物入れ
   for (const s of [1, -1]) {
@@ -262,10 +262,10 @@ for (const [t, g] of Object.entries(CAB)) { const m = at(g.clus, 0, g.clusP); di
 const WHITE = hex('#a9b0a4'), SEA = hex('#9fb0a2'), GREY = hex('#8c928a'), BLACK = hex('#232625');
 // M1: 寝た姿勢。ハッチの内側に潜望鏡 3 つ・胸の前に横の棒のハンドル（真ん中に変速のつまみと灯り）・左に表示盤・右に主計器盤
 function inM1(B, F, W, d, key) {
-  const dy = hullIn(B, F, W, d, { top: 0.118, half: [0.5, 0.5], fy: -0.85, fz: 1.3, z1: 0.6, az: 112, wall: WHITE, dark: hex('#4b504b'), box: BLACK });
+  const dy = hullIn(B, F, W, d, { top: 0.132, half: [0.5, 0.5], fy: -0.85, fz: 1.3, z1: 0.6, az: 112, wall: WHITE, dark: hex('#4b504b'), box: BLACK });
   // ハッチのふちの厚いゴムと、上げ下げのハンドル
-  const ring = []; for (let k = 0; k <= 16; k++) { const a = (120 - 240 * k / 16) * D; ring.push([Math.sin(a) * 0.37, 0.108, Math.cos(a) * 0.37]); } F.sweep(ring, 0.014, 6, RB, C.rubber);
-  B.tube([-0.33, 0.1, 0.13], [-0.33, 0.02, 0.14], 0.011, 0.011, 7, M, C.metal); B.tube([-0.33, 0.02, 0.14], [-0.25, 0.005, 0.1], 0.011, 0.013, 7, M, C.worn, { caps: true });
+  const ring = []; for (let k = 0; k <= 16; k++) { const a = (120 - 240 * k / 16) * D; ring.push([Math.sin(a) * 0.37, 0.121, Math.cos(a) * 0.37]); } F.sweep(ring, 0.014, 6, RB, C.rubber);
+  B.tube([-0.33, 0.125, 0.13], [-0.33, 0.02, 0.14], 0.011, 0.011, 7, M, C.metal); B.tube([-0.33, 0.02, 0.14], [-0.25, 0.005, 0.1], 0.011, 0.013, 7, M, C.worn, { caps: true });
   // ハンドルの柱: 奥の床から胸の前へ
   B.tube([0, -0.3, 0.5], [0, -0.62, 1.12], 0.034, 0.045, 10, M, C.dark); bx(B, -0.06, -0.69, 1.02, 0.06, -0.55, 1.24, C.dark, M, 0.01, 0.35);
   // 左: 表示盤（画面 1 つ・押しボタン）。右: 主計器盤（速さ・回転・灯り・スイッチ）
@@ -278,7 +278,7 @@ function inM1(B, F, W, d, key) {
 }
 // T-90: 横に広い潜望鏡が 1 つ。左右の床から 2 本のてこ・右に主計器盤と変速の箱・左に方向を示す計器
 function inT90(B, F, W, d, key) {
-  const dy = hullIn(B, F, W, d, { top: 0.118, half: [0.46, 0.46], fy: -0.88, fz: 1.25, z1: 0.56, az: 112, wall: SEA, dark: hex('#3f4641'), box: hex('#2f3a33') });
+  const dy = hullIn(B, F, W, d, { top: 0.132, half: [0.46, 0.46], fy: -0.88, fz: 1.25, z1: 0.56, az: 112, wall: SEA, dark: hex('#3f4641'), box: hex('#2f3a33') });
   const r = panel(B, [-0.33, -0.2 + dy, 0.4], -38 * D, 0.26, 0.23, 0.18, hex('#39423b'), (m) => { gaugeAt(B, m, 0.056, 0.03, 0.043, { n: 10 }); gaugeAt(B, m, -0.05, 0.03, 0.043, { n: 8 }); gaugeAt(B, m, 0.075, -0.052, 0.022, { n: 4, red: 1 }); gaugeAt(B, m, 0.022, -0.052, 0.022, { n: 4, red: 1 }); for (let k = 0; k < 3; k++) toggle(B, -0.025 - k * 0.032, -0.05, 0); });
   if (!DIALS[key]) { dial(key, 0, r, 0.056, 0.03, 0.043); dial(key, 1, r, -0.05, 0.03, 0.043); }
   panel(B, [0.33, -0.21 + dy, 0.4], 38 * D, 0.26, 0.19, 0.15, hex('#39423b'), (m) => { gaugeAt(B, m, 0.035, 0.012, 0.044, { n: 12, red: 0 }); for (let k = 0; k < 3; k++) lamp(B, -0.05, 0.045 - k * 0.032, 0, [C.green, C.amber, C.red][k], k ? 0.12 : 0.6); knob(B, 0.06, -0.053, 0, 0.011); });
@@ -286,12 +286,12 @@ function inT90(B, F, W, d, key) {
   bx(B, -0.44, -0.62, 0.28, -0.34, -0.42, 0.56, hex('#39423b'), M, 0.012, 0.5); B.tube([-0.39, -0.43, 0.44], [-0.37, -0.31, 0.4], 0.009, 0.009, 7, M, C.metal); B.tube([-0.37, -0.32, 0.402], [-0.368, -0.26, 0.39], 0.019, 0.017, 9, P, C.dark, { caps: true });
   for (const s of [1, -1]) { cable(B, [[s * 0.45, 0.07, -0.5], [s * 0.445, 0.065, 0.15], [s * 0.4, 0.02, 0.4], [s * 0.37, -0.1, 0.44]], 0.01, hex('#3b4740')); B.tube([s * 0.44, -0.12, 0.05], [s * 0.44, -0.12, 0.3], 0.045, 0.045, 12, M, s > 0 ? hex('#4b5a50') : hex('#5d4b3a'), { caps: true }); }
   // ハッチの巻き上げの取っ手
-  B.tube([0.2, 0.108, 0.02], [0.2, 0.05, 0.03], 0.01, 0.01, 7, M, C.metal); B.tube([0.2, 0.05, 0.03], [0.27, 0.045, 0.02], 0.01, 0.012, 7, M, C.worn, { caps: true });
+  B.tube([0.2, 0.125, 0.02], [0.2, 0.05, 0.03], 0.01, 0.01, 7, M, C.metal); B.tube([0.2, 0.05, 0.03], [0.27, 0.045, 0.02], 0.01, 0.012, 7, M, C.worn, { caps: true });
 }
 // 装輪の装甲車: ハンドル・ハンドルの向こうに計器の箱・左に壁、右に機関室（LAV）または助手の側（BTR）
 function inAPC(B, F, W, d, key, type) {
   const lav = type === 'lav25', wall = lav ? WHITE : SEA, box = lav ? BLACK : hex('#2f3a33'), pc = lav ? C.dark : hex('#39423b');
-  const dy = hullIn(B, F, W, d, { top: 0.118, half: lav ? [0.48, 0.42] : [0.55, 1.5], fy: -1.0, fz: 1.1, z1: 0.66, az: 118, wall, dark: hex('#454a45'), box });
+  const dy = hullIn(B, F, W, d, { top: 0.132, half: lav ? [0.48, 0.42] : [0.55, 1.5], fy: -1.0, fz: 1.1, z1: 0.66, az: 118, wall, dark: hex('#454a45'), box });
   const w = DRV[type].ctl.c, N = [0, -0.507, 0.862];
   B.tube([0, w[1] + N[1] * 0.05, w[2] + N[2] * 0.05], [0, w[1] + N[1] * 0.42, w[2] + N[2] * 0.42], 0.034, 0.042, 10, P, C.dark);
   B.tube([0.03, w[1] - 0.05, w[2] + 0.09], [0.17, w[1] - 0.02, w[2] + 0.075], 0.006, 0.008, 6, M, C.metal, { caps: true });
